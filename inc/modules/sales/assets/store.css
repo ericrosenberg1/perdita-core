@@ -58,8 +58,8 @@
 	display: inline-block;
 	padding: 0.5rem 1rem;
 	border: 0;
-	border-radius: 6px;
-	background: #1a1a1a;
+	border-radius: 8px;
+	background: #1c1b18;
 	color: #fff;
 	cursor: pointer;
 	font: inherit;
@@ -128,7 +128,7 @@
 .perdita-sales-notice {
 	padding: 1rem;
 	background: rgba(0, 0, 0, 0.04);
-	border-radius: 6px;
+	border-radius: 8px;
 }
 
 .perdita-sales-downloads {

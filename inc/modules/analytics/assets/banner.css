@@ -4,8 +4,10 @@
  * A fixed bar at the bottom of the viewport, plus a small Cookie Preferences
  * button that reopens it once a choice is stored. Buttons have a visible focus
  * ring so keyboard users can see where they are. The accent color (accept
- * button and focus ring) comes from --perdita-consent-accent, which the
- * module sets inline from the site's pick, or else the theme's primary color.
+ * button) comes from --perdita-consent-accent, which the module sets inline
+ * from the site's pick, or else the theme's primary color. The focus ring is a
+ * fixed #9fb5ae (7.95:1 on the ink bar), since a site's accent can fall under
+ * 3:1 there.
  * The fallbacks below are the theme's default preset. Honors reduced motion.
  *
  * Button and link rules are scoped by the banner's id, and the preferences
@@ -45,7 +47,7 @@
 }
 
 #perdita-consent-banner .perdita-consent-banner__link {
-	color: #b9d3c9;
+	color: #c2d0cb;
 	text-underline-offset: 2px;
 	white-space: nowrap;
 }
@@ -55,7 +57,7 @@
 }
 
 #perdita-consent-banner .perdita-consent-banner__link:focus-visible {
-	outline: 3px solid var( --perdita-consent-accent, #b9d3c9 );
+	outline: 3px solid #9fb5ae;
 	outline-offset: 2px;
 }
 
@@ -78,6 +80,7 @@
 
 #perdita-consent-banner .perdita-consent-banner__btn--accept {
 	background: var( --perdita-consent-accent, #3f6b5e );
+	border-color: #9fb5ae;
 	color: var( --perdita-consent-accent-text, #ffffff );
 }
 
@@ -96,7 +99,7 @@
 }
 
 #perdita-consent-banner .perdita-consent-banner__btn:focus-visible {
-	outline: 3px solid var( --perdita-consent-accent, #b9d3c9 );
+	outline: 3px solid #9fb5ae;
 	outline-offset: 2px;
 }
 
@@ -108,7 +111,7 @@
 	appearance: none;
 	cursor: pointer;
 	border: 0;
-	border-radius: 4px;
+	border-radius: 8px;
 	padding: 4px 6px;
 	background: rgba( 255, 255, 255, 0.85 );
 	color: #33312c;

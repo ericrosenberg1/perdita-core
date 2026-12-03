@@ -40,7 +40,7 @@ class Perdita_Core_Admin_UI {
 		'accent'     => '#c2703d',
 		'heading'    => '#1c1b18',
 		'text'       => '#33312c',
-		'muted'      => '#76726a',
+		'muted'      => '#6b675f',
 		'background' => '#f4f2ec',
 		'surface'    => '#fbfaf6',
 		'border'     => '#e4e1d8',

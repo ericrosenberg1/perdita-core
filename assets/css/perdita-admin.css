@@ -110,7 +110,7 @@
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button:disabled,
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button.disabled,
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button[aria-disabled="true"] {
-	color: var(--perdita-ui-muted, #76726a) !important;
+	color: var(--perdita-ui-muted, #6b675f) !important;
 	border-color: var(--perdita-ui-border, #e4e1d8) !important;
 	background: var(--perdita-ui-surface, #fbfaf6) !important;
 }
@@ -337,7 +337,7 @@
 		display: block;
 		font-size: 12px;
 		font-weight: 600;
-		color: var(--perdita-ui-muted, #76726a);
+		color: var(--perdita-ui-muted, #6b675f);
 	}
 	.wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) table.perdita-stack input[type="text"],
 	.wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) table.perdita-stack select {
