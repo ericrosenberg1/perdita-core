@@ -12,9 +12,9 @@
 .perdita-form textarea {
 	width: 100%;
 	padding: .6rem .7rem;
-	border: 1px solid var(--perdita-color-border, #e5e7eb);
+	border: 1px solid var(--perdita-color-muted, #76726a);
 	border-radius: var(--perdita-radius, 8px);
-	background: var(--perdita-color-surface, #fff);
+	background: var(--perdita-color-surface, #fbfaf6);
 	font: inherit;
 	color: inherit;
 }
@@ -34,5 +34,5 @@
 .perdita-form__submit:disabled { opacity: .6; cursor: default; }
 .perdita-form__spinner { margin-left: .5rem; }
 .perdita-form__message { margin-top: 1rem; }
-.perdita-form__message.is-success { color: #0a7c2f; }
-.perdita-form__message.is-error { color: #b32d2e; }
+.perdita-form__message.is-success { color: #2f6a3a; }
+.perdita-form__message.is-error { color: #a3361f; }

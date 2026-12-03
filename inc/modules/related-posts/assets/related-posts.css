@@ -1,7 +1,7 @@
 .perdita-related {
 	margin-top: 2.5rem;
 	padding-top: 2rem;
-	border-top: 1px solid var(--perdita-color-border, #e5e7eb);
+	border-top: 1px solid var(--perdita-color-border, #e4e1d8);
 }
 .perdita-related__heading {
 	font-size: 1.1rem;
@@ -17,9 +17,9 @@
 	flex-direction: column;
 	color: inherit;
 	text-decoration: none;
-	border: 1px solid var(--perdita-color-border, #e5e7eb);
+	border: 1px solid var(--perdita-color-border, #e4e1d8);
 	border-radius: var(--perdita-radius, 8px);
-	background: var(--perdita-color-surface, #fff);
+	background: var(--perdita-color-surface, #fbfaf6);
 	overflow: hidden;
 }
 .perdita-related__card:hover .perdita-related__title,
@@ -30,7 +30,7 @@
 	display: block;
 	aspect-ratio: 16 / 10;
 	overflow: hidden;
-	background: var(--perdita-color-bg, #f4f4f5);
+	background: var(--perdita-color-bg, #f4f2ec);
 }
 .perdita-related__thumb img {
 	width: 100%;
@@ -44,6 +44,6 @@
 }
 .perdita-related__date {
 	font-size: .85rem;
-	color: var(--perdita-color-muted, #6b7280);
+	color: var(--perdita-color-muted, #6b675f);
 	padding: .35rem .9rem .9rem;
 }

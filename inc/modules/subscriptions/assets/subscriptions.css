@@ -8,9 +8,9 @@
 .perdita-subscribe input[type=email] {
 	flex: 1 1 220px;
 	padding: .6rem .7rem;
-	border: 1px solid var(--perdita-color-border, #e5e7eb);
+	border: 1px solid var(--perdita-color-muted, #76726a);
 	border-radius: var(--perdita-radius, 8px);
-	background: var(--perdita-color-surface, #fff);
+	background: var(--perdita-color-surface, #fbfaf6);
 	font: inherit;
 	color: inherit;
 }
@@ -26,5 +26,5 @@
 }
 .perdita-subscribe__submit:disabled { opacity: .6; cursor: default; }
 .perdita-subscribe__message { margin-top: .75rem; }
-.perdita-subscribe__message.is-success { color: #0a7c2f; }
-.perdita-subscribe__message.is-error { color: #b32d2e; }
+.perdita-subscribe__message.is-success { color: #2f6a3a; }
+.perdita-subscribe__message.is-error { color: #a3361f; }
