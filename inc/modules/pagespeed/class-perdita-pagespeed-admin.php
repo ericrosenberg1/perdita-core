@@ -288,7 +288,7 @@ class Perdita_Pagespeed_Admin {
 	 * @param array|WP_Error $result Result from Perdita_Pagespeed::run_test().
 	 */
 	private function render_strategy_card( $label, $result ) {
-		echo '<div style="flex:1;min-width:280px;border:1px solid #dcdcde;border-radius:4px;padding:16px;background:#fff;">';
+		echo '<div style="flex:1;min-width:280px;border:1px solid #e4e1d8;border-radius:8px;padding:16px;background:#fff;">';
 		echo '<h3 style="margin-top:0;">' . esc_html( $label ) . '</h3>';
 
 		if ( is_wp_error( $result ) ) {

@@ -365,7 +365,7 @@ class Perdita_Sales_Admin {
 	 */
 	private function status_badge( $status ) {
 		$map = array(
-			'paid'    => array( __( 'Paid', 'perdita-core' ), '#008a20' ),
+			'paid'    => array( __( 'Paid', 'perdita-core' ), '#007017' ),
 			'pending' => array( __( 'Pending', 'perdita-core' ), '#996800' ),
 		);
 		$def   = isset( $map[ $status ] ) ? $map[ $status ] : array( ucfirst( $status ), '#50575e' );

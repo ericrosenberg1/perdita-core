@@ -151,7 +151,7 @@ class Perdita_SEO_Admin {
 		$src = $id ? wp_get_attachment_image_url( (int) $id, 'medium' ) : '';
 		echo '<tr><th scope="row">' . esc_html( $label ) . '</th><td>';
 		echo '<input type="hidden" name="' . esc_attr( $name ) . '" id="f-' . esc_attr( $name ) . '" value="' . esc_attr( (int) $id ) . '" />';
-		echo '<img id="p-' . esc_attr( $name ) . '" src="' . esc_url( $src ) . '" alt="" style="display:block;max-height:80px;width:auto;margin-bottom:8px;border-radius:6px;background:#f6f7f7;" ' . ( $src ? '' : 'hidden' ) . ' />';
+		echo '<img id="p-' . esc_attr( $name ) . '" src="' . esc_url( $src ) . '" alt="" style="display:block;max-height:80px;width:auto;margin-bottom:8px;border-radius:8px;background:#f6f7f7;" ' . ( $src ? '' : 'hidden' ) . ' />';
 		echo '<button type="button" class="button perdita-media-pick" data-input="f-' . esc_attr( $name ) . '" data-preview="p-' . esc_attr( $name ) . '">' . esc_html__( 'Choose image', 'perdita-core' ) . '</button> ';
 		echo '<button type="button" class="button-link perdita-media-clear" data-input="f-' . esc_attr( $name ) . '" data-preview="p-' . esc_attr( $name ) . '" ' . ( $id ? '' : 'hidden' ) . '>' . esc_html__( 'Remove', 'perdita-core' ) . '</button>';
 		echo '</td></tr>';
