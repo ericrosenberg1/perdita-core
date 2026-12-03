@@ -78,14 +78,11 @@ test('no var(--perdita-color-*|ui-*, fallback) in Core CSS differs from the pres
 	let seen = 0;
 	for (const f of cssFiles) {
 		const css = readFileSync(f, 'utf8');
-		// perdita-admin.css is an identical copy of the theme's sheet, so Core cannot change
-		// its muted fallback alone. The theme and Core move it together.
-		const adminCopy = f.endsWith('perdita-admin.css');
 		const re = /([a-z-]+)\s*:\s*[^;{}]*?var\(\s*--perdita-(?:color|ui)-([a-z-]+)\s*,\s*(#[0-9a-f]{3,8}|[0-9.]+px)\s*\)/gi;
 		let m;
 		while ((m = re.exec(css))) {
 			const [, prop, token, fb] = m;
-			if (SKIP.test(token) || !(token in PRESET) || (adminCopy && token === 'muted')) continue;
+			if (SKIP.test(token) || !(token in PRESET)) continue;
 			seen++;
 			// The muted token doubles as the 3:1 control border (#76726a).
 			const control = token === 'muted' && /^border/.test(prop) && fb.toLowerCase() === '#76726a';
