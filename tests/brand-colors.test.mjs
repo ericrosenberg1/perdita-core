@@ -84,9 +84,8 @@ test('no var(--perdita-color-*|ui-*, fallback) in Core CSS differs from the pres
 			const [, prop, token, fb] = m;
 			if (SKIP.test(token) || !(token in PRESET)) continue;
 			seen++;
-			// The muted token doubles as the 3:1 control border (#76726a).
-			const control = token === 'muted' && /^border/.test(prop) && fb.toLowerCase() === '#76726a';
-			if (!control && fb.toLowerCase() !== PRESET[token]) {
+			// Form fields use the muted token as their border, with the same #6b675f fallback.
+			if (fb.toLowerCase() !== PRESET[token]) {
 				bad.push(`${relative(ROOT, f)}: ${prop} ${token} ${fb}`);
 			}
 		}
@@ -99,7 +98,7 @@ test('form, subscribe, and related-post controls use the muted control border', 
 	for (const rel of ['assets/css/forms.css', 'inc/modules/subscriptions/assets/subscriptions.css']) {
 		const css = read(rel);
 		const b = blocks(css, 'input[type=').concat(blocks(css, 'select'), blocks(css, 'textarea')).join('\n');
-		assert.match(b, /border:\s*1px solid var\(--perdita-color-muted, #76726a\);/, rel);
+		assert.match(b, /border:\s*1px solid var\(--perdita-color-muted, #6b675f\);/, rel);
 		assert.doesNotMatch(b, /--perdita-color-border/, rel);
 	}
 });
@@ -139,4 +138,7 @@ test('no inline #008a20 remains in the PHP files this pass changed', () => {
 	for (const rel of changed) assert.doesNotMatch(read(rel), /#008a20/i, rel);
 	assert.match(read('inc/class-perdita-forms-admin.php'), /color:#007017;/);
 	assert.match(read('inc/modules/mcp/class-perdita-mcp-oauth.php'), /border:1px solid #e4e1d8;/);
+	// #996800 is 4.25:1 on the admin page gray. #8a4d00 is 5.87:1.
+	assert.match(read('inc/modules/sales/class-perdita-sales-admin.php'), /'Pending', 'perdita-core' \), '#8a4d00'/);
+	assert.doesNotMatch(read('inc/modules/sales/class-perdita-sales-admin.php'), /#996800/i);
 });

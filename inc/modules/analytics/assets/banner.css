@@ -4,8 +4,10 @@
  * A fixed bar at the bottom of the viewport, plus a small Cookie Preferences
  * button that reopens it once a choice is stored. Buttons have a visible focus
  * ring so keyboard users can see where they are. The accent color (accept
- * button and focus ring) comes from --perdita-consent-accent, which the
- * module sets inline from the site's pick, or else the theme's primary color.
+ * button) comes from --perdita-consent-accent, which the module sets inline
+ * from the site's pick, or else the theme's primary color. The focus ring is a
+ * fixed #9fb5ae (7.95:1 on the ink bar), since a site's accent can fall under
+ * 3:1 there.
  * The fallbacks below are the theme's default preset. Honors reduced motion.
  *
  * Button and link rules are scoped by the banner's id, and the preferences

@@ -12,7 +12,7 @@
 .perdita-form textarea {
 	width: 100%;
 	padding: .6rem .7rem;
-	border: 1px solid var(--perdita-color-muted, #76726a);
+	border: 1px solid var(--perdita-color-muted, #6b675f);
 	border-radius: var(--perdita-radius, 8px);
 	background: var(--perdita-color-surface, #fbfaf6);
 	font: inherit;
