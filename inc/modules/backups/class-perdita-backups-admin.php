@@ -104,7 +104,7 @@ class Perdita_Backups_Admin {
 			<div class="notice notice-info inline" style="max-width:760px;">
 				<p style="margin:0.6em 0;">
 					<strong><?php esc_html_e( 'Free backups are stored on this same server.', 'perdita-core' ); ?></strong>
-					<?php esc_html_e( 'That makes them great for rolling back after a bad update, but they are not off-site disaster recovery. If the server disk fails, these backups fail with it. Off-site storage (like Amazon S3) is a planned Pro feature. For now, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
+					<?php esc_html_e( 'That makes them great for rolling back after a bad update, but they are not off-site disaster recovery. If the server disk fails, these backups fail with it. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
 				</p>
 			</div>
 
