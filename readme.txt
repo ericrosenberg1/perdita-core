@@ -37,7 +37,7 @@ Everything is a module, and a module that's off costs you one option read. Its c
 
 **Defaults**
 
-SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. IndexNow sends the address of each post you publish, update, or remove to api.indexnow.org, and you can turn it off on the Perdita dashboard. Every other module is off, including every other one that talks to an outside service. You turn on what you want, when you want it.
+SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. IndexNow sends the address of each post you publish, update, or remove to api.indexnow.org, and you can turn IndexNow off on the Perdita dashboard. Every other module is off, including every other one that talks to an outside service. You turn on what you want, when you want it.
 
 **Perdita Pro**
 
