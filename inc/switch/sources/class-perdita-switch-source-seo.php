@@ -292,15 +292,4 @@ abstract class Perdita_Switch_SEO_Source extends Perdita_Switch_Source {
 		}
 		return __( 'Each page\'s own title and description aren\'t part of this import. You can import those with Perdita Pro.', 'perdita-core' );
 	}
-
-	/**
-	 * The note for a plugin whose per-post fields nothing imports.
-	 *
-	 * @param string $label Plugin name.
-	 * @return string
-	 */
-	protected static function no_per_post_note( $label ) {
-		/* translators: %1$s: plugin name. */
-		return sprintf( __( 'Each post\'s own SEO title and description stay in %1$s and aren\'t part of this import. Once you deactivate %1$s, you get Perdita\'s templates on every post.', 'perdita-core' ), $label );
-	}
 }
