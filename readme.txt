@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.19.36-beta
+Stable tag: 0.19.37-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -37,7 +37,7 @@ Everything is a module, and a module that's off costs you one option read. Its c
 
 **Defaults**
 
-SEO and Forms are on when you activate. Every other module is off, including all of the ones that talk to an outside service. You turn on what you want, when you want it.
+SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. IndexNow sends the address of each post you publish, update, or remove to api.indexnow.org, and you can turn IndexNow off on the Perdita dashboard. Every other module is off, including every other one that talks to an outside service. You turn on what you want, when you want it.
 
 **Perdita Pro**
 
@@ -77,6 +77,11 @@ Form entries, subscribers, orders, products, form definitions, the SMTP log, you
 Yes, that's what Pro is built on. Pro registers its own modules into this plugin's registry, so they appear on the same Modules screen and behave the same way.
 
 == Changelog ==
+
+= 0.19.37-beta =
+* Fix: the cookie banner rings its buttons and link in #9fb5ae (7.95:1 on the dark bar), and its link turns #c2d0cb, so keyboard focus shows with any accent color.
+* Fix: form and subscribe fields take your muted text color as their border. Success and error messages use Perdita's green #2f6a3a and red #a3361f.
+* Fix: Perdita Core's admin screens and the store use Perdita's colors and 8px corners, and status text there passes 4.5:1.
 
 = 0.19.36-beta =
 * Fix: we now record the request URI when WordPress loads Perdita Core, before a documentation plugin rewrites a `.md` URL on init. The page cache now sends `/help/doc.md` requests to WordPress on every site, so you never get a doc's cached HTML in place of its Markdown.

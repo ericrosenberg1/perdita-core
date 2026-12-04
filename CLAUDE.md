@@ -83,7 +83,9 @@ Perdita, Switch to Perdita (`admin.php?page=perdita-switch`, manage_options) and
 
 Fixes merged to main since the last release go here, one `readme.txt` line each. At the next lock-step bump, move them into that version's changelog entry and empty this list.
 
-(empty since 0.19.25-beta)
+* Fix: "Open Perdita settings" in the block editor's Describe a section panel opens Appearance, Perdita, where you connect an AI provider.
+* Fix: the Backups and Forms screens say Perdita Pro ships S3 storage and reCAPTCHA, instead of calling them planned.
+* Fix: the readme lists Breadcrumbs and IndexNow with SEO and Forms as modules that start on.
 
 ## Tests
 

@@ -19,8 +19,8 @@
  * HONEST LIMITS
  *   Free backups live on the same server as the site. That is great for a quick
  *   rollback after a bad update, but it is not off-site disaster recovery: if
- *   the host disk dies, the backup dies with it. Off-site storage (S3, etc.) is
- *   a planned Pro feature. Very large sites may also hit host memory or time
+ *   the host disk dies, the backup dies with it. Off-site storage (S3) ships
+ *   in Perdita Pro's Backups module. Very large sites may also hit host memory or time
  *   limits during a files archive or a restore. The engine streams to disk and
  *   chunks the database to stay light, but it cannot beat a hard host cap.
  *

@@ -76,12 +76,12 @@ class Perdita_Forms_Admin {
 		$connected  = ! empty( $s['turnstile_site_key'] ) && ! empty( $s['turnstile_secret_key'] );
 		$settings_url = admin_url( 'edit.php?post_type=' . Perdita_Forms::CPT . '&page=perdita-forms-settings' );
 		if ( $connected ) {
-			echo '<p style="color:#008a20;">&#10003; ' . esc_html__( 'Cloudflare Turnstile is connected.', 'perdita-core' ) . '</p>';
+			echo '<p style="color:#007017;">&#10003; ' . esc_html__( 'Cloudflare Turnstile is connected.', 'perdita-core' ) . '</p>';
 		} else {
 			echo '<p>' . esc_html__( 'Cloudflare Turnstile (a free CAPTCHA) is not connected yet. Every form is still protected by a honeypot, a nonce, and rate limiting.', 'perdita-core' ) . '</p>';
 		}
 		echo '<p><a href="' . esc_url( $settings_url ) . '" class="button">' . esc_html__( 'Manage spam protection', 'perdita-core' ) . '</a></p>';
-		echo '<p class="description">' . esc_html__( 'Google reCAPTCHA is a planned Pro feature.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
 	}
 
 	/**

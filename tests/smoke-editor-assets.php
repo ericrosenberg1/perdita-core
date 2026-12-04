@@ -31,6 +31,12 @@ $ea_loaded  = function ( $hook ) use ( $ea_section ) {
 
 $ok( $ea_section instanceof Perdita_Section, 'section sidebar: Perdita_Section is built' );
 $ok( true === $ea_loaded( 'post' ), 'section sidebar: enqueued on the post editor' );
+// "Open Perdita settings" in the sidebar has to reach the AI provider form,
+// which lives on the theme's Appearance, Perdita screen, not on Core's
+// Perdita dashboard (help audit, 2026-12-03).
+$ea_data = (string) wp_scripts()->get_data( 'perdita-section-editor', 'data' );
+$ea_json = preg_match_all( '/var PerditaSection = (\{.*?\});/s', $ea_data, $ea_m ) ? json_decode( end( $ea_m[1] ), true ) : null;
+$ok( is_array( $ea_json ) && admin_url( 'themes.php?page=perdita-theme' ) === ( $ea_json['setup'] ?? '' ), 'section sidebar: "Open Perdita settings" opens Appearance, Perdita, where the AI provider form lives' );
 $ok( true === $ea_loaded( 'page' ), 'section sidebar: enqueued on the page editor (screen base is still post)' );
 $ok( false === $ea_loaded( 'widgets' ), 'section sidebar: not enqueued on the block widgets screen, so wp-editor never loads beside the widgets editor' );
 $ok( false === $ea_loaded( 'customize' ), 'section sidebar: not enqueued in the Customizer' );
@@ -42,4 +48,4 @@ $ok( false === wp_script_is( 'perdita-section-editor', 'enqueued' ), 'section si
 
 wp_dequeue_script( 'perdita-section-editor' );
 $GLOBALS['current_screen'] = $ea_screen; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restore.
-unset( $ea_section, $ea_screen, $ea_loaded );
+unset( $ea_section, $ea_screen, $ea_loaded, $ea_data, $ea_json, $ea_m );
