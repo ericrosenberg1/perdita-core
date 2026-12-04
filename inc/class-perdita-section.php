@@ -212,7 +212,8 @@ class Perdita_Section {
 			'PerditaSection',
 			array(
 				'ready' => $this->ai->is_ready(),
-				'setup' => esc_url_raw( admin_url( 'admin.php?page=perdita' ) ),
+				// The AI provider form lives on the theme's Appearance, Perdita screen.
+				'setup' => esc_url_raw( admin_url( 'themes.php?page=perdita-theme' ) ),
 			)
 		);
 	}
