@@ -228,3 +228,18 @@ test('dark mode: status messages lighten to the decided dark colors', () => {
 	assert.match(store, /\.perdita-sales-btn\s*\{[^}]*background:\s*var\(--perdita-color-heading, #1c1b18\);[^}]*color:\s*var\(--perdita-color-bg, #f4f2ec\);/);
 	assert.doesNotMatch(store, /rgba\(/);
 });
+
+test('admin menu shows the Playfair P mark, and the zip leaves out the wordpress.org art (item 188a)', () => {
+	const php = read('inc/class-perdita-core-admin.php');
+	assert.doesNotMatch(php, /dashicons-layout/);
+	const m = php.match(/const MENU_ICON = 'data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)';/);
+	assert.ok(m, 'MENU_ICON data URI');
+	const svg = Buffer.from(m[1], 'base64').toString('utf8');
+	assert.match(svg, /viewBox="0 0 20 20"/);
+	assert.match(svg, /<path fill="#000" d="M2\.836 2Q/);
+	assert.match(php, /self::MENU_ICON,\s*\n\s*59/);
+	assert.match(read('bin/build-release.sh'), /^EXCLUDE_DIRS=\(bin tests dist wporg-assets\)$/m);
+	for (const f of ['banner-772x250.png', 'banner-1544x500.png', 'icon-128x128.png', 'icon-256x256.png', 'icon.svg']) {
+		assert.ok(statSync(join(ROOT, 'wporg-assets', f)).size > 0, f);
+	}
+});

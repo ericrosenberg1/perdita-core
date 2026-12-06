@@ -53,7 +53,7 @@ EXCLUDE_TOP=(
 	CLAUDE.md
 	README.md
 )
-EXCLUDE_DIRS=(bin tests dist)
+EXCLUDE_DIRS=(bin tests dist wporg-assets)
 
 die() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; exit 1; }
 ok()  { printf '\033[32m  ok\033[0m %s\n' "$1"; }
