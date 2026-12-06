@@ -69,6 +69,8 @@ const PRESET = {
 	primary: '#3f6b5e', 'primary-hover': '#2e5246', 'link-hover': '#2e5246',
 	muted: '#6b675f', bg: '#f4f2ec', surface: '#fbfaf6', border: '#e4e1d8',
 	heading: '#1c1b18', text: '#33312c', radius: '8px',
+	// The theme prints --perdita-color-on-primary (#fff for the preset), the label on a primary fill.
+	'on-primary': '#fff',
 };
 // danger has no preset value (the documented exception), and the -rgb triplets are not hex.
 const SKIP = /^(danger|danger-hover|primary-rgb|primary-hover-rgb)$/;
@@ -141,4 +143,103 @@ test('no inline #008a20 remains in the PHP files this pass changed', () => {
 	// #996800 is 4.25:1 on the admin page gray. #8a4d00 is 5.87:1.
 	assert.match(read('inc/modules/sales/class-perdita-sales-admin.php'), /'Pending', 'perdita-core' \), '#8a4d00'/);
 	assert.doesNotMatch(read('inc/modules/sales/class-perdita-sales-admin.php'), /#996800/i);
+});
+
+test('admin danger red is the brand #a3361f, never WordPress #b32d2e (item 188d)', () => {
+	const files = walk(ROOT, '.css').concat(walk(ROOT, '.php'));
+	const bad = files.filter((p) => !p.includes('/tests/') && /#b32d2e|#8a2424/i.test(readFileSync(p, 'utf8'))).map((p) => relative(ROOT, p));
+	assert.deepEqual(bad, []);
+	assert.match(read('inc/class-perdita-core-admin-ui.php'), /'--perdita-ui-danger'\s*=> '#a3361f'/);
+	assert.match(read('inc/class-perdita-core-admin-ui.php'), /'--perdita-ui-danger-hover'\s*=> '#8b2e1a'/);
+});
+
+// Dark mode (theme setting layout.dark_mode, body class perdita-dark-ready).
+// Front-end sheets only: the admin and Switch sheets stay as they are.
+const frontCss = cssFiles.filter((f) => !/admin|switch/.test(relative(ROOT, f)));
+
+// Every @media (prefers-color-scheme: dark) { ... } body in a sheet, brace matched.
+function darkBlocks(css) {
+	const out = [];
+	const re = /@media\s*\(\s*prefers-color-scheme:\s*dark\s*\)\s*\{/g;
+	let m;
+	while ((m = re.exec(css))) {
+		let depth = 1;
+		let i = re.lastIndex;
+		for (; i < css.length && depth > 0; i++) {
+			if (css[i] === '{') depth++;
+			else if (css[i] === '}') depth--;
+		}
+		out.push(css.slice(re.lastIndex, i - 1));
+	}
+	return out;
+}
+
+test('dark mode: no front-end rule paints a #fff label on the primary fill', () => {
+	assert.ok(frontCss.length >= 5, `front-end sheets: ${frontCss.length}`);
+	const bad = [];
+	for (const f of frontCss) {
+		const css = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+		const re = /([^{}]+)\{([^{}]*)\}/g;
+		let m;
+		while ((m = re.exec(css))) {
+			if (/background(?:-color)?:\s*var\(\s*--perdita-color-primary\b/.test(m[2]) && /(^|[;\s])color:\s*(#fff\b|#ffffff\b|white\b)/i.test(m[2])) {
+				bad.push(`${relative(ROOT, f)}: ${m[1].trim()}`);
+			}
+		}
+	}
+	assert.deepEqual(bad, []);
+	for (const rel of ['assets/css/forms.css', 'inc/modules/subscriptions/assets/subscriptions.css']) {
+		assert.match(read(rel), /color:\s*var\(--perdita-color-on-primary, #fff\);/, rel);
+	}
+});
+
+test('dark mode: every dark rule sits in a prefers-color-scheme dark block, scoped by .perdita-dark-ready', () => {
+	let rules = 0;
+	const bad = [];
+	for (const f of frontCss) {
+		const raw = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+		const inside = darkBlocks(raw);
+		let rest = raw;
+		for (const body of inside) {
+			rest = rest.replace(body, '');
+			const re = /([^{}]+)\{[^{}]*\}/g;
+			let m;
+			while ((m = re.exec(body))) {
+				rules++;
+				for (const sel of m[1].split(',')) {
+					if (!sel.trim().startsWith('.perdita-dark-ready ')) bad.push(`${relative(ROOT, f)}: ${sel.trim()}`);
+				}
+			}
+		}
+		if (rest.includes('perdita-dark-ready')) bad.push(`${relative(ROOT, f)}: .perdita-dark-ready outside a dark block`);
+	}
+	assert.ok(rules >= 8, `dark rules: ${rules}`);
+	assert.deepEqual(bad, []);
+});
+
+test('dark mode: status messages lighten to the decided dark colors', () => {
+	for (const rel of ['assets/css/forms.css', 'inc/modules/subscriptions/assets/subscriptions.css']) {
+		const dark = darkBlocks(read(rel)).join('\n');
+		// #8fd19e is 7.36:1 and #ff9e8a 6.57:1 on a page of relative luminance 0.03.
+		assert.match(dark, /is-success\s*\{\s*color:\s*#8fd19e;/, rel);
+		assert.match(dark, /is-error\s*\{\s*color:\s*#ff9e8a;/, rel);
+	}
+	const store = darkBlocks(read('inc/modules/sales/assets/store.css')).join('\n');
+	assert.match(store, /\.perdita-sales-btn\s*\{[^}]*background:\s*var\(--perdita-color-heading, #1c1b18\);[^}]*color:\s*var\(--perdita-color-bg, #f4f2ec\);/);
+	assert.doesNotMatch(store, /rgba\(/);
+});
+
+test('admin menu shows the Playfair P mark, and the zip leaves out the wordpress.org art (item 188a)', () => {
+	const php = read('inc/class-perdita-core-admin.php');
+	assert.doesNotMatch(php, /dashicons-layout/);
+	const m = php.match(/const MENU_ICON = 'data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)';/);
+	assert.ok(m, 'MENU_ICON data URI');
+	const svg = Buffer.from(m[1], 'base64').toString('utf8');
+	assert.match(svg, /viewBox="0 0 20 20"/);
+	assert.match(svg, /<path fill="#000" d="M2\.836 2Q/);
+	assert.match(php, /self::MENU_ICON,\s*\n\s*59/);
+	assert.match(read('bin/build-release.sh'), /^EXCLUDE_DIRS=\(bin tests dist wporg-assets\)$/m);
+	for (const f of ['banner-772x250.png', 'banner-1544x500.png', 'icon-128x128.png', 'icon-256x256.png', 'icon.svg']) {
+		assert.ok(statSync(join(ROOT, 'wporg-assets', f)).size > 0, f);
+	}
 });

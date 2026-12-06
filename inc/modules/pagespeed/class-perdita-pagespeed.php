@@ -163,6 +163,24 @@ class Perdita_Pagespeed {
 	}
 
 	/**
+	 * The last stored result for one strategy, or null when none is stored.
+	 * Never calls the API, so the settings screen can show results on every
+	 * load without spending a test.
+	 *
+	 * @param string $strategy 'mobile' or 'desktop'.
+	 * @return array|null Same shape as run_test(), with 'cached' true.
+	 */
+	public static function cached_result( $strategy ) {
+		$strategy = in_array( $strategy, array( 'mobile', 'desktop' ), true ) ? $strategy : 'mobile';
+		$cached   = get_transient( self::cache_key( self::url_under_test(), $strategy ) );
+		if ( ! is_array( $cached ) ) {
+			return null;
+		}
+		$cached['cached'] = true;
+		return $cached;
+	}
+
+	/**
 	 * Run (or reuse a cached) PSI test for one strategy.
 	 *
 	 * @param string $strategy 'mobile' or 'desktop'.

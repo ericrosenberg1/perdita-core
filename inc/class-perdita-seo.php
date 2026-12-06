@@ -129,7 +129,32 @@ class Perdita_SEO {
 	 * @return bool
 	 */
 	public static function other_seo_active() {
-		return defined( 'WPSEO_VERSION' ) || defined( 'AIOSEO_VERSION' ) || defined( 'RANK_MATH_VERSION' ) || defined( 'SEOPRESS_VERSION' ) || class_exists( 'AIOSEO\\Plugin\\AIOSEO' );
+		return '' !== self::other_seo_name();
+	}
+
+	/**
+	 * The name of the SEO plugin other_seo_active() found, or '' for none.
+	 * The admin notice names it, so the notice and the check can't list
+	 * different plugins.
+	 *
+	 * @param callable|null $is_defined Stand-in for defined(), for tests.
+	 * @return string
+	 */
+	public static function other_seo_name( $is_defined = null ) {
+		$live       = ! is_callable( $is_defined );
+		$is_defined = $live ? 'defined' : $is_defined;
+		$plugins    = array(
+			'WPSEO_VERSION'     => 'Yoast SEO',
+			'AIOSEO_VERSION'    => 'All in One SEO',
+			'RANK_MATH_VERSION' => 'Rank Math',
+			'SEOPRESS_VERSION'  => 'SEOPress',
+		);
+		foreach ( $plugins as $constant => $name ) {
+			if ( call_user_func( $is_defined, $constant ) ) {
+				return $name;
+			}
+		}
+		return $live && class_exists( 'AIOSEO\\Plugin\\AIOSEO' ) ? 'All in One SEO' : '';
 	}
 
 	/* ---------- context ---------- */

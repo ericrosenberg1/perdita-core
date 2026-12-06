@@ -87,7 +87,7 @@
 	font-weight: 600;
 }
 .perdita-switch .pds-st-skip {
-	color: var(--perdita-ui-danger, #b32d2e);
+	color: var(--perdita-ui-danger, #a3361f);
 	font-weight: 600;
 }
 .perdita-switch .pds-st-none {

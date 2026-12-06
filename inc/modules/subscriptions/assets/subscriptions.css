@@ -16,7 +16,7 @@
 }
 .perdita-subscribe__submit {
 	background: var(--perdita-color-primary, #3f6b5e);
-	color: #fff;
+	color: var(--perdita-color-on-primary, #fff);
 	border: 0;
 	border-radius: var(--perdita-radius, 8px);
 	padding: .65rem 1.4rem;
@@ -28,3 +28,13 @@
 .perdita-subscribe__message { margin-top: .75rem; }
 .perdita-subscribe__message.is-success { color: #2f6a3a; }
 .perdita-subscribe__message.is-error { color: #a3361f; }
+
+/* Dark mode, only when the theme's dark mode is on (body.perdita-dark-ready).
+   The light status colors fall under 3:1 on a dark page (#2f6a3a is 2.66:1 and
+   #a3361f 2.55:1 on #1c1b18), so they lighten. WCAG contrast, worst case on a
+   dark page with relative luminance 0.03: #8fd19e 7.36:1, #ff9e8a 6.57:1
+   (9.66:1 and 8.62:1 on the preset's dark #1c1b18). */
+@media (prefers-color-scheme: dark) {
+	.perdita-dark-ready .perdita-subscribe__message.is-success { color: #8fd19e; }
+	.perdita-dark-ready .perdita-subscribe__message.is-error { color: #ff9e8a; }
+}

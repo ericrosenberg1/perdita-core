@@ -242,7 +242,7 @@ class Perdita_Sales_Admin {
 		add_submenu_page(
 			$parent,
 			__( 'Store settings', 'perdita-core' ),
-			__( 'Store', 'perdita-core' ),
+			__( 'Settings', 'perdita-core' ),
 			'manage_options',
 			self::PAGE_SETTINGS,
 			array( $this, 'render_settings' )

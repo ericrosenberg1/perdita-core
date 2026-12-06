@@ -226,7 +226,7 @@ class Perdita_Pagespeed_Admin {
 					<?php wp_nonce_field( self::ACTION_RUN ); ?>
 					<?php submit_button( __( 'Run test now', 'perdita-core' ), 'primary', 'submit', false ); ?>
 				</form>
-				<p class="description"><?php esc_html_e( 'Results are cached for 6 hours. Loading this page again will not re-run the test, use the button above for a fresh result.', 'perdita-core' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Perdita keeps each result for 6 hours. Opening this page never runs a test, so use Run test now for a fresh result.', 'perdita-core' ); ?></p>
 
 				<?php $this->render_results(); ?>
 			<?php else : ?>
@@ -263,14 +263,13 @@ class Perdita_Pagespeed_Admin {
 	}
 
 	/**
-	 * Render the last known results for both strategies, pulling straight
-	 * from the transient cache (run_test() without force reads the cache).
-	 * Shown even right after a save, so the admin sees the previous run
-	 * while a fresh one is only a click away.
+	 * Render the last stored results for both strategies. Reads the cache
+	 * only, so opening the screen never calls the API, even after the
+	 * 6-hour cache runs out. Only "Run test now" runs a test.
 	 */
 	private function render_results() {
-		$mobile  = Perdita_Pagespeed::run_test( 'mobile' );
-		$desktop = Perdita_Pagespeed::run_test( 'desktop' );
+		$mobile  = Perdita_Pagespeed::cached_result( 'mobile' );
+		$desktop = Perdita_Pagespeed::cached_result( 'desktop' );
 
 		echo '<h2>' . esc_html__( 'Results', 'perdita-core' ) . '</h2>';
 		echo '<div style="display:flex;gap:24px;flex-wrap:wrap;">';
@@ -292,13 +291,13 @@ class Perdita_Pagespeed_Admin {
 		echo '<h3 style="margin-top:0;">' . esc_html( $label ) . '</h3>';
 
 		if ( is_wp_error( $result ) ) {
-			echo '<p style="color:#b32d2e;">' . esc_html( $result->get_error_message() ) . '</p>';
+			echo '<p style="color:#a3361f;">' . esc_html( $result->get_error_message() ) . '</p>';
 			echo '</div>';
 			return;
 		}
 
 		if ( ! is_array( $result ) || ! isset( $result['score'] ) ) {
-			echo '<p>' . esc_html__( 'No result yet.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'No result from the last 6 hours. Use Run test now.', 'perdita-core' ) . '</p>';
 			echo '</div>';
 			return;
 		}

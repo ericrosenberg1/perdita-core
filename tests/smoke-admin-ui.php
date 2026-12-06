@@ -60,9 +60,9 @@ $aui_want = array(
 	'surface'           => $aui_preset['surface'],
 	'border'            => $aui_preset['border'],
 	'radius'            => (int) $aui_preset['radius'] . 'px',
-	// Not brand colors: WordPress's destructive red, kept from the builder.
-	'danger'            => '#b32d2e',
-	'danger-hover'      => '#8a2424',
+	// The brand's danger red (item 188d), not WordPress's #b32d2e.
+	'danger'            => '#a3361f',
+	'danger-hover'      => '#8b2e1a',
 );
 preg_match_all( '/var\(\s*--perdita-ui-([a-z-]+)\s*,\s*([^)]+?)\s*\)/', $aui_css, $aui_m, PREG_SET_ORDER );
 $aui_bad = array();
@@ -78,7 +78,7 @@ $ok( count( $aui_m ) > 40 && ! $aui_bad, 'admin ui: every var(--perdita-ui-*) fa
 // The inline tokens printed at enqueue time carry the same values.
 $aui_tok = Perdita_Core_Admin_UI::tokens_css();
 $aui_mis = array();
-foreach ( array( 'primary', 'primary-rgb', 'primary-hover', 'accent', 'heading', 'text', 'muted', 'bg', 'surface', 'border', 'radius' ) as $k ) {
+foreach ( array( 'primary', 'primary-rgb', 'primary-hover', 'accent', 'heading', 'text', 'muted', 'bg', 'surface', 'border', 'radius', 'danger', 'danger-hover' ) as $k ) {
 	if ( false === strpos( $aui_tok, '--perdita-ui-' . $k . ':' . $aui_want[ $k ] . ';' ) ) {
 		$aui_mis[] = $k;
 	}
