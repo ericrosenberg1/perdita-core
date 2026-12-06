@@ -158,3 +158,13 @@
 		transition: none;
 	}
 }
+
+/* Dark mode, only when the theme's dark mode is on (body.perdita-dark-ready).
+   The ink bar keeps its colors, so the accent, link, and focus ring contrast
+   above still hold. A hairline in the theme's divider color keeps the bar's
+   edge visible against a dark page. */
+@media ( prefers-color-scheme: dark ) {
+	.perdita-dark-ready .perdita-consent-banner {
+		border-top: 1px solid var( --perdita-color-border, #e4e1d8 );
+	}
+}

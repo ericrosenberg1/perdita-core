@@ -135,3 +135,34 @@
 	list-style: disc;
 	margin-left: 1.25rem;
 }
+
+/* Dark mode, only when the theme's dark mode is on (body.perdita-dark-ready).
+   The black hairlines and tint vanish on a dark page and the ink button sinks
+   into it, so they take the theme's tokens instead. The button flips to the
+   heading color with the page color as its label, which the theme holds at
+   7:1 or more. */
+@media (prefers-color-scheme: dark) {
+	.perdita-dark-ready .perdita-sales-product,
+	.perdita-dark-ready .perdita-sales-ship {
+		border-color: var(--perdita-color-border, #e4e1d8);
+	}
+
+	.perdita-dark-ready .perdita-sales-cart-table th,
+	.perdita-dark-ready .perdita-sales-cart-table td {
+		border-bottom-color: var(--perdita-color-border, #e4e1d8);
+	}
+
+	.perdita-dark-ready .perdita-sales-grand {
+		border-top-color: var(--perdita-color-muted, #6b675f);
+	}
+
+	.perdita-dark-ready .perdita-sales-btn {
+		background: var(--perdita-color-heading, #1c1b18);
+		color: var(--perdita-color-bg, #f4f2ec);
+	}
+
+	.perdita-dark-ready .perdita-sales-empty,
+	.perdita-dark-ready .perdita-sales-notice {
+		background: var(--perdita-color-surface, #fbfaf6);
+	}
+}
