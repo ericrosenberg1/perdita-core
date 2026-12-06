@@ -2844,9 +2844,36 @@ class Perdita_Caching {
 	 * @param mixed  $new    New value (updated_option only).
 	 */
 	public function purge_on_option_change( $option, $old = null, $new = null ) {
+		if ( self::only_custom_css_lookup( (string) $option, $old, $new ) ) {
+			return;
+		}
 		if ( self::option_affects_render( (string) $option ) ) {
 			$this->purge_all();
 		}
+	}
+
+	/**
+	 * Whether a theme mods write only records that the theme has no custom
+	 * CSS post. WordPress's wp_get_custom_css_post() stores
+	 * `custom_css_post_id` = -1 the first time a page renders after a theme
+	 * switch, from inside wp_head. That page prints the same with or without
+	 * the mark, so a full purge there threw away every cached page and kept
+	 * the first page view of a new theme out of the cache.
+	 *
+	 * @param string $option Option name.
+	 * @param mixed  $before Old value.
+	 * @param mixed  $after  New value.
+	 * @return bool
+	 */
+	private static function only_custom_css_lookup( $option, $before, $after ) {
+		if ( 0 !== strpos( $option, 'theme_mods_' ) || ! is_array( $before ) || ! is_array( $after ) ) {
+			return false;
+		}
+		if ( ! isset( $after['custom_css_post_id'] ) || -1 !== (int) $after['custom_css_post_id'] || array_key_exists( 'custom_css_post_id', $before ) ) {
+			return false;
+		}
+		unset( $after['custom_css_post_id'] );
+		return $before === $after;
 	}
 
 	/**

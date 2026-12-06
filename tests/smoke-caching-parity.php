@@ -262,6 +262,28 @@ $ok( is_file( $cpar_f ), 'cache parity: writing the preload state option does no
 $cpar_cache->purge_on_option_change( 'perdita_caching_settings' );
 $ok( ! is_file( $cpar_f ), 'cache parity: saving the caching settings still purges it' );
 
+// WordPress stores custom_css_post_id = -1 in theme mods on the first render after a theme switch (A168).
+$cpar_f    = $cpar_page( '/parity-f/' );
+$cpar_mods = array( 'nav_menu_locations' => array( 'primary' => 3 ) );
+$cpar_cache->purge_on_option_change( 'theme_mods_perdita', $cpar_mods, array_merge( $cpar_mods, array( 'custom_css_post_id' => -1 ) ) );
+$ok( is_file( $cpar_f ), 'cache parity: WordPress marking "no custom CSS post" in theme mods does not purge the cache' );
+$cpar_cache->purge_on_option_change( 'theme_mods_perdita', $cpar_mods, array_merge( $cpar_mods, array( 'custom_css_post_id' => 42 ) ) );
+$ok( ! is_file( $cpar_f ), 'cache parity: a theme mods write that points at a custom CSS post still purges' );
+$cpar_f = $cpar_page( '/parity-f/' );
+$cpar_cache->purge_on_option_change(
+	'theme_mods_perdita',
+	$cpar_mods,
+	array(
+		'nav_menu_locations' => array( 'primary' => 4 ),
+		'custom_css_post_id' => -1,
+	)
+);
+$ok( ! is_file( $cpar_f ), 'cache parity: a theme mods write that changes another mod beside the custom CSS mark still purges' );
+$cpar_f = $cpar_page( '/parity-f/' );
+$cpar_cache->purge_on_option_change( 'theme_mods_perdita', array_merge( $cpar_mods, array( 'custom_css_post_id' => 42 ) ), array_merge( $cpar_mods, array( 'custom_css_post_id' => -1 ) ) );
+$ok( ! is_file( $cpar_f ), 'cache parity: removing a custom CSS post (42 to -1) still purges' );
+@unlink( $cpar_f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink
+
 remove_action( 'perdita_cache_purged_all', $cpar_on_all );
 remove_action( 'perdita_caching_purged', $cpar_on_old );
 remove_action( 'perdita_cache_purged_url', $cpar_on_url, 10 );
