@@ -628,7 +628,14 @@ if ( $pdsw_stub_exists ) {
 		$pdsw_note = (array) glob( Perdita_Switch_Backups::dir() . 'wp-config-line-*.bak' );
 		$pdsw_nb   = $pdsw_note ? (string) file_get_contents( (string) end( $pdsw_note ) ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		$ok( $pdsw_fix['ok'] && false !== strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) && $pdsw_note && false !== strpos( $pdsw_fix['message'], 'Added by Perdita' ), 'leftovers: WP_CACHE added, and the message says which line to delete to undo it' );
-		$ok( ! preg_grep( '/wp-config-\d{8}-/', $pdsw_bk ) && false !== strpos( $pdsw_nb, Perdita_Switch_Leftovers::WP_CACHE_LINE ) && false === strpos( $pdsw_nb, 'DB_PASSWORD' ) && false === strpos( $pdsw_nb, 'AUTH_KEY' ) && false === strpos( $pdsw_nb, DB_NAME ) && '0600' === substr( sprintf( '%o', fileperms( (string) end( $pdsw_note ) ) ), -4 ), 'leftovers: no copy of wp-config.php lands under uploads, only a 0600 note with the one line' );
+		// A line-by-line check, so a database named "wp" never matches the "wp-config.php" in the note's own text (A168).
+		$pdsw_shared = static function ( $note, $config ) {
+			$lines = static function ( $text ) {
+				return array_filter( array_map( 'trim', explode( "\n", (string) $text ) ), 'strlen' );
+			};
+			return array_values( array_diff( array_intersect( $lines( $note ), $lines( $config ) ), array( Perdita_Switch_Leftovers::WP_CACHE_LINE ) ) );
+		};
+		$ok( ! preg_grep( '/wp-config-\d{8}-/', $pdsw_bk ) && false !== strpos( $pdsw_nb, Perdita_Switch_Leftovers::WP_CACHE_LINE ) && false === strpos( $pdsw_nb, 'DB_PASSWORD' ) && false === strpos( $pdsw_nb, 'AUTH_KEY' ) && array() === $pdsw_shared( $pdsw_nb, $pdsw_body ) && false === strpos( $pdsw_nb, 'DB_NAME' ) && '0600' === substr( sprintf( '%o', fileperms( (string) end( $pdsw_note ) ) ), -4 ), 'leftovers: no copy of wp-config.php lands under uploads, only a 0600 note with the one line' );
 		$ok( ! glob( dirname( $pdsw_cfgp ) . '/wp-config-perdita-backup-*' ) && ! glob( dirname( $pdsw_cfgp ) . '/*.bak' ) && ! glob( dirname( $pdsw_cfgp ) . '/.*.tmp' ), 'leftovers: no backup copy or temp file sits beside wp-config.php' );
 		$ok( $pdsw_body === substr( $pdsw_file_was[ $pdsw_cfgp ], 0, strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) ) . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . substr( $pdsw_file_was[ $pdsw_cfgp ], strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) ), 'leftovers: the edit adds exactly the one line and keeps every other byte' );
 		$ok( strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) < strpos( $pdsw_body, 'wp-settings.php' ), 'leftovers: the line sits above wp-settings.php' );
