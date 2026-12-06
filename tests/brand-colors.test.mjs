@@ -142,3 +142,11 @@ test('no inline #008a20 remains in the PHP files this pass changed', () => {
 	assert.match(read('inc/modules/sales/class-perdita-sales-admin.php'), /'Pending', 'perdita-core' \), '#8a4d00'/);
 	assert.doesNotMatch(read('inc/modules/sales/class-perdita-sales-admin.php'), /#996800/i);
 });
+
+test('admin danger red is the brand #a3361f, never WordPress #b32d2e (item 188d)', () => {
+	const files = walk(ROOT, '.css').concat(walk(ROOT, '.php'));
+	const bad = files.filter((p) => !p.includes('/tests/') && /#b32d2e|#8a2424/i.test(readFileSync(p, 'utf8'))).map((p) => relative(ROOT, p));
+	assert.deepEqual(bad, []);
+	assert.match(read('inc/class-perdita-core-admin-ui.php'), /'--perdita-ui-danger'\s*=> '#a3361f'/);
+	assert.match(read('inc/class-perdita-core-admin-ui.php'), /'--perdita-ui-danger-hover'\s*=> '#8b2e1a'/);
+});
