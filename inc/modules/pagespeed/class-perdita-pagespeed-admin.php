@@ -291,7 +291,7 @@ class Perdita_Pagespeed_Admin {
 		echo '<h3 style="margin-top:0;">' . esc_html( $label ) . '</h3>';
 
 		if ( is_wp_error( $result ) ) {
-			echo '<p style="color:#b32d2e;">' . esc_html( $result->get_error_message() ) . '</p>';
+			echo '<p style="color:#a3361f;">' . esc_html( $result->get_error_message() ) . '</p>';
 			echo '</div>';
 			return;
 		}

@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.19.37-beta
+Stable tag: 0.19.38-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,19 @@ Form entries, subscribers, orders, products, form definitions, the SMTP log, you
 Yes, that's what Pro is built on. Pro registers its own modules into this plugin's registry, so they appear on the same Modules screen and behave the same way.
 
 == Changelog ==
+
+= 0.19.38-beta =
+* New: Perdita Core's forms, store, and banners follow Perdita's dark mode.
+* Change: Perdita Core shows the Perdita P in its admin menu.
+* Change: Perdita Core's admin screens use the brand red #a3361f for danger buttons.
+* Fix: "Open Perdita settings" in the block editor's Describe a section panel opens Appearance, Perdita, where you connect an AI provider.
+* Fix: the Backups and Forms screens say Perdita Pro ships S3 storage and reCAPTCHA, instead of calling them planned.
+* Fix: Perdita Core's readme names Breadcrumbs, IndexNow, SEO, and Forms as the modules on by default.
+* Fix: Perdita Core shows the one-item Breadcrumbs trail on page 1 of the front page when you tick "Show the trail on the front page too" on the Breadcrumbs screen.
+* Fix: Perdita Core names the other SEO plugin it found on the SEO screens, SEOPress included.
+* Fix: Perdita Core runs a PageSpeed test only when you click Run test now, never when you open the screen.
+* Fix: Perdita Core adds a newly published post to older posts' related lists without an edit to each one.
+* Fix: Perdita Core labels the Store menu's items Products and Settings instead of two items named Store.
 
 = 0.19.37-beta =
 * Fix: the cookie banner rings its buttons and link in #9fb5ae (7.95:1 on the dark bar), and its link turns #c2d0cb, so keyboard focus shows with any accent color.

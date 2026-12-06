@@ -185,6 +185,9 @@ class Perdita_Core_Admin_UI {
 			'--perdita-ui-surface'           => $hex( $t['surface'], $f['surface'] ),
 			'--perdita-ui-border'            => $hex( $t['border'], $f['border'] ),
 			'--perdita-ui-radius'            => max( 0, (int) $t['radius'] ) . 'px',
+			// Brand danger red, fixed on every site (item 188d, 2026-12-06): white on it is 6.76:1.
+			'--perdita-ui-danger'            => '#a3361f',
+			'--perdita-ui-danger-hover'      => '#8b2e1a',
 		);
 		$css = '';
 		foreach ( $props as $k => $v ) {

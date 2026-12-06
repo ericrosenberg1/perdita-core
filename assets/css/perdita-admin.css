@@ -88,19 +88,19 @@
 
 /* Destructive: WordPress's red, the same red the theme's screen uses. */
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button-link-delete {
-	color: var(--perdita-ui-danger, #b32d2e);
+	color: var(--perdita-ui-danger, #a3361f);
 }
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button.button-link-delete:not(.button-link) {
-	color: var(--perdita-ui-danger, #b32d2e);
-	border-color: var(--perdita-ui-danger, #b32d2e);
+	color: var(--perdita-ui-danger, #a3361f);
+	border-color: var(--perdita-ui-danger, #a3361f);
 	background: #fff;
 }
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button-link-delete:hover {
-	color: var(--perdita-ui-danger-hover, #8a2424);
+	color: var(--perdita-ui-danger-hover, #8b2e1a);
 }
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .button.button-link-delete:not(.button-link):hover {
-	color: var(--perdita-ui-danger-hover, #8a2424);
-	border-color: var(--perdita-ui-danger-hover, #8a2424);
+	color: var(--perdita-ui-danger-hover, #8b2e1a);
+	border-color: var(--perdita-ui-danger-hover, #8b2e1a);
 	background: #fcf0f1;
 }
 
@@ -250,9 +250,9 @@
 	border-color: #f0c33c;
 }
 .wp-core-ui :where(.perdita-admin-screen #wpbody-content, .perdita-admin) .perdita-badge.is-error {
-	color: var(--perdita-ui-danger-hover, #8a2424);
+	color: var(--perdita-ui-danger-hover, #8b2e1a);
 	background: #fcf0f1;
-	border-color: var(--perdita-ui-danger, #b32d2e);
+	border-color: var(--perdita-ui-danger, #a3361f);
 }
 
 /* WordPress's success green, #008a20, is 4.1:1 on the admin page color.
