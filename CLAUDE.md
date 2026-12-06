@@ -86,6 +86,11 @@ Fixes merged to main since the last release go here, one `readme.txt` line each.
 * Fix: "Open Perdita settings" in the block editor's Describe a section panel opens Appearance, Perdita, where you connect an AI provider.
 * Fix: the Backups and Forms screens say Perdita Pro ships S3 storage and reCAPTCHA, instead of calling them planned.
 * Fix: the readme lists Breadcrumbs and IndexNow with SEO and Forms as modules that start on.
+* Fix: Perdita Core shows the one-item Breadcrumbs trail on page 1 of the front page when you tick "Show the trail on the front page too" on the Breadcrumbs screen.
+* Fix: Perdita Core names the other SEO plugin it found on the SEO screens, SEOPress included.
+* Fix: Perdita Core runs a PageSpeed test only when you click Run test now, never when you open the screen.
+* Fix: Perdita Core adds a newly published post to older posts' related lists without an edit to each one.
+* Fix: Perdita Core labels the Store menu's items Products and Settings instead of two items named Store.
 
 ## Tests
 

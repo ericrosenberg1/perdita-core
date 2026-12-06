@@ -306,6 +306,9 @@ class Perdita_Sales {
 					'view_item'     => __( 'View Product', 'perdita-core' ),
 					'search_items'  => __( 'Search Products', 'perdita-core' ),
 					'menu_name'     => __( 'Store', 'perdita-core' ),
+					// Without its own label the product list takes menu_name
+					// and shows as a second "Store" beside the settings item.
+					'all_items'     => __( 'Products', 'perdita-core' ),
 				),
 				'public'          => true,
 				'has_archive'     => true,

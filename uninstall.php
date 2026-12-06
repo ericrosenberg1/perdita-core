@@ -81,6 +81,7 @@ function perdita_core_uninstall_options() {
 		'perdita_mcp_settings',
 		'perdita_pagespeed_settings',
 		'perdita_related_posts_settings',
+		'perdita_related_posts_generation', // Cache generation number for the related lists.
 		'perdita_sales_settings',
 		'perdita_search_console_settings',
 		'perdita_security_settings',

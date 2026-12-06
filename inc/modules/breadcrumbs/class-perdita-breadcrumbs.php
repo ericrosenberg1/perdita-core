@@ -510,7 +510,8 @@ class Perdita_Breadcrumbs {
 		$s    = array_merge( self::settings(), array_intersect_key( $args, self::defaults() ) );
 		$post = isset( $args['post'] ) ? $args['post'] : null;
 
-		if ( null === $post && is_front_page() && empty( $s['show_on_front'] ) ) {
+		$on_front = null === $post && is_front_page();
+		if ( $on_front && empty( $s['show_on_front'] ) ) {
 			return '';
 		}
 
@@ -519,7 +520,10 @@ class Perdita_Breadcrumbs {
 			array_pop( $items );
 			$items[ count( $items ) - 1 ]['url'] = null;
 		}
-		if ( count( $items ) < 2 ) {
+		// Page 1 of the front page has a one-item trail, Home. An owner who
+		// ticked "Show the trail on the front page too" gets that one item,
+		// everywhere else a lone item adds nothing.
+		if ( count( $items ) < ( $on_front ? 1 : 2 ) ) {
 			return '';
 		}
 
