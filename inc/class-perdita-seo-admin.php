@@ -107,9 +107,24 @@ class Perdita_SEO_Admin {
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect notice, not form data.
 		}
-		if ( Perdita_SEO::other_seo_active() ) {
-			echo '<div class="notice notice-warning"><p>' . esc_html__( 'Another SEO plugin (Yoast, AIOSEO, or Rank Math) is active, so Perdita SEO is not outputting tags to avoid duplicates. Import its settings under Import, then deactivate it to let Perdita manage SEO.', 'perdita-core' ) . '</p></div>';
+		$other = Perdita_SEO::other_seo_name();
+		if ( '' !== $other ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html( self::other_seo_notice( $other ) ) . '</p></div>';
 		}
+	}
+
+	/**
+	 * The warning an SEO screen shows while another SEO plugin is active.
+	 *
+	 * @param string $name The plugin Perdita_SEO::other_seo_name() found.
+	 * @return string
+	 */
+	public static function other_seo_notice( $name ) {
+		return sprintf(
+			/* translators: %s: the other SEO plugin's name, for example SEOPress. */
+			__( '%s is active, so Perdita SEO is not outputting tags to avoid duplicates. Bring its settings over under Import (Yoast and All in One SEO) or Perdita, Switch to Perdita (Rank Math and SEOPress), then deactivate it to let Perdita manage SEO.', 'perdita-core' ),
+			$name
+		);
 	}
 
 	/**

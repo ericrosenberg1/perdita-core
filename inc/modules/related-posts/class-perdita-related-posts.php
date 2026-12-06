@@ -24,6 +24,14 @@ class Perdita_Related_Posts {
 	const META_PREFIX = '_perdita_related_';
 
 	/**
+	 * Site-wide generation number for the cached lists. Every cached list
+	 * stores the generation it was built under, and a post entering or
+	 * leaving the published set bumps it, so every list rebuilds on its next
+	 * view instead of waiting for its own post to be edited.
+	 */
+	const GENERATION_OPTION = 'perdita_related_posts_generation';
+
+	/**
 	 * The Perdita core.
 	 *
 	 * @var Perdita
@@ -46,6 +54,77 @@ class Perdita_Related_Posts {
 		add_action( 'save_post', array( $this, 'purge_post_cache' ) );
 		add_action( 'set_object_terms', array( $this, 'purge_post_cache' ) );
 		add_action( 'deleted_post', array( $this, 'purge_post_cache' ) );
+
+		// Every other post's list can name this one, so a publish, an
+		// unpublish, a trash, or a term change on a published post makes
+		// every cached list old.
+		add_action( 'transition_post_status', array( __CLASS__, 'on_transition' ), 10, 3 );
+		add_action( 'set_object_terms', array( __CLASS__, 'on_terms_changed' ), 10, 6 );
+	}
+
+	/**
+	 * The current generation number (see GENERATION_OPTION).
+	 *
+	 * @return int
+	 */
+	public static function generation() {
+		return (int) get_option( self::GENERATION_OPTION, 0 );
+	}
+
+	/**
+	 * Make every cached list old.
+	 */
+	public static function bump_generation() {
+		update_option( self::GENERATION_OPTION, self::generation() + 1, true );
+	}
+
+	/**
+	 * Runs on transition_post_status: a post entering or leaving the
+	 * published set changes what other posts' lists may show.
+	 *
+	 * @param string  $new_status New status.
+	 * @param string  $old_status Old status.
+	 * @param WP_Post $post       Post.
+	 */
+	public static function on_transition( $new_status, $old_status, $post ) {
+		if ( ! $post instanceof WP_Post || 'post' !== $post->post_type ) {
+			return;
+		}
+		// publish to publish is an ordinary edit: the lists hold ids, and a
+		// card reads its title live, so only a move in or out counts.
+		if ( $new_status !== $old_status && ( 'publish' === $new_status || 'publish' === $old_status ) ) {
+			self::bump_generation();
+		}
+	}
+
+	/**
+	 * Runs on set_object_terms: a published post's categories or tags decide
+	 * which lists it belongs in. WordPress fires this on every save, so only
+	 * a real change to categories or tags counts.
+	 *
+	 * @param int    $object_id  Object id.
+	 * @param array  $terms      Terms passed in.
+	 * @param array  $tt_ids     Term taxonomy ids now set.
+	 * @param string $taxonomy   Taxonomy.
+	 * @param bool   $append     Whether terms were appended.
+	 * @param array  $old_tt_ids Term taxonomy ids before.
+	 */
+	public static function on_terms_changed( $object_id, $terms = array(), $tt_ids = array(), $taxonomy = '', $append = false, $old_tt_ids = array() ) {
+		unset( $terms, $append );
+		if ( ! in_array( $taxonomy, array( 'category', 'post_tag' ), true ) ) {
+			return;
+		}
+		$now    = array_map( 'intval', (array) $tt_ids );
+		$before = array_map( 'intval', (array) $old_tt_ids );
+		sort( $now );
+		sort( $before );
+		if ( $now === $before ) {
+			return;
+		}
+		$post = get_post( (int) $object_id );
+		if ( $post instanceof WP_Post && 'post' === $post->post_type && 'publish' === $post->post_status ) {
+			self::bump_generation();
+		}
 	}
 
 	/**
@@ -206,14 +285,24 @@ class Perdita_Related_Posts {
 	 * @return WP_Post[]
 	 */
 	private function find_related( $post_id, $count, $match_by ) {
-		$cache_key = self::cache_key();
-		$cached    = get_post_meta( $post_id, $cache_key, true );
-		if ( is_array( $cached ) ) {
-			return $this->hydrate( array_map( 'absint', $cached ) );
+		$cache_key  = self::cache_key();
+		$generation = self::generation();
+		$cached     = get_post_meta( $post_id, $cache_key, true );
+		// A list from before the generation number (a plain id list) or from
+		// an older generation is rebuilt and written over in place.
+		if ( is_array( $cached ) && isset( $cached['gen'], $cached['ids'] ) && (int) $cached['gen'] === $generation && is_array( $cached['ids'] ) ) {
+			return $this->hydrate( array_map( 'absint', $cached['ids'] ) );
 		}
 
 		$ids = $this->query_related( $post_id, $count, $match_by );
-		update_post_meta( $post_id, $cache_key, $ids );
+		update_post_meta(
+			$post_id,
+			$cache_key,
+			array(
+				'gen' => $generation,
+				'ids' => $ids,
+			)
+		);
 		return $this->hydrate( $ids );
 	}
 
@@ -226,10 +315,9 @@ class Perdita_Related_Posts {
 	 * whole block runs.
 	 *
 	 * Posts that have since been deleted or unpublished are dropped rather than
-	 * rendered as a card with an empty title and a dead link. The invalidation
-	 * hooks fire for the post that CHANGED, not for every post whose cached
-	 * list happens to mention it, so a stale entry is possible until the viewed
-	 * post is next edited; the block simply shows fewer cards in the meantime.
+	 * rendered as a card with an empty title and a dead link. A publish or
+	 * unpublish bumps the generation number, so the next view rebuilds the
+	 * list anyway, and this check covers the request in between.
 	 *
 	 * @param int[] $ids Post IDs.
 	 * @return WP_Post[]
