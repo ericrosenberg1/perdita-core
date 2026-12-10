@@ -1,8 +1,9 @@
 <?php
 /**
- * The plugins only Perdita Pro imports from, so the free Switch to Perdita
- * screen can list every plugin you can switch from, whether or not Pro is
- * here to run the import.
+ * The add-ons that go with a source plugin, the headings for Perdita Pro's
+ * own source groups, and, in the self-hosted build only, the plugins only
+ * Perdita Pro imports from, so that screen can list every plugin you can
+ * switch from, whether or not Pro is here to run the import.
  *
  * Each id, label, module, and plugin file list matches the Pro source of the
  * same id (Perdita_Pro_Switch::classes()), and Pro's suite fails when the two
@@ -15,11 +16,6 @@
 defined( 'ABSPATH' ) || exit;
 
 class Perdita_Switch_Catalog {
-
-	/**
-	 * Where someone without Pro reads about it.
-	 */
-	const PRO_URL = 'https://perdita.app/';
 
 	/**
 	 * The Pro module groups, for the screen's headings.
@@ -79,6 +75,12 @@ class Perdita_Switch_Catalog {
 		}
 		return $out;
 	}
+
+	// wporg-strip:start
+	/**
+	 * Where someone without Pro reads about it.
+	 */
+	const PRO_URL = 'https://perdita.app/';
 
 	/**
 	 * Every Pro-only source.
@@ -226,4 +228,5 @@ class Perdita_Switch_Catalog {
 			'url'  => (string) apply_filters( 'perdita_switch_pro_url', self::PRO_URL ),
 		);
 	}
+	// wporg-strip:end
 }
