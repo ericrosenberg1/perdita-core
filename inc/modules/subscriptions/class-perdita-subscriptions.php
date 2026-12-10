@@ -143,7 +143,7 @@ class Perdita_Subscriptions {
 		return array(
 			'from_name'            => get_bloginfo( 'name' ),
 			'confirm_subject'      => __( 'Confirm your subscription', 'perdita-core' ),
-			'confirm_body'         => __( "Please confirm you'd like to receive email updates from {site_name}.\n\nClick the link below to confirm:\n{confirm_url}\n\nIf you didn't request this, you can ignore this email and you won't be added.", 'perdita-core' ),
+			'confirm_body'         => __( "Please confirm you'd like to receive email updates from {site_name}.\n\nClick the link below to confirm:\n{confirm_url}\n\nIf you didn't request this, ignore this email and we won't add you.", 'perdita-core' ),
 			'notify_subject'       => __( 'New post: {post_title}', 'perdita-core' ),
 			'notify_body'          => __( "{post_title}\n\n{post_excerpt}\n\nRead the full post:\n{post_url}\n\n---\nUnsubscribe at any time:\n{unsubscribe_url}", 'perdita-core' ),
 			'resend_cooldown_mins' => 10,
@@ -336,7 +336,7 @@ class Perdita_Subscriptions {
 		return new WP_REST_Response(
 			array(
 				'ok'      => true,
-				'message' => __( "You're unsubscribed. You won't get any more emails from this list.", 'perdita-core' ),
+				'message' => __( "We removed you from this list, so you won't get any more emails.", 'perdita-core' ),
 			),
 			200
 		);
@@ -609,7 +609,7 @@ class Perdita_Subscriptions {
 		echo '<div class="notice notice-warning"><p><strong>';
 		esc_html_e( 'Perdita subscriptions: signups are limited per proxy, not per visitor.', 'perdita-core' );
 		echo '</strong> ';
-		esc_html_e( 'This site is behind Cloudflare or another proxy, so every signup arrives from the same address. The site accepts up to 100 signups an hour from that address in total, instead of 10 per visitor. The honeypot, nonce, and the per-address resend cooldown still apply. To limit each visitor separately, hook the perdita_subscriptions_client_ip filter and return the real visitor IP your proxy sends.', 'perdita-core' );
+		esc_html_e( 'This site is behind Cloudflare or another proxy, so every signup comes from the same address. Perdita accepts up to 100 signups an hour from that address in total, instead of 10 per visitor. The honeypot, nonce, and per-address resend cooldown still apply. To limit each visitor separately, hook the perdita_subscriptions_client_ip filter and return the visitor IP your proxy sends.', 'perdita-core' );
 		echo ' <a href="' . esc_url( $dismiss ) . '">' . esc_html__( 'Dismiss', 'perdita-core' ) . '</a>';
 		echo '</p></div>';
 	}
@@ -698,7 +698,7 @@ class Perdita_Subscriptions {
 		// subscriber and hand a stranger somebody else's confirmation.
 		if ( '' === $token ) {
 			wp_die(
-				esc_html__( 'This confirmation link is invalid or has already been used.', 'perdita-core' ),
+				esc_html__( 'This confirmation link is invalid, or someone already used the link.', 'perdita-core' ),
 				esc_html__( 'Subscription', 'perdita-core' ),
 				array( 'response' => 404 )
 			);
@@ -710,7 +710,7 @@ class Perdita_Subscriptions {
 
 		if ( ! $row ) {
 			wp_die(
-				esc_html__( 'This confirmation link is invalid or has already been used.', 'perdita-core' ),
+				esc_html__( 'This confirmation link is invalid, or someone already used the link.', 'perdita-core' ),
 				esc_html__( 'Subscription', 'perdita-core' ),
 				array( 'response' => 404 )
 			);
@@ -739,7 +739,7 @@ class Perdita_Subscriptions {
 		wp_die(
 			sprintf(
 				/* translators: %s: link back to the site homepage. */
-				esc_html__( "You're subscribed. You'll get an email whenever a new post goes up. %s", 'perdita-core' ),
+				esc_html__( "You subscribed. You'll get an email whenever a new post goes up. %s", 'perdita-core' ),
 				'<a href="' . esc_url( $home ) . '">' . esc_html__( 'Return to the site', 'perdita-core' ) . '</a>'
 			),
 			esc_html__( 'Subscription confirmed', 'perdita-core' ),
@@ -834,7 +834,7 @@ class Perdita_Subscriptions {
 		$this->mark_unsubscribed( $row );
 
 		wp_die(
-			esc_html__( "You're unsubscribed. You won't get any more emails from this list.", 'perdita-core' ),
+			esc_html__( "We removed you from this list, so you won't get any more emails.", 'perdita-core' ),
 			esc_html__( 'Unsubscribed', 'perdita-core' ),
 			array( 'response' => 200 )
 		);

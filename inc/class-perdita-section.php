@@ -5,7 +5,7 @@
  * Adds a block-editor sidebar where you describe a page section in plain words
  * and Perdita generates it as core blocks (using the same section helper classes
  * as the pattern library) and inserts it. Works whenever any AI provider is
- * connected: the free managed relay, or a Pro key.
+ * connected: OpenRouter, or an Anthropic or OpenAI API key.
  *
  * @package Perdita_Core
  */

@@ -370,7 +370,7 @@ class Perdita_Firewall_Config {
 			update_option( self::STATE_OPTION, $state, false );
 			return $state;
 		}
-		$source = '<?php' . "\n" . '// ' . self::MARKER . ' config. Perdita Core writes this file on every security settings save. Edits here are lost.' . "\n"
+		$source = '<?php' . "\n" . '// ' . self::MARKER . ' config. Perdita Core writes this file on every security settings save and overwrites any edits to this file.' . "\n"
 			. "defined( 'ABSPATH' ) || defined( 'PERDITA_FIREWALL_EARLY' ) || exit;\n"
 			. 'return ' . var_export( $config, true ) . ";\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes a PHP array file.
 		$ok   = self::write_atomic( self::config_path(), $source );
@@ -478,8 +478,8 @@ class Perdita_Firewall_Config {
 			'/**',
 			' * ' . self::MARKER . ' bootstrap.',
 			' *',
-			' * Perdita Core wrote this file and rewrites or removes it. It runs the',
-			' * firewall from auto_prepend_file or from the must-use plugin, and does',
+			' * Perdita Core wrote this file and rewrites or removes the file. Perdita runs',
+			' * the firewall from auto_prepend_file or from the must-use plugin, and does',
 			' * nothing when Perdita Core or wp-content/perdita-firewall/config.php is gone.',
 			' */',
 			'',
@@ -788,7 +788,7 @@ class Perdita_Firewall_Config {
 			}
 			$ex = self::exclusion_for_entry( $entry );
 			if ( ! $ex ) {
-				$msg = __( 'You can\'t allow an address or rate block from here.', 'perdita-core' );
+				$msg = __( 'You can\'t allow an address or rate block on this screen.', 'perdita-core' );
 				break;
 			}
 			$settings = get_option( 'perdita_security_settings', array() );

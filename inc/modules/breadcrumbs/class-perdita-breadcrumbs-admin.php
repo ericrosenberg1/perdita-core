@@ -109,11 +109,11 @@ class Perdita_Breadcrumbs_Admin {
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Current item', 'perdita-core' ) . '</th><td>';
-		echo '<label><input type="checkbox" name="show_current" value="1" ' . checked( ! empty( $s['show_current'] ), true, false ) . ' /> ' . esc_html__( 'Show the page being viewed as the last item', 'perdita-core' ) . '</label>';
+		echo '<label><input type="checkbox" name="show_current" value="1" ' . checked( ! empty( $s['show_current'] ), true, false ) . ' /> ' . esc_html__( 'Show the current page as the last item', 'perdita-core' ) . '</label>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Front page', 'perdita-core' ) . '</th><td>';
-		echo '<label><input type="checkbox" name="show_on_front" value="1" ' . checked( ! empty( $s['show_on_front'] ), true, false ) . ' /> ' . esc_html__( 'Show the trail on the front page too', 'perdita-core' ) . '</label>';
+		echo '<label><input type="checkbox" name="show_on_front" value="1" ' . checked( ! empty( $s['show_on_front'] ), true, false ) . ' /> ' . esc_html__( 'Also show the trail on the front page', 'perdita-core' ) . '</label>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row"><label for="perdita_bc_auto">' . esc_html__( 'Automatic placement', 'perdita-core' ) . '</label></th><td>';

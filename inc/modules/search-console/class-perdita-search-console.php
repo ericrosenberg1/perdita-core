@@ -260,14 +260,14 @@ class Perdita_Search_Console {
 		$refresh_token = Perdita_Crypto::decrypt( $settings['refresh_token'] );
 
 		if ( '' === $refresh_token ) {
-			return new WP_Error( 'no_refresh_token', __( 'Search Console is not connected.', 'perdita-core' ) );
+			return new WP_Error( 'no_refresh_token', __( 'You haven\'t connected Search Console.', 'perdita-core' ) );
 		}
 		if ( '' === trim( (string) $settings['client_id'] ) || '' === $settings['client_secret'] ) {
-			return new WP_Error( 'no_client', __( 'The Google OAuth Client ID and Secret are not configured.', 'perdita-core' ) );
+			return new WP_Error( 'no_client', __( 'You haven\'t set the Google OAuth Client ID and Secret.', 'perdita-core' ) );
 		}
 		$client_secret = Perdita_Crypto::decrypt( $settings['client_secret'] );
 		if ( '' === $client_secret ) {
-			return new WP_Error( 'no_client', __( 'The Google OAuth Client Secret could not be read.', 'perdita-core' ) );
+			return new WP_Error( 'no_client', __( 'Perdita couldn\'t read the Google OAuth Client Secret.', 'perdita-core' ) );
 		}
 
 		$res = wp_remote_post(
@@ -413,7 +413,7 @@ class Perdita_Search_Console {
 		$settings = self::settings();
 		$site_url = trim( (string) $settings['site_url'] );
 		if ( '' === $site_url ) {
-			return new WP_Error( 'no_site', __( 'No Search Console property is selected yet.', 'perdita-core' ) );
+			return new WP_Error( 'no_site', __( 'You haven\'t selected a Search Console property yet.', 'perdita-core' ) );
 		}
 
 		$key = self::cache_key( $site_url );

@@ -36,7 +36,7 @@ class Perdita_IndexNow_CLI {
 		unset( $args );
 		if ( ! empty( $assoc_args['regenerate'] ) ) {
 			Perdita_IndexNow::regenerate_key();
-			WP_CLI::log( __( 'A new key was generated.', 'perdita-core' ) );
+			WP_CLI::log( __( 'Perdita generated a new key.', 'perdita-core' ) );
 		}
 		WP_CLI::log( Perdita_IndexNow::key() );
 		WP_CLI::log( Perdita_IndexNow::key_file_url() );
@@ -64,7 +64,7 @@ class Perdita_IndexNow_CLI {
 		unset( $assoc_args );
 		$results = Perdita_IndexNow::submit( (array) $args );
 		if ( empty( $results ) ) {
-			WP_CLI::error( __( 'Nothing sent: no valid URLs on this site were given.', 'perdita-core' ) );
+			WP_CLI::error( __( 'Perdita sent nothing: you gave no valid URLs on this site.', 'perdita-core' ) );
 		}
 		$failed = 0;
 		foreach ( $results as $row ) {
@@ -98,7 +98,7 @@ class Perdita_IndexNow_CLI {
 	 */
 	public function ping( $args, $assoc_args ) {
 		unset( $args, $assoc_args );
-		WP_CLI::warning( __( 'Google and Bing retired their sitemap ping endpoints, so nothing was sent. IndexNow submissions and the Sitemap line in robots.txt cover this now.', 'perdita-core' ) );
+		WP_CLI::warning( __( 'Google and Bing retired their sitemap ping endpoints, so Perdita sent nothing. Perdita covers this now with IndexNow submissions and the Sitemap line in robots.txt.', 'perdita-core' ) );
 		WP_CLI::success( Perdita_IndexNow::sitemap_url() );
 	}
 }

@@ -104,7 +104,7 @@ class Perdita_Security_Admin {
 
 		echo '<div class="wrap perdita-security">';
 		echo '<h1>' . esc_html__( 'Security hardening', 'perdita-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Each protection is off until you turn it on, so nothing changes on your site until you choose it. The two that can lock people out or break a page have safety notes below.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Each protection is off until you turn it on, so your site stays as it is until you choose one. If you misconfigure the two with safety notes below, you can lock people out or break a page.', 'perdita-core' ) . '</p>';
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice, no state change.
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
@@ -246,7 +246,7 @@ class Perdita_Security_Admin {
 	 */
 	private function section_login( $s ) {
 		echo '<hr /><h2>' . esc_html__( 'Login rate limiting', 'perdita-core' ) . '</h2>';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: with this on, you lock out an IP address after too many failed logins, and every lockout expires. Add your own IP address to the allowlist below so you never lock yourself out. Behind Cloudflare, you get each visitor\'s own address automatically. Behind another proxy or CDN, pass the visitor\'s address through the perdita_security_client_ip filter, since you get REMOTE_ADDR otherwise.', 'perdita-core' ) . '</p>';
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: with this on, you lock out an IP address after too many failed logins, and every lockout expires. Add your own IP address to the allowlist below so you never lock yourself out. Behind Cloudflare, you get each visitor\'s own address with no setup. Behind another proxy or CDN, pass the visitor\'s address through the perdita_security_client_ip filter. Without it, you get REMOTE_ADDR.', 'perdita-core' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation">';
 
@@ -295,26 +295,26 @@ class Perdita_Security_Admin {
 	 */
 	private function section_headers( $s ) {
 		echo '<hr /><h2>' . esc_html__( 'Security headers', 'perdita-core' ) . ' <span class="perdita-badge">' . esc_html__( 'Advanced', 'perdita-core' ) . '</span></h2>';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: with a Content-Security-Policy that\'s too strict, parts of your site stop working, so you start in Report-Only. In Report-Only, you see each violation in the browser console and block nothing yet. Switch to Enforce once the console is clean.', 'perdita-core' ) . '</p>';
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: if your Content-Security-Policy is too strict, you break parts of your site, so start in Report-Only. In Report-Only, you see each violation in the browser console and Perdita blocks nothing. Switch to Enforce when you see no more violations in the console.', 'perdita-core' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation">';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Enable', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="headers" value="1" ' . checked( ! empty( $s['headers'] ), true, false ) . ' /> ' . esc_html__( 'Send security response headers on the front end', 'perdita-core' ) . '</label> <span class="perdita-badge is-ok">' . esc_html__( 'Recommended', 'perdita-core' ) . '</span>';
 		echo '<ul class="perdita-security-list">';
-		echo '<li>' . esc_html__( 'X-Frame-Options: stops your pages from being loaded inside an iframe on someone else\'s site, which blocks clickjacking attacks that trick a visitor into clicking something they cannot actually see.', 'perdita-core' ) . '</li>';
-		echo '<li>' . esc_html__( 'X-Content-Type-Options: stops the browser from guessing a file\'s type, which closes off a class of attack where a file disguised as an image or text file gets executed as script instead.', 'perdita-core' ) . '</li>';
-		echo '<li>' . esc_html__( 'Referrer-Policy: limits how much of your URL gets sent as the "referrer" when a visitor clicks a link to another site, so page paths and query strings do not leak to third parties.', 'perdita-core' ) . '</li>';
-		echo '<li>' . esc_html__( 'Permissions-Policy: turns off browser features (like camera, microphone, and geolocation) that this site does not use, so a compromised script cannot invoke them.', 'perdita-core' ) . '</li>';
+		echo '<li>' . esc_html__( 'With X-Frame-Options, you stop other sites from loading your pages in an iframe and you block clickjacking, where an attacker tricks a visitor into clicking something they cannot see.', 'perdita-core' ) . '</li>';
+		echo '<li>' . esc_html__( 'With X-Content-Type-Options, you stop browsers from guessing a file\'s type and you close off attacks where an attacker disguises a script as an image or text file.', 'perdita-core' ) . '</li>';
+		echo '<li>' . esc_html__( 'With Referrer-Policy, you limit how much of your URL third parties see as the "referrer" when a visitor clicks a link to another site. They never see your page paths and query strings.', 'perdita-core' ) . '</li>';
+		echo '<li>' . esc_html__( 'With Permissions-Policy, you shut a compromised script out of camera, microphone, geolocation, and other browser features you don\'t use.', 'perdita-core' ) . '</li>';
 		echo '</ul>';
-		echo '<p class="description">' . esc_html__( 'These four are safe defaults for nearly every site. The Content-Security-Policy below is the one setting here that needs real testing before you enforce it, which is why it is marked Advanced.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'These four are safe defaults for nearly every site. Test the Content-Security-Policy below before you switch to Enforce. Perdita files it under Advanced.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'HSTS', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="hsts" value="1" ' . checked( ! empty( $s['hsts'] ), true, false ) . ' /> ' . esc_html__( 'Tell browsers to use HTTPS only (Strict-Transport-Security)', 'perdita-core' ) . '</label>';
 		echo '<p>' . esc_html__( 'Remember for', 'perdita-core' ) . ' <input type="number" min="0" max="63072000" name="hsts_max_age" value="' . esc_attr( (int) $s['hsts_max_age'] ) . '" class="perdita-security-seconds" /> ' . esc_html__( 'seconds (31536000 is one year)', 'perdita-core' ) . '</p>';
 		echo '<p><label><input type="checkbox" name="hsts_subdomains" value="1" ' . checked( ! empty( $s['hsts_subdomains'] ), true, false ) . ' /> ' . esc_html__( 'Include every subdomain', 'perdita-core' ) . '</label></p>';
-		echo '<p class="description">' . esc_html__( 'Turn this on only when your whole site, and every subdomain if you tick the box, loads over HTTPS. Browsers keep the rule for the time you set, so a mistake takes that long to undo. The header goes out over HTTPS only.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Turn this on only after your whole site, and every subdomain if you tick the box, runs on HTTPS. You set how long each browser remembers the rule, so you wait that long to undo a mistake. Perdita sends the header over HTTPS only.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		$mode  = isset( $s['csp_mode'] ) ? $s['csp_mode'] : 'report-only';
@@ -329,7 +329,7 @@ class Perdita_Security_Admin {
 			echo '<option value="' . esc_attr( $val ) . '" ' . selected( $mode, $val, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'Report-Only is the default while the headers feature is on. It will not enforce until you choose Enforce.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Report-Only is the default when you turn on the headers. Perdita enforces nothing until you choose Enforce.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row"><label for="ps-csp">' . esc_html__( 'Content-Security-Policy', 'perdita-core' ) . '</label></th><td>';
@@ -352,7 +352,7 @@ class Perdita_Security_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'File editor', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="disable_file_edit" value="1" ' . checked( ! empty( $s['disable_file_edit'] ), true, false ) . ' /> ' . esc_html__( 'Disable the dashboard file editor', 'perdita-core' ) . '</label> <span class="perdita-badge is-ok">' . esc_html__( 'Recommended', 'perdita-core' ) . '</span>';
-		echo '<p class="description">' . esc_html__( 'Hides and blocks Appearance > Theme File Editor and Plugins > Plugin File Editor, so a stolen admin login cannot edit theme or plugin code.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita hides and blocks Appearance > Theme File Editor and Plugins > Plugin File Editor, so a stolen admin login cannot edit theme or plugin code.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'XML-RPC', 'perdita-core' ) . '</th><td>';
@@ -362,7 +362,7 @@ class Perdita_Security_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Author enumeration', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="block_author_enum" value="1" ' . checked( ! empty( $s['block_author_enum'] ), true, false ) . ' /> ' . esc_html__( 'Block author scans', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Sends ?author=1 probes to the home page for logged-out visitors. To hide the REST users list too, see Hardening.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita sends ?author=1 probes to the home page for logged-out visitors. To hide the REST users list too, see Hardening.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '</table>';
@@ -410,7 +410,7 @@ class Perdita_Security_Admin {
 		$rows[] = array(
 			'label' => __( 'One login error message', 'perdita-core' ),
 			'on'    => $on( 'login_generic_errors' ),
-			'note'  => $on( 'login_generic_errors' ) ? __( 'Visitors cannot tell a real username from a wrong one.', 'perdita-core' ) : __( 'Turn it on so a wrong username and a wrong password look the same.', 'perdita-core' ),
+			'note'  => $on( 'login_generic_errors' ) ? __( 'Visitors cannot tell an existing username from a wrong one.', 'perdita-core' ) : __( 'Turn it on so a wrong username and a wrong password look the same.', 'perdita-core' ),
 		);
 
 		$turnstile_ready = null !== Perdita_Security::turnstile_keys();
@@ -442,12 +442,12 @@ class Perdita_Security_Admin {
 		$rows[] = array(
 			'label' => __( 'HSTS', 'perdita-core' ),
 			'on'    => $on( 'hsts' ),
-			'note'  => $on( 'hsts' ) ? ( is_ssl() ? __( 'Telling browsers to use HTTPS only.', 'perdita-core' ) : __( 'On, but you opened this screen over HTTP. The header goes out only over HTTPS.', 'perdita-core' ) ) : __( 'Turn on HSTS once your whole site loads over HTTPS.', 'perdita-core' ),
+			'note'  => $on( 'hsts' ) ? ( is_ssl() ? __( 'Telling browsers to use HTTPS only.', 'perdita-core' ) : __( 'On, but you opened this screen over HTTP. Perdita sends the header over HTTPS only.', 'perdita-core' ) ) : __( 'Turn on HSTS after you move your whole site to HTTPS.', 'perdita-core' ),
 		);
 		$rows[] = array(
 			'label' => __( 'File editor off', 'perdita-core' ),
 			'on'    => $on( 'disable_file_edit' ) || ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ),
-			'note'  => ( $on( 'disable_file_edit' ) || ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) ) ? __( 'The dashboard cannot edit theme or plugin code.', 'perdita-core' ) : __( 'Turn it on.', 'perdita-core' ),
+			'note'  => ( $on( 'disable_file_edit' ) || ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) ) ? __( 'Nobody can edit theme or plugin code from the dashboard.', 'perdita-core' ) : __( 'Turn it on.', 'perdita-core' ),
 		);
 		$rows[] = array(
 			'label' => __( 'XML-RPC off', 'perdita-core' ),
@@ -457,7 +457,7 @@ class Perdita_Security_Admin {
 		$rows[] = array(
 			'label' => __( 'Author scans blocked', 'perdita-core' ),
 			'on'    => $on( 'block_author_enum' ),
-			'note'  => $on( 'block_author_enum' ) ? __( '?author=1 probes go to the home page.', 'perdita-core' ) : __( 'Turn it on.', 'perdita-core' ),
+			'note'  => $on( 'block_author_enum' ) ? __( 'Perdita sends ?author=1 probes to the home page.', 'perdita-core' ) : __( 'Turn it on.', 'perdita-core' ),
 		);
 		$rows[] = array(
 			'label' => __( 'REST users list hidden', 'perdita-core' ),
@@ -486,13 +486,13 @@ class Perdita_Security_Admin {
 			'label' => __( 'PHP blocked in uploads', 'perdita-core' ),
 			'on'    => $block_ok,
 			'note'  => $block_ok
-				? __( 'The rule is in your uploads .htaccess file. nginx needs its own rule.', 'perdita-core' )
+				? __( 'The rule is in your uploads .htaccess file. You need a separate rule for nginx.', 'perdita-core' )
 				: ( $on( 'block_uploads_php' ) ? __( 'The rule is not in the file. Save again, or add the nginx rule below.', 'perdita-core' ) : __( 'Turn it on under Hardening.', 'perdita-core' ) ),
 		);
 		$rows[] = array(
 			'label' => __( 'Application passwords off', 'perdita-core' ),
 			'on'    => $on( 'disable_app_passwords' ),
-			'note'  => $on( 'disable_app_passwords' ) ? __( 'No one can make an application password.', 'perdita-core' ) : __( 'Turn this on if no app or tool on your site uses them.', 'perdita-core' ),
+			'note'  => $on( 'disable_app_passwords' ) ? __( 'No one can make an application password.', 'perdita-core' ) : __( 'Turn this on if no app or tool on your site uses application passwords.', 'perdita-core' ),
 		);
 		$rows[] = array(
 			'label' => __( 'Daily core file check', 'perdita-core' ),
@@ -554,13 +554,13 @@ class Perdita_Security_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'One error message', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="login_generic_errors" value="1" ' . checked( ! empty( $s['login_generic_errors'] ), true, false ) . ' /> ' . esc_html__( 'Show the same message for a wrong username, a wrong email, and a wrong password', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Visitors see "The username or password you entered is incorrect." The lockout notice and two-factor prompts keep their own messages, and XML-RPC and REST requests are left alone. Visitors also get the same lost password result for every username and email, and no email goes out for an unknown one.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Visitors see "The username or password you entered is incorrect." Perdita keeps the lockout notice and the two-factor prompts as they are, and leaves XML-RPC and REST requests alone. Visitors also get the same lost password result for every username and email, and Perdita sends no email for an unknown one.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Longer lockouts', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="login_long_lockout" value="1" ' . checked( ! empty( $s['login_long_lockout'] ), true, false ) . ' /> ' . esc_html__( 'Lock out repeat offenders for longer', 'perdita-core' ) . '</label>';
 		echo '<p>' . esc_html__( 'After', 'perdita-core' ) . ' <input type="number" min="1" max="100" name="login_long_after" value="' . esc_attr( (int) $s['login_long_after'] ) . '" class="small-text" /> ' . esc_html__( 'lockouts inside 24 hours, the next one lasts', 'perdita-core' ) . ' <input type="number" min="1" max="720" name="login_long_hours" value="' . esc_attr( (int) $s['login_long_hours'] ) . '" class="small-text" /> ' . esc_html__( 'hours.', 'perdita-core' ) . '</p>';
-		echo '<p class="description">' . esc_html__( 'Needs the login limit above. Every lockout still ends on its own, and Perdita never locks out an allowlisted IP.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Turn on the login limit above first. Perdita still ends every lockout on its own and never locks out an allowlisted IP.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		$ready = null !== Perdita_Security::turnstile_keys();
@@ -587,19 +587,19 @@ class Perdita_Security_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'WordPress version', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="hide_wp_version" value="1" ' . checked( ! empty( $s['hide_wp_version'] ), true, false ) . ' /> ' . esc_html__( 'Hide the WordPress version number', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Removes the generator tag from your pages and feeds, and the version number from core script and style links. Your plugin and theme links keep their own version numbers.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita removes the generator tag from your pages and feeds, and the version number from core script and style links. Perdita leaves the version numbers on your plugin and theme links.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'PHP in uploads', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="block_uploads_php" value="1" ' . checked( ! empty( $s['block_uploads_php'] ), true, false ) . ' /> ' . esc_html__( 'Block PHP files in the uploads folder', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'On Apache and LiteSpeed, Perdita adds a marked block to the .htaccess file in your uploads folder when you save. Unticking this box, turning the module off, or deactivating Perdita removes the block, and no other line in the file changes.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'On Apache and LiteSpeed, Perdita adds a marked block to the .htaccess file in your uploads folder when you save. If you untick this box, turn the module off, or deactivate the plugin, Perdita removes the block and leaves every other line in the file alone.', 'perdita-core' ) . '</p>';
 		echo '<p class="description">' . esc_html__( 'On nginx, a .htaccess file does nothing. Add this rule to your server config instead:', 'perdita-core' ) . '</p>';
 		echo '<p><code>' . esc_html( Perdita_Security::uploads_nginx_rule() ) . '</code></p>';
 		echo '</td></tr>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Application passwords', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="disable_app_passwords" value="1" ' . checked( ! empty( $s['disable_app_passwords'] ), true, false ) . ' /> ' . esc_html__( 'Turn off application passwords', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Leave this off if an app, a deploy tool, or the WordPress mobile apps sign in to your site with one.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Leave this off if you sign in to your site with an application password through an app, a deploy tool, or the WordPress mobile apps.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		$rest = isset( $s['restrict_rest'] ) ? $s['restrict_rest'] : 'off';
@@ -608,7 +608,7 @@ class Perdita_Security_Admin {
 		echo '<option value="off" ' . selected( $rest, 'off', false ) . '>' . esc_html__( 'Leave the REST API unchanged', 'perdita-core' ) . '</option>';
 		echo '<option value="users" ' . selected( $rest, 'users', false ) . '>' . esc_html__( 'Hide the users list from logged-out visitors', 'perdita-core' ) . '</option>';
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'The users option stops /wp-json/wp/v2/users from listing usernames. Logged-in users keep the users list, and so does the block editor.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'With the users option on, Perdita stops /wp-json/wp/v2/users from listing usernames. Logged-in users keep the users list, including in the block editor.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '</table>';
@@ -624,7 +624,7 @@ class Perdita_Security_Admin {
 		echo '<table class="form-table" role="presentation">';
 		echo '<tr><th scope="row">' . esc_html__( 'Daily check', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="core_check" value="1" ' . checked( ! empty( $s['core_check'] ), true, false ) . ' /> ' . esc_html__( 'Compare WordPress core files with wordpress.org every day', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Finds core files that changed or went missing, and PHP files in wp-admin and wp-includes that WordPress does not ship. Perdita skips the wp-content folder.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita finds core files that changed or went missing, and PHP files in wp-admin and wp-includes that WordPress does not ship. Perdita skips the wp-content folder.', 'perdita-core' ) . '</p>';
 		echo '<p id="ps-core-status">' . esc_html( Perdita_Security::core_check_summary() ) . '</p>';
 		$r = get_option( Perdita_Security::CORE_CHECK_OPTION, array() );
 		if ( is_array( $r ) && ! empty( $r['status'] ) && 'problems' === $r['status'] ) {

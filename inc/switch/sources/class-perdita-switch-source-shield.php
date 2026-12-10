@@ -77,7 +77,7 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 			return $this->finish();
 		}
 		if ( isset( $o['global_enable_plugin_features'] ) && 'N' === $o['global_enable_plugin_features'] ) {
-			$this->note( __( 'You had Shield\'s master switch off, so none of its protections were running. Nothing moves to Perdita.', 'perdita-core' ) );
+			$this->note( __( 'You had Shield\'s master switch off, so Shield ran none of its protections. Perdita moves nothing over.', 'perdita-core' ) );
 			return $this->finish();
 		}
 		// Shield's defaults, for an option it never wrote.
@@ -145,7 +145,7 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 		}
 		$this->offer_firewall( __( 'Firewall', 'perdita-core' ), (bool) $cats, $cats );
 		if ( $y( 'block_aggressive' ) ) {
-			$this->unsupported( __( 'Aggressive scan', 'perdita-core' ), true, __( 'Perdita\'s rules come in fixed categories, with no aggressive set.', 'perdita-core' ) );
+			$this->unsupported( __( 'Aggressive scan', 'perdita-core' ), true, __( 'Perdita offers fixed rule categories and no aggressive set.', 'perdita-core' ) );
 		}
 		if ( ! empty( $o['page_params_whitelist'] ) ) {
 			$this->unsupported( __( 'Firewall exclusions', 'perdita-core' ), $o['page_params_whitelist'], __( 'You add exclusions in Perdita\'s firewall log with the Allow button.', 'perdita-core' ) );

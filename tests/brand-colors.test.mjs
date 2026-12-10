@@ -96,6 +96,14 @@ test('no var(--perdita-color-*|ui-*, fallback) in Core CSS differs from the pres
 	assert.deepEqual(bad, []);
 });
 
+test('related-post title hover reads the link token, then the preset primary (A208l)', () => {
+	const css = read('inc/modules/related-posts/assets/related-posts.css');
+	const hover = blocks(css, '.perdita-related__card:hover .perdita-related__title');
+	assert.equal(hover.length, 1);
+	assert.match(hover[0], /color:\s*var\(--perdita-color-link,\s*var\(--perdita-color-primary,\s*#3f6b5e\)\);/);
+	assert.doesNotMatch(hover[0], /color:\s*var\(--perdita-color-primary/);
+});
+
 test('form, subscribe, and related-post controls use the muted control border', () => {
 	for (const rel of ['assets/css/forms.css', 'inc/modules/subscriptions/assets/subscriptions.css']) {
 		const css = read(rel);

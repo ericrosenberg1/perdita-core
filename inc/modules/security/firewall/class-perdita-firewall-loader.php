@@ -137,7 +137,7 @@ class Perdita_Firewall_Loader {
 			'<?php',
 			'/**',
 			' * Plugin Name: ' . Perdita_Firewall_Config::MARKER,
-			' * Description: Runs the Perdita firewall before other plugins load. Perdita Core wrote this file and removes it when you switch the firewall loader back or deactivate Perdita Core.',
+			' * Description: Perdita runs the firewall before other plugins load. Perdita Core wrote this file and removes it when you switch the firewall loader back or deactivate Perdita Core.',
 			' */',
 			'',
 			'defined( \'ABSPATH\' ) || exit;',
@@ -410,7 +410,7 @@ class Perdita_Firewall_Loader {
 			case 'mu_installed':
 			case 'mu_current':
 				$working = 'mu' === $ran;
-				$msg     = $working ? __( 'The must-use plugin runs the firewall before other plugins load.', 'perdita-core' ) : __( 'You have the must-use plugin in place, and WordPress hasn\'t loaded it yet on this page. Reload this page to check again.', 'perdita-core' );
+				$msg     = $working ? __( 'Perdita runs the firewall from the must-use plugin before other plugins load.', 'perdita-core' ) : __( 'You have the must-use plugin in place, but WordPress hasn\'t loaded it on this page. Reload this page to check.', 'perdita-core' );
 				break;
 			case 'mu_foreign':
 				/* translators: %s: file path. */
@@ -426,14 +426,14 @@ class Perdita_Firewall_Loader {
 				if ( $working ) {
 					$msg = __( 'PHP runs the firewall before WordPress loads, on every request.', 'perdita-core' );
 				} elseif ( 'user_ini' === $state['detail'] ) {
-					$msg = __( 'You have the .user.ini block in place. PHP rereads that file every 5 minutes on most hosts, so check back then. Until then Perdita Core runs the firewall.', 'perdita-core' );
+					$msg = __( 'You have the .user.ini block in place. Most hosts set PHP to reread that file every 5 minutes, so check back in 5 minutes. Until then Perdita Core runs the firewall.', 'perdita-core' );
 				} else {
 					$msg = __( 'You have the .htaccess block in place, and PHP didn\'t run it on this page. Your host may not allow php_value. Perdita Core runs the firewall instead.', 'perdita-core' );
 				}
 				break;
 			case 'prepend_foreign':
 				/* translators: %s: file name such as wordfence-waf.php. */
-				$msg = sprintf( __( 'Another security plugin already loads first through auto_prepend_file (%s), so Perdita left your server settings alone. Remove that one first, or keep the plugin loader.', 'perdita-core' ), $state['detail'] );
+				$msg = sprintf( __( 'You already load another security plugin first through auto_prepend_file (%s), so Perdita left your server settings alone. Remove that one first, or keep the plugin loader.', 'perdita-core' ), $state['detail'] );
 				break;
 			case 'prepend_unsupported':
 				/* translators: %s: PHP SAPI name. */
@@ -443,7 +443,7 @@ class Perdita_Firewall_Loader {
 				$msg = __( 'Your host turned off .user.ini files. Perdita Core runs the firewall instead.', 'perdita-core' );
 				break;
 			case 'prepend_needs_save':
-				$msg = __( 'Save these settings to add the early loader again. Until then Perdita Core runs the firewall.', 'perdita-core' );
+				$msg = __( 'Save these settings to re-add the early loader. Until then Perdita Core runs the firewall.', 'perdita-core' );
 				break;
 			default:
 				/* translators: %s: file path. */

@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'smtp',
 	'label'       => __( 'Email delivery (SMTP)', 'perdita-core' ),
-	'description' => __( 'Send site email through SMTP so it reaches the inbox. Credentials are encrypted at rest.', 'perdita-core' ),
+	'description' => __( 'Send site email through SMTP so people get it in their inbox. Perdita encrypts credentials at rest.', 'perdita-core' ),
 	'group'       => 'infrastructure',
 	'default'     => false,
 	'contexts'    => array( 'always' ),

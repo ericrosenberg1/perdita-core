@@ -172,7 +172,7 @@ class Perdita_Forms {
 				'body'    => '',
 			),
 			'messages' => array(
-				'success' => __( 'Thanks, your message has been sent.', 'perdita-core' ),
+				'success' => __( 'Thanks, we sent your message.', 'perdita-core' ),
 				'error'   => __( 'Something went wrong. Please check the form and try again.', 'perdita-core' ),
 			),
 		);
@@ -792,7 +792,7 @@ class Perdita_Forms {
 			}
 			return __( 'The anti-spam check is not working right now, so this form cannot accept messages. Please contact the site owner.', 'perdita-core' );
 		}
-		return __( 'The anti-spam check did not pass. Please try again.', 'perdita-core' );
+		return __( 'You didn\'t pass the anti-spam check. Please try again.', 'perdita-core' );
 	}
 
 	/**
@@ -841,7 +841,7 @@ class Perdita_Forms {
 		echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Perdita Forms: Cloudflare rejected your Turnstile secret key.', 'perdita-core' ) . '</strong> ' . wp_kses(
 			sprintf(
 				/* translators: %s: link to the forms Spam Protection screen. */
-				__( 'Your forms still take messages, but without the Turnstile check (the honeypot, nonce and rate limit still run). Paste the secret key from your Cloudflare Turnstile widget on the %s screen.', 'perdita-core' ),
+				__( 'Perdita still accepts messages through your forms, but without the Turnstile check (the honeypot, nonce, and rate limit still run). Paste the secret key from your Cloudflare Turnstile widget on the %s screen.', 'perdita-core' ),
 				'<a href="' . esc_url( $screen ) . '">' . esc_html__( 'Spam Protection', 'perdita-core' ) . '</a>'
 			),
 			array( 'a' => array( 'href' => array() ) )
@@ -904,7 +904,7 @@ class Perdita_Forms {
 		echo '<div class="notice notice-warning"><p><strong>';
 		esc_html_e( 'Perdita Forms: submissions are limited per proxy, not per visitor.', 'perdita-core' );
 		echo '</strong> ';
-		esc_html_e( 'This site is behind Cloudflare or another proxy, so every submission arrives from the same address. Each form accepts up to 200 submissions an hour from that address in total, instead of 15 per visitor. Spam protection still runs (honeypot, nonce, and Turnstile if configured). To limit each visitor separately, hook the perdita_form_client_ip filter and return the real visitor IP your proxy sends.', 'perdita-core' );
+		esc_html_e( 'This site is behind Cloudflare or another proxy, so every submission comes from the same address. Perdita accepts up to 200 submissions an hour per form from that address in total, instead of 15 per visitor. Spam protection still runs (honeypot, nonce, and Turnstile if you set it up). To limit each visitor separately, hook the perdita_form_client_ip filter and return the visitor IP your proxy sends.', 'perdita-core' );
 		echo ' <a href="' . esc_url( $dismiss ) . '">' . esc_html__( 'Dismiss', 'perdita-core' ) . '</a>';
 		echo '</p></div>';
 	}

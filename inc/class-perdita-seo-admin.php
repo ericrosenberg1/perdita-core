@@ -354,7 +354,7 @@ class Perdita_SEO_Admin {
 	public function page_robots() {
 		$this->open( __( 'Robots', 'perdita-core' ) );
 		$this->form_open( 'perdita_seo_robots' );
-		echo '<p>' . esc_html__( 'These print through the robots meta tag. Anything hidden here still gets crawled and followed, it just stays out of the index.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Perdita prints these in the robots meta tag. Search engines still crawl and follow a page you hide here, and leave it out of the index.', 'perdita-core' ) . '</p>';
 
 		echo '<h2>' . esc_html__( 'Hide from search engines', 'perdita-core' ) . '</h2><table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Archives', 'perdita-core' ) . '</th><td>';
 		$n = $this->store->get( 'noindex', array() );
@@ -437,7 +437,7 @@ class Perdita_SEO_Admin {
 		);
 		$this->image_field( __( 'Default social image', 'perdita-core' ), 'default_image_id', $this->store->get( 'default_image_id' ) );
 		echo '</table>';
-		echo '<p class="description">' . esc_html__( 'The default image is used for Open Graph and Twitter cards when a page has no featured image. Recommended 1200x630. Posts also print article:published_time, article:modified_time, article:author, article:section (primary category), and one article:tag per tag automatically. An author\'s X handle on their profile becomes twitter:creator.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita uses the default image for Open Graph and Twitter cards when a page has no featured image. Recommended size: 1200x630. Perdita also prints article:published_time, article:modified_time, article:author, article:section (primary category), and one article:tag per tag on each post. Perdita uses an author\'s X handle from their profile as twitter:creator.', 'perdita-core' ) . '</p>';
 		submit_button();
 		echo '</form></div>';
 	}
@@ -448,7 +448,7 @@ class Perdita_SEO_Admin {
 	public function page_webmaster() {
 		$this->open( __( 'Webmaster Tools', 'perdita-core' ) );
 		$this->form_open( 'perdita_seo_webmaster' );
-		echo '<p>' . esc_html__( 'Paste the verification token, or the whole meta tag the console gives you. Either works. Tags print on the front page only.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Paste the verification token or the whole meta tag from the console. Perdita accepts either. Perdita prints the tags only on the front page.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		$this->text_row( __( 'Google Search Console', 'perdita-core' ), 'verify_google', $this->store->get( 'verify_google' ), 'google-site-verification' );
 		$this->text_row( __( 'Bing Webmaster Tools', 'perdita-core' ), 'verify_bing', $this->store->get( 'verify_bing' ), 'msvalidate.01' );
@@ -466,7 +466,7 @@ class Perdita_SEO_Admin {
 	public function page_feeds() {
 		$this->open( __( 'Feeds', 'perdita-core' ) );
 		$this->form_open( 'perdita_seo_feeds' );
-		echo '<p>' . esc_html__( 'Text added to every item in your RSS feeds. Scrapers that republish your feed carry the link back with it. Placeholders: %%POSTLINK%% %%POSTTITLE%% %%AUTHORLINK%% %%BLOGLINK%% %%BLOGTITLE%% %%BLOGDESC%%. Links and basic HTML are allowed.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Perdita adds this text to every item in your RSS feeds, so copies of your feed link back to you. Placeholders: %%POSTLINK%% %%POSTTITLE%% %%AUTHORLINK%% %%BLOGLINK%% %%BLOGTITLE%% %%BLOGDESC%%. You can use links and basic HTML.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		$this->textarea_row( __( 'Before each item', 'perdita-core' ), 'rss_before', $this->store->get( 'rss_before' ) );
 		$this->textarea_row( __( 'After each item', 'perdita-core' ), 'rss_after', $this->store->get( 'rss_after' ), __( 'For example: The post %%POSTLINK%% appeared first on %%BLOGLINK%%.', 'perdita-core' ) );
@@ -486,11 +486,11 @@ class Perdita_SEO_Admin {
 
 		echo '<h2>robots.txt</h2>';
 		if ( file_exists( ABSPATH . 'robots.txt' ) ) {
-			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'A physical robots.txt file exists in the site root. The web server serves that file directly, so nothing saved here takes effect until it is removed.', 'perdita-core' ) . '</p></div>';
+			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Your site root has a physical robots.txt file. The web server serves that file directly, so you need to remove it before Perdita can use what you save here.', 'perdita-core' ) . '</p></div>';
 		}
 		$current = (string) $this->store->get( 'robots_txt' );
 		$default = Perdita_SEO::default_robots_txt();
-		echo '<p>' . esc_html__( 'Leave blank to keep the robots.txt WordPress generates (shown below as the starting point). Anything saved here replaces it. The Sitemap line is kept unless you write your own.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Leave blank to keep the robots.txt WordPress generates (the starting point below). Perdita replaces it with anything you save here, and keeps the Sitemap line unless you write your own.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		echo '<tr><th scope="row"><label for="f_robots_txt">' . esc_html__( 'robots.txt', 'perdita-core' ) . '</label></th><td>';
 		echo '<textarea class="large-text code" rows="10" id="f_robots_txt" name="robots_txt" placeholder="' . esc_attr( $default ) . '">' . esc_textarea( '' !== $current ? $current : $default ) . '</textarea>';
@@ -498,7 +498,7 @@ class Perdita_SEO_Admin {
 		echo '</td></tr></table>';
 
 		echo '<h2>llms.txt</h2>';
-		echo '<p>' . esc_html__( 'An index of your public content for AI crawlers: one line per page with a short summary, plus the sitemap. The full variant inlines post bodies and is off unless you turn it on.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'An index of your public content for AI crawlers: one line per page with a short summary, plus the sitemap. With the full variant, Perdita adds post bodies inline. It\'s off unless you turn it on.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		$this->checkbox_row( '/llms.txt', 'llms_txt', (bool) $this->store->get( 'llms_txt', true ), __( 'Serve the index', 'perdita-core' ), home_url( '/llms.txt' ) );
 		$this->checkbox_row( '/llms-full.txt', 'llms_full_txt', (bool) $this->store->get( 'llms_full_txt' ), __( 'Serve the full text of up to 100 recent posts', 'perdita-core' ), home_url( '/llms-full.txt' ) );
@@ -515,7 +515,7 @@ class Perdita_SEO_Admin {
 		$has_yoast   = (bool) get_option( 'wpseo_titles' ) || defined( 'WPSEO_VERSION' );
 		$has_aioseo  = (bool) get_option( 'aioseo_options' ) || defined( 'AIOSEO_VERSION' );
 		$has_genesis = (bool) get_option( 'genesis-seo-settings' );
-		echo '<p>' . esc_html__( 'Bring your global SEO settings over from another plugin or from the Genesis Framework. This imports the separator, home page and post type title and description templates, noindex rules, your organization name and logo, the default share image, social profiles, search engine verification codes and RSS footers.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Bring your global SEO settings over from another plugin or from the Genesis Framework. Perdita imports the separator, home page and post type title and description templates, noindex rules, your organization name and logo, the default share image, social profiles, search engine verification codes, and RSS footers.', 'perdita-core' ) . '</p>';
 		/**
 		 * Where a site imports per-post titles and descriptions, when an
 		 * add-on provides that screen. Empty means nothing does.
@@ -526,7 +526,7 @@ class Perdita_SEO_Admin {
 		if ( '' !== $per_post ) {
 			echo '<p><strong>' . esc_html__( 'Each page\'s own title and description are a separate import.', 'perdita-core' ) . '</strong> <a href="' . esc_url( $per_post ) . '">' . esc_html__( 'Import per-post SEO', 'perdita-core' ) . '</a></p>';
 		} else {
-			echo '<p>' . esc_html__( 'Each page\'s own title and description are not part of this import. Perdita Pro imports those. Without it, deactivating the old plugin drops them and each page falls back to the templates above.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'Perdita doesn\'t import each page\'s own title and description. Perdita Pro does. Without Pro, you lose them when you deactivate the old plugin, and each page uses the templates above.', 'perdita-core' ) . '</p>';
 		}
 
 		echo '<h2>' . esc_html__( 'Import from Yoast SEO', 'perdita-core' ) . '</h2>';
@@ -845,7 +845,7 @@ class Perdita_SEO_Admin {
 		if ( $n && 'genesis' !== $source && Perdita_SEO::other_seo_active() ) {
 			$msg .= ' ' . sprintf(
 				/* translators: %s: plugin name. */
-				__( 'Perdita SEO stays quiet while %s is active. Once per-post SEO is imported too, deactivate it and Perdita takes over titles, schema and the sitemap.', 'perdita-core' ),
+				__( 'Perdita SEO stays quiet while %s is active. Once you import per-post SEO too, deactivate it and Perdita takes over titles, schema, and the sitemap.', 'perdita-core' ),
 				$labels[ $source ]
 			);
 		}

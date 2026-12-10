@@ -234,7 +234,7 @@ class Perdita_Crypto {
 			esc_html( implode( ', ', self::$failures ) )
 		);
 		echo ' ';
-		esc_html_e( 'Stored secrets are encrypted with a key derived from your wp-config.php salts, so changing those salts (or PERDITA_SECRET_KEY) makes existing values unreadable. Re-enter and save the affected secrets to fix this.', 'perdita-core' );
+		esc_html_e( 'Perdita encrypts stored secrets with a key it derives from your wp-config.php salts. If you change those salts (or PERDITA_SECRET_KEY), Perdita can\'t read the existing values. Re-enter and save each affected secret.', 'perdita-core' );
 		echo '</p></div>';
 	}
 

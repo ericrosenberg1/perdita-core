@@ -99,7 +99,7 @@ class Perdita_Switch_Source_Solid extends Perdita_Switch_Security_Source {
 		if ( $hr ) {
 			$cats['bad_bots'] = __( 'Ban user agents', 'perdita-core' );
 		}
-		$this->offer_firewall( __( 'Firewall', 'perdita-core' ), self::active( 'firewall' ) || $hr, $cats, __( 'Solid\'s firewall runs virtual patches that Perdita doesn\'t copy. Perdita\'s rules cover common attack patterns instead.', 'perdita-core' ) );
+		$this->offer_firewall( __( 'Firewall', 'perdita-core' ), self::active( 'firewall' ) || $hr, $cats, __( 'Solid runs virtual patches in its firewall, and Perdita doesn\'t copy them. Perdita blocks common attack patterns with its own rules instead.', 'perdita-core' ) );
 
 		$bans = self::count_rows( self::table( array( 'itsec_bans' ) ) );
 		if ( $bans ) {

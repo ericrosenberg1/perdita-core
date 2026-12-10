@@ -2124,7 +2124,7 @@ class Perdita_Firewall {
 			}
 		}
 		$title = 429 === $status ? 'Too many requests' : 'Request blocked';
-		$text  = 429 === $status ? 'You sent too many requests in a short time. Wait a minute and try again.' : 'This site blocked your request. If you think that&#8217;s a mistake, send the site owner this reference.';
+		$text  = 429 === $status ? 'You sent too many requests in a short time. Wait a minute, then retry.' : 'We blocked your request. If you think that&#8217;s a mistake, send the site owner this reference.';
 		echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . $title . '</title>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed strings.
 			. '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 16px;color:#222}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}</style></head><body>'
 			. '<h1>' . $title . '</h1><p>' . $text . '</p><p>Reference: <code>' . preg_replace( '/[^a-f0-9]/', '', $ref ) . '</code></p></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed strings and a hex reference.

@@ -208,7 +208,7 @@ class Perdita_Pagespeed {
 
 		$api_key = self::api_key();
 		if ( '' === $api_key ) {
-			return new WP_Error( 'perdita_psi_no_key', __( 'No PageSpeed Insights API key is set yet.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_psi_no_key', __( 'You haven\'t set a PageSpeed Insights API key yet.', 'perdita-core' ) );
 		}
 
 		// add_query_arg() does NOT encode values, so each one is encoded here

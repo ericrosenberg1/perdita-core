@@ -156,7 +156,7 @@ class Perdita_Search_Console_OAuth {
 		// with error=access_denied and no code, this is an expected outcome,
 		// not a failure, so it gets a calm message rather than an error page.
 		if ( 'access_denied' === $error ) {
-			$this->finish( 'cancelled', __( 'Search Console connection was cancelled.', 'perdita-core' ) );
+			$this->finish( 'cancelled', __( 'You cancelled the Search Console connection.', 'perdita-core' ) );
 		}
 		if ( '' !== $error ) {
 			$this->finish( 'oauth_error', __( 'Google returned an error while connecting Search Console. Please try again.', 'perdita-core' ) );
@@ -168,7 +168,7 @@ class Perdita_Search_Console_OAuth {
 		// Perdita_OpenRouter_OAuth::callback(), required here because this
 		// flow has no PKCE verifier to fall back on.
 		if ( '' === $stored_state || '' === $state_param || ! hash_equals( $stored_state, $state_param ) ) {
-			$this->finish( 'state_mismatch', __( 'Search Console connection could not be verified. Please try connecting again.', 'perdita-core' ) );
+			$this->finish( 'state_mismatch', __( 'Perdita couldn\'t verify the Search Console connection. Please try connecting again.', 'perdita-core' ) );
 		}
 
 		if ( '' === $code ) {

@@ -100,7 +100,7 @@ class Perdita_Switch_Source_Sucuri extends Perdita_Switch_Security_Source {
 		}
 		$trusted = self::trusted();
 		if ( $trusted ) {
-			$this->unsupported( __( 'Trusted IP addresses', 'perdita-core' ), $trusted, __( 'Sucuri uses these to silence its alerts. They aren\'t a lockout allowlist, so nothing moves to Perdita\'s allowlist. Add the addresses on Perdita, Security if you want them exempt.', 'perdita-core' ) );
+			$this->unsupported( __( 'Trusted IP addresses', 'perdita-core' ), $trusted, __( 'Sucuri uses these to silence its alerts. They aren\'t a lockout allowlist, so Perdita moves nothing to its allowlist. Add the addresses on Perdita, Security if you want them exempt.', 'perdita-core' ) );
 		}
 		foreach ( array( 'headers_csp' => 'Content-Security-Policy', 'headers_cache_control' => 'Cache-Control', 'headers_cors' => 'CORS' ) as $k => $name ) {
 			if ( $flag( $k ) ) {

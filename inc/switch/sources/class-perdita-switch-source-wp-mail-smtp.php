@@ -107,7 +107,7 @@ class Perdita_Switch_Source_WP_Mail_SMTP extends Perdita_Switch_SMTP_Source {
 			$from_constant   = defined( 'WPMS_ON' ) && constant( 'WPMS_ON' ) && defined( 'WPMS_SMTP_PASS' );
 			$pass            = $from_constant ? (string) self::setting( $o, 'smtp', 'pass', 'WPMS_SMTP_PASS' ) : self::decrypt( self::setting( $o, 'smtp', 'pass', '' ) );
 			if ( null === $pass ) {
-				$m['secret_error'] = __( 'The encrypted password couldn\'t be read. Enter the password on Perdita, Email.', 'perdita-core' );
+				$m['secret_error'] = __( 'Perdita couldn\'t read the encrypted password. Enter the password on Perdita, Email.', 'perdita-core' );
 			} else {
 				$m['secret'] = $pass;
 			}

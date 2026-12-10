@@ -567,7 +567,7 @@ class Perdita_Switch {
 		}
 		if ( $names ) {
 			/* translators: 1: add-on names, 2: plugin name. */
-			$message .= ' ' . sprintf( _n( 'You deactivated %1$s too, an add-on for %2$s. When you reactivate %2$s here, you get %1$s back too.', 'You deactivated %1$s too, the add-ons for %2$s. When you reactivate %2$s here, you get %1$s back too.', count( $names ), 'perdita-core' ), wp_sprintf_l( '%l', $names ), $source->label() );
+			$message .= ' ' . sprintf( _n( 'You also deactivated %1$s, an add-on for %2$s. When you reactivate %2$s here, you also get %1$s back.', 'You also deactivated %1$s, the add-ons for %2$s. When you reactivate %2$s here, you also get %1$s back.', count( $names ), 'perdita-core' ), wp_sprintf_l( '%l', $names ), $source->label() );
 		}
 		$left = array_diff_key( $addons, $off );
 		if ( $left ) {
@@ -598,7 +598,7 @@ class Perdita_Switch {
 		if ( ! $det['installed'] || $det['active'] ) {
 			return array(
 				'ok'      => false,
-				'message' => __( 'That plugin is already active or no longer installed.', 'perdita-core' ),
+				'message' => __( 'That plugin is already active, or it isn\'t on this site.', 'perdita-core' ),
 			);
 		}
 		if ( ! function_exists( 'activate_plugin' ) ) {

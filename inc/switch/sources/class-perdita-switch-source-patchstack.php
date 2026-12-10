@@ -49,7 +49,7 @@ class Perdita_Switch_Source_Patchstack extends Perdita_Switch_Security_Source {
 			return $this->finish();
 		}
 		if ( ! self::ran() ) {
-			$this->note( __( 'Patchstack runs its hardening, login, and IP settings only on a paid plan with an active license. This site isn\'t on one, so none of them were running, and nothing moves to Perdita.', 'perdita-core' ) );
+			$this->note( __( 'Patchstack runs its hardening, login, and IP settings only on a paid plan with an active license. This site isn\'t on one, so Patchstack ran none of them and Perdita moves nothing over.', 'perdita-core' ) );
 			return $this->finish();
 		}
 		$flag = function ( $k, $default ) {
@@ -103,7 +103,7 @@ class Perdita_Switch_Source_Patchstack extends Perdita_Switch_Security_Source {
 			$this->pro_row( 'audit', __( 'Activity log', 'perdita-core' ), true );
 		}
 		if ( $flag( 'basic_firewall', 0 ) ) {
-			$this->unsupported( __( 'Basic firewall', 'perdita-core' ), true, __( 'Patchstack\'s firewall runs virtual patches per vulnerability, which Perdita doesn\'t copy. You can turn on Perdita\'s own firewall on Perdita, Security.', 'perdita-core' ) );
+			$this->unsupported( __( 'Basic firewall', 'perdita-core' ), true, __( 'Patchstack runs virtual patches per vulnerability in its firewall, and Perdita doesn\'t copy them. You can turn on Perdita\'s own firewall on Perdita, Security.', 'perdita-core' ) );
 		}
 		return $this->finish();
 	}

@@ -49,7 +49,7 @@ class Perdita_Related_Posts_Admin {
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
-		echo '<p>' . esc_html__( 'Shown automatically after every published post. Matched by shared categories and tags, computed on your own site, nothing sent to a third party.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Perdita shows related posts automatically after every published post. It matches them by shared categories and tags, computes them on your own site, and sends nothing to a third party.', 'perdita-core' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="perdita_related_posts_save" />';
 		wp_nonce_field( 'perdita_related_posts_save' );
