@@ -524,12 +524,7 @@ class Perdita_SEO_Admin {
 			if ( empty( $llms_on[ $llms_name ] ) ) {
 				continue;
 			}
-			$llms_text = '' !== $llms_generator
-				/* translators: 1: file name, 2: plugin name. */
-				? sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $llms_name, $llms_generator )
-				/* translators: %s: file name. */
-				: sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $llms_name );
-			echo '<div class="notice notice-warning inline"><p>' . esc_html( $llms_text ) . '</p></div>';
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( self::llms_warning( $llms_name, $llms_generator, Perdita_SEO::other_seo_active() ) ) . '</p></div>';
 		}
 		echo '<p>' . esc_html__( 'An index of your public content for AI crawlers: one line per page with a short summary, plus the sitemap. With the full variant, Perdita adds post bodies inline. It\'s off unless you turn it on.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
@@ -538,6 +533,40 @@ class Perdita_SEO_Admin {
 		echo '</table>';
 		submit_button();
 		echo '</form></div>';
+	}
+
+	/**
+	 * The SEO Tools tab's warning about a physical llms.txt or llms-full.txt
+	 * in the site root. Perdita never deletes a file with no generator mark,
+	 * and the directory build deletes no file at all. The self-hosted build
+	 * deletes a marked file on an admin page load once no other SEO plugin
+	 * is active (Perdita_SEO_Llms::remove_foreign_static_files()), so a
+	 * marked file that still stands there means another SEO plugin is
+	 * active, or Perdita couldn't delete the file (no write access, or a
+	 * failed delete). With no write access, Perdita never will, so that
+	 * case gets the "delete it yourself" wording too.
+	 *
+	 * @param string $name             File name.
+	 * @param string $generator        The SEO plugin that marked the file, or ''.
+	 * @param bool   $other_seo_active Whether another SEO plugin is active.
+	 * @return string Plain text.
+	 */
+	public static function llms_warning( $name, $generator, $other_seo_active ) {
+		if ( '' === $generator ) {
+			/* translators: %s: file name. */
+			return sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $name );
+		}
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return $other_seo_active && wp_is_writable( ABSPATH . $name )
+				/* translators: 1: file name, 2: plugin name. */
+				? sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote, and visitors get that file instead of Perdita\'s. Perdita deletes the file for you once no other SEO plugin is active.', 'perdita-core' ), $name, $generator )
+				/* translators: 1: file name, 2: plugin name. */
+				: sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote, and visitors get that file instead of Perdita\'s. Perdita couldn\'t delete the file, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $name, $generator );
+		}
+		// wporg-strip:end
+		/* translators: 1: file name, 2: plugin name. */
+		return sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $name, $generator );
 	}
 
 	/**
