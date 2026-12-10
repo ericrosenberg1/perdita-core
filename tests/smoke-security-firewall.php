@@ -1356,6 +1356,193 @@ if ( '' !== $pfw_php && function_exists( 'shell_exec' ) ) {
 	echo "SKIP  firewall bootstrap child process (no CLI PHP binary)\n";
 }
 
+/* ---------- engine file: one class, no top-level code ---------- */
+
+// wordpress.org's Plugin Check passes a PHP file with no ABSPATH guard only
+// when its top level holds declarations alone. The engine can't carry that
+// guard, since auto_prepend_file runs it before WordPress, so the file holds
+// one class and nothing else, and a direct request runs no code.
+$pfw_toks    = token_get_all( $pfw_engine_src );
+$pfw_tok_n   = count( $pfw_toks );
+$pfw_top     = array();
+$pfw_classes = array();
+$pfw_depth   = 0;
+for ( $pfw_i = 0; $pfw_i < $pfw_tok_n; $pfw_i++ ) {
+	$pfw_t  = $pfw_toks[ $pfw_i ];
+	$pfw_id = is_array( $pfw_t ) ? $pfw_t[0] : $pfw_t;
+	if ( 0 < $pfw_depth ) {
+		if ( '{' === $pfw_id || T_CURLY_OPEN === $pfw_id || T_DOLLAR_OPEN_CURLY_BRACES === $pfw_id ) {
+			++$pfw_depth;
+		} elseif ( '}' === $pfw_id ) {
+			--$pfw_depth;
+		}
+		continue;
+	}
+	if ( in_array( $pfw_id, array( T_OPEN_TAG, T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		continue;
+	}
+	if ( T_CLASS === $pfw_id ) {
+		$pfw_name = '';
+		for ( ++$pfw_i; $pfw_i < $pfw_tok_n && '{' !== $pfw_toks[ $pfw_i ]; $pfw_i++ ) {
+			if ( is_array( $pfw_toks[ $pfw_i ] ) && T_STRING === $pfw_toks[ $pfw_i ][0] && '' === $pfw_name ) {
+				$pfw_name = $pfw_toks[ $pfw_i ][1];
+			}
+		}
+		$pfw_classes[] = $pfw_name;
+		$pfw_depth     = 1;
+		continue;
+	}
+	$pfw_top[] = is_array( $pfw_t ) ? token_name( $pfw_id ) . ' ' . trim( $pfw_t[1] ) : $pfw_t;
+}
+$ok( array( 'Perdita_Firewall' ) === $pfw_classes && array() === $pfw_top && 0 === $pfw_depth, 'firewall engine: the file holds the Perdita_Firewall class and no top-level statement before or after it, so Plugin Check passes it without an ABSPATH guard' . ( array() === $pfw_top ? '' : ' (found ' . implode( ' | ', array_slice( $pfw_top, 0, 6 ) ) . ')' ) );
+
+// With no class_exists() check in the engine, every include has to check
+// first, or a class declared from another copy's path is a fatal error.
+$pfw_unguarded = array();
+$pfw_iter      = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR, FilesystemIterator::SKIP_DOTS ) );
+foreach ( $pfw_iter as $pfw_f ) {
+	$pfw_fp = str_replace( '\\', '/', (string) $pfw_f );
+	if ( '.php' !== substr( $pfw_fp, -4 ) || preg_match( '#/(?:tests|vendor|node_modules|\.git|build|dist)/#', substr( $pfw_fp, strlen( PERDITA_CORE_DIR ) - 1 ) ) ) {
+		continue;
+	}
+	$pfw_lines = preg_split( '/\r\n|\r|\n/', (string) file_get_contents( $pfw_fp ) );
+	foreach ( $pfw_lines as $pfw_ln => $pfw_line ) {
+		if ( ! preg_match( '/\b(?:require|include)(?:_once)?\b[^;]*(?:class-perdita-firewall\.php|engine_path\(\)|\$engine\b)/', $pfw_line ) ) {
+			continue;
+		}
+		$pfw_prev = $pfw_ln > 0 ? $pfw_lines[ $pfw_ln - 1 ] : '';
+		if ( ! preg_match( "/class_exists\\(\\s*\\\\?'Perdita_Firewall\\\\?',\\s*false\\s*\\)/", $pfw_prev ) ) {
+			$pfw_unguarded[] = substr( $pfw_fp, strlen( PERDITA_CORE_DIR ) ) . ':' . ( $pfw_ln + 1 );
+		}
+	}
+}
+$ok( array() === $pfw_unguarded, 'firewall engine: every require of the engine in shipped code sits right under a class_exists( \'Perdita_Firewall\', false ) check' . ( array() === $pfw_unguarded ? '' : ' (unguarded: ' . implode( ', ', $pfw_unguarded ) . ')' ) );
+
+$pfw_guarded_require = "\tif ( ! class_exists( 'Perdita_Firewall', false ) ) {\n\t\trequire_once \$engine;\n\t}\n";
+$pfw_boot_new        = Perdita_Firewall_Config::bootstrap_source();
+$ok( false !== strpos( $pfw_boot_new, $pfw_guarded_require ) && 1 === substr_count( $pfw_boot_new, 'require_once $engine;' ), 'firewall bootstrap: the generated bootstrap checks class_exists() before it requires the engine' );
+
+/* ---------- engine and bootstraps in child PHP processes ---------- */
+
+if ( '' !== $pfw_php && function_exists( 'exec' ) ) {
+	$pfw_engine_path = Perdita_Firewall_Config::engine_path();
+	$pfw_cfg_class   = dirname( $pfw_engine_path ) . '/class-perdita-firewall-config.php';
+	$pfw_admin_class = dirname( dirname( $pfw_engine_path ) ) . '/class-perdita-security-firewall-admin.php';
+	$pfw_child_dir   = $pfw_tmp . 'child/';
+	wp_mkdir_p( $pfw_child_dir . 'copy' );
+	// A second copy of the engine, the way a cloned site's stale bootstrap or
+	// a renamed plugin folder names one.
+	$pfw_copy = $pfw_child_dir . 'copy/class-perdita-firewall.php';
+	copy( $pfw_engine_path, $pfw_copy );
+	$pfw_x = function ( $value ) {
+		return var_export( $value, true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes PHP string literals.
+	};
+	$pfw_exec = function ( $script, $prepend = '' ) use ( $pfw_php, $pfw_child_dir ) {
+		$pfw_lines = array();
+		$pfw_code  = -1;
+		$pfw_cmd   = 'cd ' . escapeshellarg( $pfw_child_dir ) . ' && ' . escapeshellarg( $pfw_php ) . ' -n' . ( '' !== $prepend ? ' -d auto_prepend_file=' . escapeshellarg( $prepend ) : '' ) . ' ' . escapeshellarg( $script ) . ' 2>&1';
+		exec( $pfw_cmd, $pfw_lines, $pfw_code ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- runs the engine in a child process, where a fatal error can't stop the suite.
+		return array( implode( "\n", $pfw_lines ), $pfw_code );
+	};
+	$pfw_write = function ( $name, $source ) use ( $pfw_child_dir ) {
+		file_put_contents( $pfw_child_dir . $name, $source );
+		return $pfw_child_dir . $name;
+	};
+	$pfw_show = function ( $out, $want = null ) {
+		return $want === $out ? '' : ' (got ' . substr( str_replace( "\n", ' ', $out ), 0, 300 ) . ')';
+	};
+
+	// A direct request: no ABSPATH, no PERDITA_FIREWALL_EARLY.
+	$pfw_script = $pfw_write(
+		'direct-include.php',
+		"<?php\n"
+		. "\$ini = ini_get_all( null, false );\n"
+		. "\$here = scandir( getcwd() );\n"
+		. '$fw = scandir( ' . $pfw_x( dirname( $pfw_engine_path ) ) . " );\n"
+		. "ob_start();\n"
+		. 'include ' . $pfw_x( $pfw_engine_path ) . ";\n"
+		. "\$out = ob_get_clean();\n"
+		. "\$user = get_defined_constants( true );\n"
+		. "echo json_encode( array( 'out' => \$out, 'class' => class_exists( 'Perdita_Firewall', false ), 'ini' => \$ini === ini_get_all( null, false ), 'files' => \$here === scandir( getcwd() ) && \$fw === scandir( " . $pfw_x( dirname( $pfw_engine_path ) ) . " ), 'consts' => isset( \$user['user'] ) ? array_keys( \$user['user'] ) : array() ) );\n"
+	);
+	list( $pfw_out, $pfw_code ) = $pfw_exec( $pfw_script );
+	$pfw_res = json_decode( $pfw_out, true );
+	$ok( 0 === $pfw_code && is_array( $pfw_res ) && '' === $pfw_res['out'] && true === $pfw_res['class'], 'firewall engine: an include with no constants defined prints nothing and declares the class' . ( is_array( $pfw_res ) ? '' : $pfw_show( $pfw_out ) ) );
+	$ok( is_array( $pfw_res ) && true === $pfw_res['ini'] && true === $pfw_res['files'] && array() === $pfw_res['consts'], 'firewall engine: an include changes no ini setting, writes no file, and defines no constant' . ( is_array( $pfw_res ) ? '' : $pfw_show( $pfw_out ) ) );
+	list( $pfw_out, $pfw_code ) = $pfw_exec( $pfw_engine_path );
+	$ok( '' === $pfw_out && 0 === $pfw_code, 'firewall engine: run as the main script, the file prints nothing and exits 0' . ( '' === $pfw_out ? '' : $pfw_show( $pfw_out ) ) );
+
+	// The bootstraps under test: the 0.19.39-beta shape (no class_exists()
+	// check) and the current one, each pointed at the test config and a
+	// wp-config.php that never changes.
+	add_filter( 'option_perdita_core', $pfw_module_on );
+	Perdita_Firewall_Config::compile();
+	remove_filter( 'option_perdita_core', $pfw_module_on );
+	$pfw_wpc2 = $pfw_child_dir . 'wp-config.php';
+	file_put_contents( $pfw_wpc2, "<?php\ndefine( 'DB_NAME', 'x' );\n" );
+	$pfw_boot_for = function ( $source, $engine ) use ( $pfw_x, $pfw_wpc2, $pfw_engine_path ) {
+		$source = str_replace( $pfw_x( ABSPATH . 'wp-config.php' ), $pfw_x( $pfw_wpc2 ), $source );
+		$source = str_replace( $pfw_x( $pfw_engine_path ), $pfw_x( $engine ), $source );
+		return preg_replace( '/, -?\d+ \);\s*$/', ', 1 );' . "\n", $source );
+	};
+	$pfw_boot_old = str_replace( $pfw_guarded_require, "\trequire_once \$engine;\n", $pfw_boot_new );
+	$ok( $pfw_boot_old !== $pfw_boot_new && false === strpos( $pfw_boot_old, 'class_exists' ), 'firewall bootstrap: the test rebuilds the 0.19.39-beta bootstrap, which has no class_exists() check' );
+	$pfw_old_real = $pfw_write( 'boot-old-real.php', $pfw_boot_for( $pfw_boot_old, $pfw_engine_path ) );
+	$pfw_old_copy = $pfw_write( 'boot-old-copy.php', $pfw_boot_for( $pfw_boot_old, $pfw_copy ) );
+	$pfw_new_real = $pfw_write( 'boot-new-real.php', $pfw_boot_for( $pfw_boot_new, $pfw_engine_path ) );
+	$pfw_new_copy = $pfw_write( 'boot-new-copy.php', $pfw_boot_for( $pfw_boot_new, $pfw_copy ) );
+
+	// What a page prints: the loader that ran, where the class came from,
+	// and the exclusion parser's count.
+	$pfw_report = "echo 'loaded=', defined( 'PERDITA_FIREWALL_LOADED' ) ? PERDITA_FIREWALL_LOADED : 'none', ' engine=', class_exists( 'Perdita_Firewall', false ) ? ( 'copy' === basename( dirname( ( new ReflectionClass( 'Perdita_Firewall' ) )->getFileName() ) ) ? 'copy' : 'plugin' ) : 'none';\n";
+	// The plugin's own later includes, after WordPress defines ABSPATH: the
+	// config class's load_engine() (behind register(), build(), the trust
+	// cookie, and the log's allow button) and the Security screen's
+	// exclusion parser.
+	$pfw_plugin_side = "if ( ! defined( 'ABSPATH' ) ) {\n\tdefine( 'ABSPATH', __DIR__ . '/' );\n}\n"
+		. "if ( ! function_exists( '__' ) ) {\n\tfunction __( \$s ) {\n\t\treturn \$s;\n\t}\n}\n"
+		. 'require_once ' . $pfw_x( $pfw_cfg_class ) . ";\n"
+		. 'require_once ' . $pfw_x( $pfw_admin_class ) . ";\n"
+		. "Perdita_Firewall_Config::load_engine();\n"
+		. "\$ex = Perdita_Security_Firewall_Admin::sanitize_exclusions( 'sqli-001 | /Some/Path | q' );\n";
+	$pfw_report_ex = "echo ' ex=', count( \$ex ), ' fn=', Perdita_Firewall::exclusion_path( '/A/B' );\n";
+
+	// Prepend mode with a bootstrap from 0.19.39-beta: no WordPress yet.
+	$pfw_page = $pfw_write( 'page-plain.php', "<?php\n" . $pfw_report );
+	list( $pfw_out ) = $pfw_exec( $pfw_page, $pfw_old_real );
+	$ok( 'loaded=prepend engine=plugin' === $pfw_out, 'firewall bootstrap: a 0.19.39-beta bootstrap boots the new engine in prepend mode' . $pfw_show( $pfw_out, 'loaded=prepend engine=plugin' ) );
+	list( $pfw_out ) = $pfw_exec( $pfw_page, $pfw_new_real );
+	$ok( 'loaded=prepend engine=plugin' === $pfw_out, 'firewall bootstrap: the new bootstrap boots the engine in prepend mode' . $pfw_show( $pfw_out, 'loaded=prepend engine=plugin' ) );
+
+	// Must-use plugin mode: ABSPATH first, then the bootstrap, then the plugin.
+	foreach ( array( 'old' => $pfw_old_real, 'new' => $pfw_new_real ) as $pfw_shape => $pfw_boot_file ) {
+		$pfw_page = $pfw_write( 'page-mu-' . $pfw_shape . '.php', "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ninclude_once " . $pfw_x( $pfw_boot_file ) . ";\n" . $pfw_plugin_side . $pfw_report . $pfw_report_ex );
+		list( $pfw_out ) = $pfw_exec( $pfw_page );
+		$ok( 'loaded=mu engine=plugin ex=1 fn=/a/b' === $pfw_out, 'firewall bootstrap: the ' . $pfw_shape . ' bootstrap as a must-use plugin, then the plugin\'s own includes, runs with no fatal error' . $pfw_show( $pfw_out, 'loaded=mu engine=plugin ex=1 fn=/a/b' ) );
+
+		// Prepend and must-use in one request, then the plugin.
+		list( $pfw_out ) = $pfw_exec( $pfw_page, $pfw_boot_file );
+		$ok( 'loaded=prepend engine=plugin ex=1 fn=/a/b' === $pfw_out, 'firewall bootstrap: the ' . $pfw_shape . ' bootstrap as prepend and must-use plugin in one request, then the plugin\'s own includes, runs once with no fatal error' . $pfw_show( $pfw_out, 'loaded=prepend engine=plugin ex=1 fn=/a/b' ) );
+	}
+
+	// The hazard: a stale bootstrap names another copy of the engine (a cloned
+	// site on the same server, a renamed plugin folder), so the class comes
+	// from that copy, and then the plugin includes its own engine.
+	foreach ( array( 'old' => $pfw_old_copy, 'new' => $pfw_new_copy ) as $pfw_shape => $pfw_boot_file ) {
+		$pfw_page = $pfw_write( 'page-stale-' . $pfw_shape . '.php', "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ninclude_once " . $pfw_x( $pfw_new_real ) . ";\n" . $pfw_plugin_side . $pfw_report . $pfw_report_ex );
+		list( $pfw_out ) = $pfw_exec( $pfw_page, $pfw_boot_file );
+		$ok( 'loaded=prepend engine=copy ex=1 fn=/a/b' === $pfw_out, 'firewall engine: with a stale ' . $pfw_shape . ' bootstrap that loads another copy of the engine first, the plugin\'s bootstrap and includes declare nothing twice' . $pfw_show( $pfw_out, 'loaded=prepend engine=copy ex=1 fn=/a/b' ) );
+	}
+
+	// The class already declared from another copy, with no loader booted yet:
+	// the new bootstrap still boots, and declares nothing twice.
+	$pfw_page = $pfw_write( 'page-declared.php', "<?php\nrequire " . $pfw_x( $pfw_copy ) . ";\ndefine( 'ABSPATH', __DIR__ . '/' );\ninclude_once " . $pfw_x( $pfw_new_real ) . ";\n" . $pfw_plugin_side . $pfw_report . $pfw_report_ex );
+	list( $pfw_out ) = $pfw_exec( $pfw_page );
+	$ok( 'loaded=mu engine=copy ex=1 fn=/a/b' === $pfw_out, 'firewall bootstrap: with the class already declared from another copy, the new bootstrap boots it and the plugin\'s includes declare nothing twice' . $pfw_show( $pfw_out, 'loaded=mu engine=copy ex=1 fn=/a/b' ) );
+} else {
+	echo "SKIP  firewall engine child processes (no CLI PHP binary)\n";
+}
+
 /* ---------- uninstall ---------- */
 
 Perdita_Firewall_Config::uninstall();
