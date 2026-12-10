@@ -137,7 +137,7 @@ class Perdita_Switch_Source_Defender extends Perdita_Switch_Security_Source {
 		if ( ! empty( $ua['enabled'] ) ) {
 			$cats['bad_bots'] = __( 'User Agent Banning', 'perdita-core' );
 		}
-		$this->offer_firewall( __( 'User Agent Banning', 'perdita-core' ), (bool) $cats, $cats, __( 'Defender\'s firewall is built on IP and user agent lockouts. Perdita\'s checks the content of each request as well.', 'perdita-core' ) );
+		$this->offer_firewall( __( 'User Agent Banning', 'perdita-core' ), (bool) $cats, $cats, __( 'Defender locks out by IP and user agent. Perdita also checks the content of each request.', 'perdita-core' ) );
 		if ( ! empty( $ua['enabled'] ) && ( ! empty( $ua['blacklist'] ) || ! empty( $ua['whitelist'] ) ) ) {
 			$this->pro_row( 'rules', __( 'User agent lists', 'perdita-core' ), self::items( preg_split( '/\s+/', trim( (string) $ua['blacklist'] ) ) ) );
 		}

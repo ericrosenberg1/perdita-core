@@ -103,7 +103,7 @@ class Perdita_Switch_Source_FluentSMTP extends Perdita_Switch_SMTP_Source {
 			} elseif ( '' !== $stored ) {
 				$plain = $encrypt ? self::decrypt( $stored ) : $stored;
 				if ( null === $plain ) {
-					$m['secret_error'] = __( 'The encrypted password couldn\'t be read. Enter the password on Perdita, Email.', 'perdita-core' );
+					$m['secret_error'] = __( 'Perdita couldn\'t read the encrypted password. Enter the password on Perdita, Email.', 'perdita-core' );
 				} else {
 					$m['secret'] = $plain;
 				}

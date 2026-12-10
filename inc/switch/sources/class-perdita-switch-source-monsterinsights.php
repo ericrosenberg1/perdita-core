@@ -45,7 +45,7 @@ class Perdita_Switch_Source_MonsterInsights extends Perdita_Switch_Analytics_Sou
 	public function plan() {
 		$this->begin();
 		$this->offer_id( __( 'Measurement ID', 'perdita-core' ), self::id_found() );
-		$this->note( __( 'MonsterInsights\' reports and event tracking for links, forms, and downloads have no match in Perdita. You can track outbound links and downloads with GA4\'s enhanced measurement, which you turn on in Google Analytics.', 'perdita-core' ) );
+		$this->note( __( 'Perdita has no match for MonsterInsights\' reports and event tracking for links, forms, and downloads. You can track outbound links and downloads with GA4\'s enhanced measurement, which you turn on in Google Analytics.', 'perdita-core' ) );
 		$this->note_anonymize();
 		return $this->finish();
 	}

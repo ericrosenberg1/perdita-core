@@ -124,7 +124,7 @@ class Perdita_Switch_Source_Wordfence extends Perdita_Switch_Security_Source {
 		if ( $on( 'autoBlockScanners' ) || $on( 'other_blockBadPOST' ) ) {
 			$cats['bad_bots'] = $on( 'autoBlockScanners' ) ? __( 'Block scanners', 'perdita-core' ) : __( 'Block bad POST requests', 'perdita-core' );
 		}
-		$this->offer_firewall( __( 'Enable firewall', 'perdita-core' ), $on( 'firewallEnabled' ), $cats, __( 'Wordfence keeps its firewall mode in files Perdita doesn\'t read, so the import goes by the firewall switch.', 'perdita-core' ) );
+		$this->offer_firewall( __( 'Enable firewall', 'perdita-core' ), $on( 'firewallEnabled' ), $cats, __( 'Wordfence keeps its firewall mode in files Perdita doesn\'t read, so Perdita goes by the firewall switch.', 'perdita-core' ) );
 		if ( ! empty( $c['bannedURLs'] ) ) {
 			$this->unsupported( __( 'Blocked URLs', 'perdita-core' ), self::items( $c['bannedURLs'] ), __( 'Perdita blocks common probes, not a list of URLs.', 'perdita-core' ) );
 		}

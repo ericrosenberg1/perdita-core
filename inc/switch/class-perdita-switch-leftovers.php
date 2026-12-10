@@ -179,7 +179,7 @@ class Perdita_Switch_Leftovers {
 			);
 		};
 		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
-			return $no( __( 'You\'ll need to make this change yourself, since file changes from plugins are turned off on this site.', 'perdita-core' ) );
+			return $no( __( 'You\'ll need to make this change yourself, because file changes from plugins are off on this site.', 'perdita-core' ) );
 		}
 		if ( is_multisite() && ! current_user_can( 'manage_network_options' ) ) {
 			return $no( __( 'These files apply to every site on this network, so a network admin needs to make this change.', 'perdita-core' ) );
@@ -201,7 +201,7 @@ class Perdita_Switch_Leftovers {
 			$backup = Perdita_Switch_Backups::save_file( self::dropin_path(), 'advanced-cache' );
 			if ( '' === $backup ) {
 				/* translators: %s: backup folder. */
-				return $no( sprintf( __( 'The backup copy couldn\'t be saved in %s, so advanced-cache.php is unchanged. Check that the uploads folder is writable.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ) );
+				return $no( sprintf( __( 'Perdita couldn\'t save the backup copy in %s, so it left advanced-cache.php unchanged. Check that the uploads folder is writable.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ) );
 			}
 			wp_delete_file( self::dropin_path() );
 			if ( is_file( self::dropin_path() ) ) {
@@ -556,7 +556,7 @@ class Perdita_Switch_Leftovers {
 		return array(
 			'ok'      => true,
 			/* translators: %s: note file name. */
-			'message' => sprintf( __( 'Added WP_CACHE to wp-config.php. To undo it, delete the line that ends "Added by Perdita". You\'ll find the same steps under Backup copies as %s.', 'perdita-core' ), $note ),
+			'message' => sprintf( __( 'Perdita added WP_CACHE to wp-config.php. To undo it, delete the line with "Added by Perdita" at the end. You\'ll find the same steps under Backup copies as %s.', 'perdita-core' ), $note ),
 		);
 	}
 
@@ -756,13 +756,13 @@ class Perdita_Switch_Leftovers {
 			return array(
 				'ok'      => false,
 				/* translators: %s: backup folder. */
-				'message' => sprintf( __( 'The backup copy couldn\'t be saved in %s, so .htaccess is unchanged. Check that the uploads folder is writable.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ),
+				'message' => sprintf( __( 'Perdita couldn\'t save the backup copy in %s, so it left .htaccess unchanged. Check that the uploads folder is writable.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ),
 			);
 		}
 		if ( ! self::write_atomic( $path, $new, $body ) ) {
 			return array(
 				'ok'      => false,
-				'message' => __( '.htaccess couldn\'t be saved, so the file is unchanged.', 'perdita-core' ),
+				'message' => __( 'Perdita couldn\'t save .htaccess, so it left the file unchanged.', 'perdita-core' ),
 			);
 		}
 		return array(

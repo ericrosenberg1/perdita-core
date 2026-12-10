@@ -29,7 +29,7 @@ class Perdita_Switch_Source_SCM extends Perdita_Switch_Analytics_Source {
 	}
 
 	public function conflict_note() {
-		return __( 'While Simple Consent Manager is active, its consent script is switched off, so you have one consent default on each page. Its banner is switched off too whenever you use Perdita\'s banner.', 'perdita-core' );
+		return __( 'While Simple Consent Manager is active, Perdita turns off its consent script, so you have one consent default on each page. Perdita also turns off its banner whenever you use Perdita\'s banner.', 'perdita-core' );
 	}
 
 	public function plan() {

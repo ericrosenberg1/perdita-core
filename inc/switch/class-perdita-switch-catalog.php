@@ -215,7 +215,7 @@ class Perdita_Switch_Catalog {
 				);
 		}
 		return array(
-			'text' => __( 'This import runs in Perdita Pro.', 'perdita-core' ),
+			'text' => __( 'Perdita Pro runs this import.', 'perdita-core' ),
 			'link' => __( 'About Perdita Pro', 'perdita-core' ),
 			/**
 			 * Filters the link a locked Switch to Perdita card gives someone

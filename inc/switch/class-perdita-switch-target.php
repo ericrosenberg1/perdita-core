@@ -344,7 +344,7 @@ class Perdita_Switch_Target {
 				return sprintf( __( 'While %1$s is active and you have a measurement ID in Perdita, you get the Google tag twice on each page and count every visit twice. Deactivate %1$s right after the import.', 'perdita-core' ), $label );
 			case 'security':
 				/* translators: %1$s: plugin name. */
-				return sprintf( __( 'While %1$s is active, you have two login limits, and a visitor can get locked out by either one. Deactivate %1$s once you\'ve checked Perdita, Security.', 'perdita-core' ), $label );
+				return sprintf( __( 'While %1$s is active, you have two login limits, and a visitor can trip either one and lose access. Deactivate %1$s once you\'ve checked Perdita, Security.', 'perdita-core' ), $label );
 		}
 		return '';
 	}
