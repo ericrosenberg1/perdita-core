@@ -516,6 +516,21 @@ class Perdita_SEO_Admin {
 		echo '</td></tr></table>';
 
 		echo '<h2>llms.txt</h2>';
+		$llms_on = array(
+			'llms.txt'      => (bool) $this->store->get( 'llms_txt', true ),
+			'llms-full.txt' => (bool) $this->store->get( 'llms_full_txt' ),
+		);
+		foreach ( Perdita_SEO_Llms::static_files() as $llms_name => $llms_generator ) {
+			if ( empty( $llms_on[ $llms_name ] ) ) {
+				continue;
+			}
+			$llms_text = '' !== $llms_generator
+				/* translators: 1: file name, 2: plugin name. */
+				? sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $llms_name, $llms_generator )
+				/* translators: %s: file name. */
+				: sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $llms_name );
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( $llms_text ) . '</p></div>';
+		}
 		echo '<p>' . esc_html__( 'An index of your public content for AI crawlers: one line per page with a short summary, plus the sitemap. With the full variant, Perdita adds post bodies inline. It\'s off unless you turn it on.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		$this->checkbox_row( '/llms.txt', 'llms_txt', (bool) $this->store->get( 'llms_txt', true ), __( 'Serve the index', 'perdita-core' ), home_url( '/llms.txt' ) );
