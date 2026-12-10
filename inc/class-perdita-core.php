@@ -429,7 +429,7 @@ final class Perdita_Core {
 	 */
 	public static function on_activate( $network_wide = false ) {
 		if ( $network_wide && is_multisite() ) {
-			foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
+			foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) ) as $site_id ) {
 				switch_to_blog( $site_id );
 				self::on_activate( false );
 				restore_current_blog();
@@ -445,13 +445,28 @@ final class Perdita_Core {
 	 *
 	 * Nothing else: a deactivate/reactivate cycle has to be lossless, so no
 	 * option, table, or stored entry is touched here. Removal is uninstall.php.
+	 *
+	 * A network deactivation runs each site of this network, with the
+	 * firewall's per-site teardown, then the firewall files every site
+	 * shares, last. WordPress records the plugin as off only after this
+	 * hook, so a stop partway through leaves the firewall whole. A large
+	 * network gets this site's pass alone, since a pass over every site
+	 * can't finish in one request.
 	 */
 	public static function on_deactivate( $network_wide = false ) {
 		if ( $network_wide && is_multisite() ) {
-			foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
-				switch_to_blog( $site_id );
+			$firewall = class_exists( 'Perdita_Firewall_Config' ) && method_exists( 'Perdita_Firewall_Config', 'deactivate_network' );
+			$sites    = wp_is_large_network() ? array( get_current_blog_id() ) : get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) );
+			foreach ( $sites as $site_id ) {
+				switch_to_blog( (int) $site_id );
 				self::on_deactivate( false );
+				if ( $firewall ) {
+					Perdita_Firewall_Config::teardown_security();
+				}
 				restore_current_blog();
+			}
+			if ( $firewall ) {
+				Perdita_Firewall_Config::deactivate_network();
 			}
 			return;
 		}

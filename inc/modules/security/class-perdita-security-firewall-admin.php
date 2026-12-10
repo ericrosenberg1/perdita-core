@@ -153,8 +153,9 @@ class Perdita_Security_Firewall_Admin {
 		echo '<p class="description perdita-security-note">' . esc_html( Perdita_Firewall_Config::network_message() ) . ' ';
 		echo Perdita_Firewall_Config::network_on() ? esc_html__( 'The firewall is on for this site.', 'perdita-core' ) : esc_html__( 'The firewall is off for this site.', 'perdita-core' );
 		echo '</p>';
-		if ( is_super_admin() ) {
-			echo '<p><a class="button" href="' . esc_url( Perdita_Firewall_Config::main_site_screen_url() ) . '">' . esc_html__( 'Open the main site\'s Security screen', 'perdita-core' ) . '</a></p>';
+		$url = is_super_admin() ? Perdita_Firewall_Config::main_site_screen_url() : '';
+		if ( '' !== $url ) {
+			echo '<p><a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Open the main site\'s Security screen', 'perdita-core' ) . '</a></p>';
 		}
 	}
 
@@ -199,7 +200,9 @@ class Perdita_Security_Firewall_Admin {
 	 * @return array
 	 */
 	public static function sanitize( $input ) {
-		if ( ! is_array( $input ) || empty( $input['perdita_fw_section'] ) ) {
+		// A sub-site's screen has no firewall fields, and Perdita never runs
+		// a sub-site's own firewall keys.
+		if ( ! is_array( $input ) || empty( $input['perdita_fw_section'] ) || Perdita_Firewall_Config::on_sub_site() ) {
 			return array();
 		}
 		$mode  = isset( $input['firewall_mode'] ) && is_string( $input['firewall_mode'] ) ? sanitize_key( $input['firewall_mode'] ) : 'monitor';
