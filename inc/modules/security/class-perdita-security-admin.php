@@ -221,7 +221,7 @@ class Perdita_Security_Admin {
 			echo ' <button type="submit" class="button" form="perdita-allow-me-form">' . esc_html__( 'Add my address', 'perdita-core' ) . '</button>';
 		}
 		echo '</td></tr>';
-		echo '<tr><th scope="row">' . esc_html__( 'Proxy', 'perdita-core' ) . '</th><td>';
+		echo '<tr><th scope="row">' . esc_html__( 'Trust my proxy', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="trust_proxy" value="1" ' . checked( ! empty( $s['trust_proxy'] ), true, false ) . ' /> ' . esc_html__( 'Trust X-Forwarded-For from a proxy on my server or network', 'perdita-core' ) . '</label>';
 		echo '<p class="description">' . esc_html__( 'Turn this on when you run Varnish, nginx, or a load balancer in front of WordPress on a private or loopback address. Perdita then takes each visitor\'s address from the right end of X-Forwarded-For and skips the private and loopback addresses of your own proxies. Perdita never takes the left end, since a visitor can fake that entry. Perdita uses that address for login limits, the firewall, forms, and signups. Leave this off when you run no proxy.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
@@ -695,10 +695,10 @@ class Perdita_Security_Admin {
 		$ip  = $this->main->client_ip();
 		$key = 'perdita_err';
 		if ( '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			$msg = __( 'We couldn\'t read your address, so we added nothing.', 'perdita-core' );
+			$msg = __( 'Perdita couldn\'t read your address and added nothing.', 'perdita-core' );
 		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) ) {
 			/* translators: %s: the proxy's address. */
-			$msg = sprintf( __( 'We didn\'t add %s to the allowlist. Every visitor behind your proxy shares that loopback or proxy address, so you\'d allowlist everyone. Turn on Trust my proxy under Visitor addresses first.', 'perdita-core' ), $ip );
+			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Every visitor behind your proxy shares that loopback or proxy address, so you\'d allowlist everyone. Turn on Trust my proxy under Visitor addresses first.', 'perdita-core' ), $ip );
 		} else {
 			$saved = get_option( Perdita_Security::OPTION, array() );
 			$saved = is_array( $saved ) ? $saved : array();
