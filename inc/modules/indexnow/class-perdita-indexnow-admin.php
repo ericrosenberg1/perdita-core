@@ -184,7 +184,10 @@ class Perdita_IndexNow_Admin {
 	 * Save the enable flag and the engine list.
 	 */
 	public function save() {
-		$this->guard( 'perdita_indexnow_save' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_indexnow_save' );
 		$engines = isset( $_POST['engines'] ) ? sanitize_textarea_field( wp_unslash( $_POST['engines'] ) ) : '';
 		Perdita_IndexNow::save(
 			array(
@@ -226,7 +229,10 @@ class Perdita_IndexNow_Admin {
 	 * Submit the URLs from the textarea right away.
 	 */
 	public function submit() {
-		$this->guard( 'perdita_indexnow_submit' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_indexnow_submit' );
 		$raw     = isset( $_POST['urls'] ) ? sanitize_textarea_field( wp_unslash( $_POST['urls'] ) ) : '';
 		$urls    = preg_split( '/\s+/', trim( $raw ) );
 		$results = Perdita_IndexNow::submit( is_array( $urls ) ? $urls : array() );

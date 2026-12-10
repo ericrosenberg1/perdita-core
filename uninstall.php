@@ -194,7 +194,7 @@ function perdita_core_uninstall_site() {
 	// reach them, and the timeout companion rows go with them.
 	foreach ( perdita_core_uninstall_transient_prefixes() as $prefix ) {
 		$like = $wpdb->esc_like( $prefix ) . '%';
-		$wpdb->query(
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no core function deletes transients by prefix, and this runs once at uninstall.
 			$wpdb->prepare(
 				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
 				'_transient_' . $like,

@@ -200,7 +200,7 @@ class Perdita_Sales_Admin {
 		// Perdita_Sales::product_file_path(), still checks the real file at
 		// delivery time.
 		if ( current_user_can( 'manage_options' ) ) {
-			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : '';
+			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_upload_relative_path() on the next line cleans each segment, and sanitize_text_field() would alter file names with a % sequence.
 			$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
 			update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
 		}

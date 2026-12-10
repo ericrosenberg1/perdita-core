@@ -350,7 +350,7 @@ class Perdita_Image_SEO {
 				'fields'                 => 'ids',
 				'no_found_rows'          => true,
 				'update_post_term_cache' => false,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_meta_query -- an admin-only maintenance query, run on demand, capped at BATCH_SIZE rows.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- an admin-only maintenance query, run on demand, capped at BATCH_SIZE rows.
 				'meta_query'             => array(
 					'relation' => 'OR',
 					array(
@@ -385,7 +385,7 @@ class Perdita_Image_SEO {
 				'fields'                 => 'ids',
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_meta_query -- an admin-only maintenance count, run on demand from one screen.
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- an admin-only maintenance count, run on demand from one screen.
 				'meta_query'             => array(
 					'relation' => 'OR',
 					array(

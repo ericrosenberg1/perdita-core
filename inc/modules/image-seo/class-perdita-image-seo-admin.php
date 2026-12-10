@@ -166,7 +166,10 @@ class Perdita_Image_SEO_Admin {
 	 * Save the settings.
 	 */
 	public function save() {
-		$this->guard( 'perdita_image_seo_save' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_image_seo_save' );
 		update_option(
 			Perdita_Image_SEO::OPTION,
 			Perdita_Image_SEO::sanitize(

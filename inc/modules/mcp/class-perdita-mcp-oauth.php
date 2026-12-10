@@ -1083,7 +1083,7 @@ class Perdita_MCP_OAuth {
 		// registered, and a signed-in user who may connect applications saw
 		// its host on the consent screen and pressed Allow (see the comment
 		// on authorize()).
-		wp_redirect( $redirect );
+		wp_redirect( $redirect ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- authorize_show_consent() exact-matches redirect_uri to the client's registered list before it stores the pending request.
 		exit;
 	}
 
@@ -1112,7 +1112,7 @@ class Perdita_MCP_OAuth {
 		);
 		// wp_redirect(), not wp_safe_redirect(): see the comment in
 		// authorize_handle_decision() above, same reasoning applies here.
-		wp_redirect( $redirect );
+		wp_redirect( $redirect ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- only authorize_handle_decision() calls this, with the redirect_uri that authorize_show_consent() exact-matched to the client's registered list.
 		exit;
 	}
 

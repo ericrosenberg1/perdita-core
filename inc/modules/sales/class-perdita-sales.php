@@ -2192,8 +2192,8 @@ class Perdita_Sales {
 			$ordered[] = $cutoff;         // where_time.
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared immediately below with $ordered.
-		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core table names and two fixed join and where fragments, and prepare() binds every value from $ordered.
+		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) );
 
 		return array(
 			'count'   => $row ? (int) $row->cnt : 0,

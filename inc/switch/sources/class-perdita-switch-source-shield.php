@@ -52,7 +52,7 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 			return array();
 		}
 		$deleted = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $rules, 'deleted_at' ) ) ? ' AND r.deleted_at = 0' : ''; // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the condition is a fixed string in this file.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $deleted is one of two literals set on the line above.
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT HEX(i.ip) AS h, r.cidr, r.is_range FROM %i r JOIN %i i ON i.id = r.ip_ref WHERE r.type = %s{$deleted} LIMIT 500", $rules, $ips, $type ), ARRAY_A );
 		$out  = array();
 		foreach ( $rows as $row ) {

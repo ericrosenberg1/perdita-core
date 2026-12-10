@@ -311,7 +311,7 @@ class Perdita_Forms_Admin {
 		if ( ! empty( $_POST['turnstile_secret_clear'] ) ) {
 			unset( $s['turnstile_secret_key'] );
 		} else {
-			$secret = isset( $_POST['turnstile_secret_key'] ) && is_string( $_POST['turnstile_secret_key'] ) ? trim( wp_unslash( $_POST['turnstile_secret_key'] ) ) : '';
+			$secret = isset( $_POST['turnstile_secret_key'] ) && is_string( $_POST['turnstile_secret_key'] ) ? trim( wp_unslash( $_POST['turnstile_secret_key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- API secret, kept verbatim so no character is stripped, then encrypted by Perdita_Crypto::encrypt() a few lines below.
 			if ( '' !== $secret ) {
 				$s['turnstile_secret_key'] = Perdita_Crypto::encrypt( $secret );
 			}

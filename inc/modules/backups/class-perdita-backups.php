@@ -434,7 +434,7 @@ class Perdita_Backups {
 		$token = self::random_token();
 		$base  = 'perdita-' . $stamp . '-' . $token;
 
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
 
 		$manifest = array(
 			'created'     => time(),
@@ -749,7 +749,7 @@ class Perdita_Backups {
 	 * @return true|WP_Error
 	 */
 	public function restore_set( $base ) {
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
 
 		$sql_real = self::safe_path( $base . '.sql' );
 		$zip_real = self::safe_path( $base . '.zip' );
@@ -877,7 +877,7 @@ class Perdita_Backups {
 				if ( $repair ) {
 					$sql = (string) preg_replace( '/\{[0-9a-f]{64}\}/', '%', $sql );
 				}
-				$result = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+				$result = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- replays the plugin's own dump file, which restore_set() reads through safe_path() inside the backups folder.
 				if ( false === $result && '' !== (string) $wpdb->last_error ) {
 					$err = $wpdb->last_error;
 					$wpdb->suppress_errors( $suppress );
