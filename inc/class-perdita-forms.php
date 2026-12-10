@@ -711,7 +711,7 @@ class Perdita_Forms {
 	 * (invalid-input-secret, missing-input-secret), and flags the owner
 	 * admin notice. That answer says the key is wrong, not that the visitor
 	 * is a bot, and before 2026-10-21 it turned away every visitor with
-	 * "did not pass" while nothing told the owner (Eric's call, item 82).
+	 * "did not pass" while nothing told the owner.
 	 * The `perdita_forms_turnstile_fail_open` filter lets a site that
 	 * prefers to fail closed keep doing that. A failed challenge on a valid
 	 * secret (invalid-input-response, timeout-or-duplicate) still blocks.

@@ -1427,9 +1427,9 @@ class Perdita_Caching {
 		// its output lands in ours. WordPress 6.9+ opens one right before the
 		// template (wp_start_template_enhancement_output_buffer()) and fills
 		// its placeholders there, block styles included, so reading the
-		// innermost buffer here stored the page without them: cached pages on
-		// nonprofitmanager.app and hsatracker.org lost WordPress's per-block
-		// CSS (buttons, groups, spacers) while the first visitor's copy had it.
+		// innermost buffer here stored the page without them: cached pages
+		// lost WordPress's per-block CSS (buttons, groups, spacers) while the
+		// first visitor's copy had it.
 		while ( ob_get_level() > $this->buffer_level ) {
 			$status = ob_get_status();
 			if ( empty( $status['flags'] ) || ! ( $status['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE ) || ! ob_end_flush() ) {
@@ -1804,7 +1804,7 @@ class Perdita_Caching {
 	 * arg, a logged-in visitor) private and no-store, unless WordPress or a
 	 * plugin already queued a Cache-Control of its own. Without a header, a
 	 * CDN cache rule falls back to its default edge TTL and can serve one
-	 * visitor's search results to the next (mycancertesting.org, 2026-11-19).
+	 * visitor's search results to the next.
 	 * A header set later in the request replaces this one.
 	 */
 	private static function send_skip_cache_control() {

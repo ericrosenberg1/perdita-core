@@ -391,8 +391,8 @@ class Perdita_Analytics {
 
 	/**
 	 * The stored settings exactly as saved, with no option_ filter applied.
-	 * A site may filter the option on some requests (nonprofitmanager.app
-	 * blanks the measurement ID on the front end), and a value read through
+	 * A site may filter the option on some requests (one blanks the
+	 * measurement ID on the front end), and a value read through
 	 * such a filter must never be written back.
 	 *
 	 * @return array
