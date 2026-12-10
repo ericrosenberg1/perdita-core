@@ -257,6 +257,13 @@ class Perdita_Switch_Target {
 				update_option( Perdita_Analytics::OPTION, Perdita_Analytics::sanitize( array_merge( Perdita_Analytics::defaults(), Perdita_Analytics::raw_settings(), $patch ) ) );
 				return true;
 			case 'security':
+				if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
+					// Perdita never runs a sub-site's own firewall keys.
+					unset( $patch['firewall'], $patch['firewall_mode'], $patch['fw_rules'] );
+					if ( ! $patch ) {
+						return false;
+					}
+				}
 				$current = Perdita_Security::get_settings();
 				$merged  = array_merge( $current, $patch );
 				if ( isset( $patch['fw_rules'] ) && is_array( $patch['fw_rules'] ) ) {

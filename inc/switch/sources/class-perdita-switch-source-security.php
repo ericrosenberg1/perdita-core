@@ -301,6 +301,11 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		if ( ! $on ) {
 			return;
 		}
+		if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
+			// The main site's settings build a network's firewall.
+			$this->note( Perdita_Firewall_Config::network_message() );
+			return;
+		}
 		$now = Perdita_Security::get_settings();
 		if ( ! empty( $now['firewall'] ) ) {
 			$this->note( __( 'Perdita\'s firewall is already on, so Perdita leaves its mode and rules as you set them.', 'perdita-core' ) );
