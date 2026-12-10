@@ -491,7 +491,7 @@ class Perdita_MCP {
 				'name'    => 'perdita-mcp',
 				'version' => defined( 'PERDITA_CORE_VERSION' ) ? PERDITA_CORE_VERSION : '0.0.0',
 			),
-			'instructions'    => __( 'Tools for managing this WordPress site: reading and writing posts/pages, searching content, checking site status, and (if the Forms module is enabled) reading form submissions. Every action is limited to what the connected WordPress user is actually allowed to do.', 'perdita-core' ),
+			'instructions'    => __( 'Tools for managing this WordPress site: reading and writing posts/pages, searching content, checking site status, and (if the Forms module is on) reading form submissions. Every action stays within what the connected WordPress user can do.', 'perdita-core' ),
 		);
 	}
 
@@ -582,7 +582,7 @@ class Perdita_MCP {
 			self::rate_limit_record( self::RATE_LIMIT_PREFIX, self::RATE_LIMIT_WINDOW );
 			return new WP_Error(
 				'perdita_mcp_invalid_token',
-				__( 'The bearer token was not recognized. It may be wrong, revoked, or expired.', 'perdita-core' ),
+				__( 'Perdita didn\'t recognize the bearer token. The token may be wrong, revoked, or expired.', 'perdita-core' ),
 				array( 'status' => 401 )
 			);
 		}
@@ -882,7 +882,7 @@ class Perdita_MCP {
 						),
 						'status'    => array(
 							'type'        => 'string',
-							'description' => __( 'Post status to filter by, e.g. "publish", "draft", "pending", "any". Defaults to every status the connected user is allowed to see.', 'perdita-core' ),
+							'description' => __( 'Post status to filter by, e.g. "publish", "draft", "pending", "any". Defaults to every status the connected user can see.', 'perdita-core' ),
 						),
 						'search'    => array(
 							'type'        => 'string',
@@ -911,7 +911,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'get_post',
-				'description' => __( 'Get the full content of a single post or page by ID, including both the rendered HTML and the raw editor content. Very long content is cut at a per-field character ceiling and the response then says truncated: true. The "seo" key carries the stored SEO fields, which need Perdita Pro\'s SEO module to hold anything.', 'perdita-core' ),
+				'description' => __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response. The response puts the stored SEO fields under the "seo" key, and those hold values only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -922,7 +922,7 @@ class Perdita_MCP {
 						'max_chars' => array(
 							'type'        => 'integer',
 							'minimum'     => 100,
-							'description' => __( 'Optional. Return at most this many characters of content_raw and of content_rendered. The site sets the default ceiling (60,000 unless changed) and this can only lower it. When either field is cut short the response sets truncated: true and reports the full lengths in content_raw_length and content_rendered_length.', 'perdita-core' ),
+							'description' => __( 'Optional. Return at most this many characters of content_raw and content_rendered. The site sets the default ceiling (60,000 unless you change it), and you can only lower it with this argument. When Perdita cuts either field short, it sets truncated: true and reports the full lengths in content_raw_length and content_rendered_length.', 'perdita-core' ),
 						),
 					),
 					'required'             => array( 'id' ),
@@ -937,7 +937,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'create_post',
-				'description' => __( 'Create a new post or page. If the connected user is not allowed to publish content, the new item is always saved as a draft regardless of the requested status, and the response says so explicitly. The optional SEO fields need Perdita Pro\'s SEO module to be stored: without it they are accepted and ignored.', 'perdita-core' ),
+				'description' => __( 'Create a new post or page. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array_merge(
@@ -975,7 +975,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'update_post',
-				'description' => __( 'Update the title, content, status, and/or SEO fields of an existing post or page. Only the fields provided are changed. The same publish-permission rule as create_post applies to status changes. The optional SEO fields need Perdita Pro\'s SEO module to be stored: without it they are accepted and ignored.', 'perdita-core' ),
+				'description' => __( 'Update the title, content, status, and/or SEO fields of an existing post or page. Perdita changes only the fields you provide. The same publish-permission rule as create_post applies to status changes. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array_merge(
@@ -1044,7 +1044,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'get_site_status',
-				'description' => __( 'Get basic information about this site: theme name and version, WordPress version, site URL, which Perdita modules are enabled, and whether an AI provider is connected. Takes no arguments.', 'perdita-core' ),
+				'description' => __( 'Get basic information about this site: theme name and version, WordPress version, site URL, which Perdita modules are on, and whether you connected an AI provider. Takes no arguments.', 'perdita-core' ),
 				'inputSchema' => array(
 					'type'                 => 'object',
 					'additionalProperties' => false,
@@ -1110,36 +1110,36 @@ class Perdita_MCP {
 		return array(
 			'seo_title'        => array(
 				'type'        => 'string',
-				'description' => __( 'SEO title tag, if it should differ from the post title. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'SEO title tag, if it should differ from the post title. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'seo_description'  => array(
 				'type'        => 'string',
-				'description' => __( 'Meta description. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Meta description. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'focus_keyphrase'  => array(
 				'type'        => 'string',
-				'description' => __( 'The phrase this content is meant to rank for. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'The phrase you want this content to rank for. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'canonical'        => array(
 				'type'        => 'string',
 				'format'      => 'uri',
-				'description' => __( 'Canonical URL, when this content is the copy rather than the original. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Canonical URL, when this content is the copy rather than the original. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'noindex'          => array(
 				'type'        => 'boolean',
-				'description' => __( 'Ask search engines not to index this item. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Ask search engines not to index this item. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'og_title'         => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph title for social shares. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Open Graph title for social shares. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'og_description'   => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph description for social shares. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Open Graph description for social shares. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 			'schema_type'      => array(
 				'type'        => 'string',
-				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage. Needs Perdita Pro\'s SEO module to be stored.', 'perdita-core' ),
+				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
 			),
 		);
 	}
@@ -1428,7 +1428,7 @@ class Perdita_MCP {
 		if ( $truncated ) {
 			$summary .= ' ' . sprintf(
 				/* translators: 1: character ceiling, 2: full raw content length, 3: full rendered content length. */
-				__( 'Content was cut to %1$d characters per field (the full raw content is %2$d characters, the rendered HTML %3$d). Pass a larger max_chars, up to the site ceiling, to see more.', 'perdita-core' ),
+				__( 'Perdita cut the content to %1$d characters per field (the full raw content is %2$d characters, the rendered HTML %3$d). Pass a larger max_chars, up to the site ceiling, to see more.', 'perdita-core' ),
 				$max_chars,
 				$raw_len,
 				$rend_len
@@ -1487,7 +1487,7 @@ class Perdita_MCP {
 		$title   = isset( $args['title'] ) ? (string) $args['title'] : '';
 		$content = isset( $args['content'] ) ? (string) $args['content'] : '';
 		if ( '' === trim( $title ) ) {
-			return $this->tool_error( __( 'The "title" argument is required and cannot be empty.', 'perdita-core' ) );
+			return $this->tool_error( __( 'Send a "title" argument. It can\'t be empty.', 'perdita-core' ) );
 		}
 
 		$post_type = isset( $args['post_type'] ) && 'page' === $args['post_type'] ? 'page' : 'post';
@@ -1537,7 +1537,7 @@ class Perdita_MCP {
 		self::dispatch_seo_fields( $post_id, self::seo_fields_from_args( $args ) );
 
 		$note = $forced_to_draft
-			? __( ' Note: the connected user cannot publish content, so this was saved as a draft instead of the requested status.', 'perdita-core' )
+			? __( ' Note: the connected user can\'t publish content, so Perdita saved this as a draft instead of the requested status.', 'perdita-core' )
 			: '';
 
 		$post = get_post( $post_id );
@@ -1818,7 +1818,7 @@ class Perdita_MCP {
 	 */
 	private function tool_get_form_entries( array $args ) {
 		if ( ! $this->core->modules->is_enabled( 'forms' ) || ! class_exists( 'Perdita_Forms' ) ) {
-			return $this->tool_error( __( 'The Forms module is not enabled on this site, so there are no form entries to read.', 'perdita-core' ) );
+			return $this->tool_error( __( 'The Forms module is off on this site, so there are no form entries to read.', 'perdita-core' ) );
 		}
 
 		// Matches the capability Perdita_Forms_Admin::entries_page() itself

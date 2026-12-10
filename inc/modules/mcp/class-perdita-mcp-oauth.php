@@ -560,7 +560,7 @@ class Perdita_MCP_OAuth {
 
 		$redirect_uris = isset( $body['redirect_uris'] ) && is_array( $body['redirect_uris'] ) ? array_values( $body['redirect_uris'] ) : array();
 		if ( empty( $redirect_uris ) ) {
-			return $this->oauth_error_response( 400, 'invalid_redirect_uri', __( 'At least one redirect_uris entry is required.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_redirect_uri', __( 'Send at least one redirect_uris entry.', 'perdita-core' ) );
 		}
 		if ( count( $redirect_uris ) > self::MAX_REDIRECT_URIS ) {
 			return $this->oauth_error_response( 400, 'invalid_redirect_uri', __( 'Too many redirect_uris entries.', 'perdita-core' ) );
@@ -578,7 +578,7 @@ class Perdita_MCP_OAuth {
 					'invalid_redirect_uri',
 					sprintf(
 						/* translators: %s: the rejected redirect URI. */
-						__( 'redirect_uris entry "%s" is not allowed. Every redirect URI must be HTTPS, or http://localhost / http://127.0.0.1 for local development clients.', 'perdita-core' ),
+						__( 'Perdita doesn\'t allow the redirect_uris entry "%s". Every redirect URI must use HTTPS, or http://localhost / http://127.0.0.1 for local development clients.', 'perdita-core' ),
 						is_string( $uri ) ? $uri : wp_json_encode( $uri )
 					)
 				);
@@ -776,8 +776,8 @@ class Perdita_MCP_OAuth {
 		// full string equality only.
 		if ( ! $client || ! in_array( $redirect_uri, $client['redirect_uris'], true ) ) {
 			$this->render_fatal_error(
-				__( 'This authorization request could not be verified.', 'perdita-core' ),
-				__( 'The requesting application is not recognized, or its redirect address does not exactly match what was registered. Nothing has been shared, and no redirect will be attempted.', 'perdita-core' )
+				__( 'Perdita couldn\'t verify this authorization request.', 'perdita-core' ),
+				__( 'Perdita doesn\'t recognize the requesting application, or its redirect address doesn\'t exactly match what the application registered. Perdita shared nothing and won\'t attempt a redirect.', 'perdita-core' )
 			);
 			return;
 		}
@@ -787,14 +787,14 @@ class Perdita_MCP_OAuth {
 		// back to the client via its own redirect_uri with a standard OAuth
 		// error, per RFC 6749 Section 4.1.2.1, rather than a dead-end page.
 		if ( 'code' !== $response_type ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'unsupported_response_type', __( 'Only response_type=code is supported.', 'perdita-core' ) );
+			$this->redirect_with_error( $redirect_uri, $state, 'unsupported_response_type', __( 'Perdita supports only response_type=code.', 'perdita-core' ) );
 			return;
 		}
 
 		// PKCE is mandatory (OAuth 2.1) and S256-only: 'plain' or a missing
 		// challenge are both rejected outright, never silently downgraded.
 		if ( '' === $code_challenge || 'S256' !== $code_challenge_method ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'invalid_request', __( 'A code_challenge with code_challenge_method=S256 is required. The plain method and missing PKCE are not supported.', 'perdita-core' ) );
+			$this->redirect_with_error( $redirect_uri, $state, 'invalid_request', __( 'Send a code_challenge with code_challenge_method=S256. Perdita doesn\'t support the plain method or missing PKCE.', 'perdita-core' ) );
 			return;
 		}
 
@@ -807,7 +807,7 @@ class Perdita_MCP_OAuth {
 		// the token step), but the token endpoint is the strict, unskippable
 		// enforcement point since that's where the actual token is minted.
 		if ( '' !== $resource && self::resource_uri() !== untrailingslashit( $resource ) ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'invalid_target', __( 'The requested resource does not match this server.', 'perdita-core' ) );
+			$this->redirect_with_error( $redirect_uri, $state, 'invalid_target', __( 'Perdita can\'t match the requested resource to this server.', 'perdita-core' ) );
 			return;
 		}
 
@@ -836,7 +836,7 @@ class Perdita_MCP_OAuth {
 			if ( '' === $redirect_uri ) {
 				$this->render_fatal_error(
 					__( 'This account cannot connect applications.', 'perdita-core' ),
-					__( 'Your WordPress account does not have permission to connect an application to this site. Ask an administrator if you need access.', 'perdita-core' )
+					__( 'You don\'t have permission to connect an application to this site. Ask an administrator if you need access.', 'perdita-core' )
 				);
 				return;
 			}
@@ -844,7 +844,7 @@ class Perdita_MCP_OAuth {
 				$redirect_uri,
 				$state,
 				'access_denied',
-				__( 'This WordPress account does not have permission to connect an application to this site.', 'perdita-core' )
+				__( 'You don\'t have permission to connect an application to this site.', 'perdita-core' )
 			);
 			return;
 		}
@@ -963,7 +963,7 @@ class Perdita_MCP_OAuth {
 				<?php
 				printf(
 					/* translators: %s: the redirect URI's hostname. */
-					esc_html__( 'After you decide, you will be sent back to: %s', 'perdita-core' ),
+					esc_html__( 'After you decide, Perdita sends you back to: %s', 'perdita-core' ),
 					esc_html( (string) $redirect_host )
 				);
 				?>
@@ -1002,8 +1002,8 @@ class Perdita_MCP_OAuth {
 
 		if ( '' === $pending_id || ! check_admin_referer( 'perdita_mcp_oauth_consent_' . $pending_id ) ) {
 			$this->render_fatal_error(
-				__( 'This authorization request could not be verified.', 'perdita-core' ),
-				__( 'The confirmation could not be verified. Please start the connection again from the AI client.', 'perdita-core' )
+				__( 'Perdita couldn\'t verify this authorization request.', 'perdita-core' ),
+				__( 'Perdita couldn\'t verify the confirmation. Please start the connection again from the AI client.', 'perdita-core' )
 			);
 			return;
 		}
@@ -1021,8 +1021,8 @@ class Perdita_MCP_OAuth {
 
 		if ( ! is_user_logged_in() || get_current_user_id() !== (int) $pending['user_id'] ) {
 			$this->render_fatal_error(
-				__( 'This authorization request could not be verified.', 'perdita-core' ),
-				__( 'The signed-in user changed since this request started. Please start the connection again.', 'perdita-core' )
+				__( 'Perdita couldn\'t verify this authorization request.', 'perdita-core' ),
+				__( 'You started this request as a different user. Please start the connection again.', 'perdita-core' )
 			);
 			return;
 		}
@@ -1033,7 +1033,7 @@ class Perdita_MCP_OAuth {
 		// filter change) in between. This is the last gate before a
 		// credential exists, so it is the one that has to hold.
 		if ( ! self::current_user_can_authorize() ) {
-			$this->redirect_with_error( $pending['redirect_uri'], $pending['state'], 'access_denied', __( 'This WordPress account does not have permission to connect an application to this site.', 'perdita-core' ) );
+			$this->redirect_with_error( $pending['redirect_uri'], $pending['state'], 'access_denied', __( 'You don\'t have permission to connect an application to this site.', 'perdita-core' ) );
 			return;
 		}
 
@@ -1226,7 +1226,7 @@ class Perdita_MCP_OAuth {
 		}
 
 		if ( '' === $code ) {
-			return $this->oauth_error_response( 400, 'invalid_request', __( 'code is required.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_request', __( 'Send a code.', 'perdita-core' ) );
 		}
 
 		$grant = $this->get_grant( $code );
@@ -1240,7 +1240,7 @@ class Perdita_MCP_OAuth {
 		// somehow also obtained everything else needed to redeem it.
 		if ( ! empty( $grant['used'] ) ) {
 			$this->delete_grant( $code );
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This authorization code has already been used.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita already accepted this authorization code.', 'perdita-core' ) );
 		}
 
 		if ( (int) $grant['expires'] < time() ) {
@@ -1249,7 +1249,7 @@ class Perdita_MCP_OAuth {
 		}
 
 		if ( $grant['client_id'] !== $client['client_id'] ) {
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This authorization code was not issued to this client.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita didn\'t issue this authorization code to this client.', 'perdita-core' ) );
 		}
 
 		// Exact redirect_uri match against what was used at the authorize
@@ -1294,7 +1294,7 @@ class Perdita_MCP_OAuth {
 		// it. Same test-and-set claim_refresh_token_for_rotation() uses on
 		// the refresh side.
 		if ( ! self::claim_code_for_redemption( $code ) ) {
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This authorization code has already been used.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita already accepted this authorization code.', 'perdita-core' ) );
 		}
 
 		// Mark used (rather than deleting immediately) so the "already
@@ -1339,19 +1339,19 @@ class Perdita_MCP_OAuth {
 		}
 
 		if ( '' === $refresh_token ) {
-			return $this->oauth_error_response( 400, 'invalid_request', __( 'refresh_token is required.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_request', __( 'Send a refresh_token.', 'perdita-core' ) );
 		}
 
 		$grant = $this->get_grant( $refresh_token );
 		if ( ! $grant || 'refresh' !== $grant['type'] ) {
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'The refresh token is unknown or was already revoked.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita doesn\'t know this refresh token, or you already revoked the token.', 'perdita-core' ) );
 		}
 		if ( (int) $grant['expires'] < time() ) {
 			$this->delete_grant( $refresh_token );
 			return $this->oauth_error_response( 400, 'invalid_grant', __( 'The refresh token has expired.', 'perdita-core' ) );
 		}
 		if ( $grant['client_id'] !== $client['client_id'] ) {
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This refresh token was not issued to this client.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita didn\'t issue this refresh token to this client.', 'perdita-core' ) );
 		}
 		$resource_error = $this->check_resource_match( $resource );
 		if ( null !== $resource_error ) {
@@ -1369,7 +1369,7 @@ class Perdita_MCP_OAuth {
 		// key, enforced by the database itself, so only one of two
 		// simultaneous callers can ever win it.
 		if ( ! self::claim_refresh_token_for_rotation( $refresh_token ) ) {
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This refresh token has already been used.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita already accepted this refresh token.', 'perdita-core' ) );
 		}
 
 		// Rotate: this exact refresh token is consumed, a new one is issued
@@ -1397,7 +1397,7 @@ class Perdita_MCP_OAuth {
 		}
 		if ( ! $removed ) {
 			delete_option( self::refresh_claim_option_name( $refresh_key ) );
-			return $this->oauth_error_response( 400, 'invalid_grant', __( 'This refresh token has already been used.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_grant', __( 'Perdita already accepted this refresh token.', 'perdita-core' ) );
 		}
 		if ( ! user_can( (int) $grant['user_id'], self::required_capability() ) ) {
 			return $this->oauth_error_response( 400, 'invalid_grant', __( 'The account that approved this connection can no longer use it.', 'perdita-core' ) );
@@ -1535,7 +1535,7 @@ class Perdita_MCP_OAuth {
 	private function authenticate_client_credentials( array $params ) {
 		$client_id = isset( $params['client_id'] ) ? (string) $params['client_id'] : '';
 		if ( '' === $client_id ) {
-			return new WP_Error( 'invalid_client', __( 'client_id is required.', 'perdita-core' ) );
+			return new WP_Error( 'invalid_client', __( 'Send a client_id.', 'perdita-core' ) );
 		}
 
 		$client = $this->get_client( $client_id );
@@ -1571,7 +1571,7 @@ class Perdita_MCP_OAuth {
 	 */
 	private function check_resource_match( $resource ) {
 		if ( '' !== $resource && self::resource_uri() !== $resource ) {
-			return $this->oauth_error_response( 400, 'invalid_target', __( 'The requested resource does not match this server.', 'perdita-core' ) );
+			return $this->oauth_error_response( 400, 'invalid_target', __( 'Perdita can\'t match the requested resource to this server.', 'perdita-core' ) );
 		}
 		return null;
 	}
