@@ -607,6 +607,9 @@ class Perdita_Subscriptions {
 		if ( ! current_user_can( 'manage_options' ) || 1 !== (int) get_option( self::PROXY_IP_NOTICE_OPTION ) ) {
 			return;
 		}
+		if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'perdita' ) ) ) {
+			return;
+		}
 		$dismiss = wp_nonce_url( add_query_arg( 'perdita_dismiss_proxy_ip_notice', 'subscriptions' ), 'perdita_dismiss_proxy_ip_notice' );
 		echo '<div class="notice notice-warning"><p><strong>';
 		esc_html_e( 'Perdita subscriptions: signups are limited per proxy, not per visitor.', 'perdita-core' );

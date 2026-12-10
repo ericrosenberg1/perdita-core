@@ -279,6 +279,36 @@ if ( null === $__wd_ts_before ) {
 	update_option( Perdita_Forms::TURNSTILE_KEY_ERROR_OPTION, $__wd_ts_before, false );
 }
 
+// The proxy notices from Forms and Subscriptions: the Dashboard, the Plugins
+// screen, and Perdita's own screens in the directory build, everywhere in
+// the self-hosted build.
+require_once PERDITA_CORE_DIR . 'inc/modules/subscriptions/class-perdita-subscriptions.php';
+$__wd_proxy = array(
+	'Forms'         => array( 'Perdita_Forms', 'edit-perdita_form' ),
+	'Subscriptions' => array( 'Perdita_Subscriptions', 'perdita_page_perdita-subscriptions' ),
+);
+foreach ( $__wd_proxy as $__wd_label => $__wd_p ) {
+	list( $__wd_class, $__wd_own ) = $__wd_p;
+	$__wd_was = get_option( $__wd_class::PROXY_IP_NOTICE_OPTION, null );
+	update_option( $__wd_class::PROXY_IP_NOTICE_OPTION, 1, false );
+	$__wd_show = function ( $screen ) use ( $__wd_class ) {
+		set_current_screen( $screen );
+		ob_start();
+		call_user_func( array( $__wd_class, 'proxy_ip_notice' ) );
+		return false !== strpos( (string) ob_get_clean(), 'perdita_dismiss_proxy_ip_notice' );
+	};
+	$ok( ! $__wd_show( 'edit-post' ) && ! $__wd_show( 'upload' ), 'wporg: the ' . $__wd_label . ' proxy notice stays off the Posts and Media screens' );
+	$ok( $__wd_show( 'dashboard' ) && $__wd_show( 'plugins' ) && $__wd_show( $__wd_own ), 'wporg: the ' . $__wd_label . ' proxy notice shows on the Dashboard, the Plugins screen, and ' . $__wd_own );
+	Perdita_Core::force_directory_build( false );
+	$ok( $__wd_show( 'edit-post' ), 'wporg: the self-hosted build keeps the ' . $__wd_label . ' proxy notice on every screen' );
+	Perdita_Core::force_directory_build( true );
+	if ( null === $__wd_was ) {
+		delete_option( $__wd_class::PROXY_IP_NOTICE_OPTION );
+	} else {
+		update_option( $__wd_class::PROXY_IP_NOTICE_OPTION, $__wd_was, false );
+	}
+}
+
 // Version notice: a dismissal holds for one mix of versions.
 $__wd_drift = array( 'theme' => '9.9.9', 'core' => '9.9.8' );
 delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
