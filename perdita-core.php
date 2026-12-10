@@ -44,7 +44,8 @@ require_once PERDITA_CORE_DIR . 'inc/class-perdita-core.php';
 // The firewall comes right after Core's own requires: in plugin mode the
 // engine runs here, before the rest of Core and after plugins that sort
 // earlier. register() also hooks the config compiler and the trust cookie.
-// It costs two autoloaded option reads when the firewall is off.
+// With the firewall off, it costs one option read (perdita_core) while
+// Security is off, and two while Security is on. A sub-site adds a file check.
 require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php';
 Perdita_Firewall_Config::register();
 if ( is_admin() ) {

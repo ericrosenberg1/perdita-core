@@ -14,11 +14,11 @@ The free companion plugin for the Perdita theme. SEO, forms, caching, security, 
 
 Perdita Core adds the site features the Perdita theme leaves out. WordPress theme rules keep SEO output, contact forms, page caching, and custom post types out of a theme, so they live in this plugin. You set your site's design in the theme and your site's features in Perdita Core.
 
-**Perdita Core needs the Perdita theme.** Perdita is free and GPL. Download the theme at https://perdita.app/download, then activate Perdita or a child theme of Perdita. With any other theme active, Perdita Core registers nothing and tells you why in a notice.
+**Perdita Core needs the Perdita theme.** Perdita is free and GPL. Download the theme at https://perdita.app/download, then activate Perdita or a child theme of Perdita. With any other theme active, Perdita Core loads no module and tells you why in a notice. A firewall you turned on keeps running.
 
 Perdita Core is in public beta. Report a bug in the plugin's support forum on WordPress.org.
 
-Every feature is a module. For a module you turned off, Perdita Core loads no code, adds no admin menu, and touches no tables. Turn modules on and off under Perdita in the admin menu.
+Every feature is a module. For a module you turned off, Perdita Core adds no admin menu, touches no tables, and loads none of the module's code. The one exception: Perdita Core loads the firewall's small loader on every request. Turn modules on and off under Perdita in the admin menu.
 
 **Modules**
 
@@ -42,12 +42,12 @@ Every feature is a module. For a module you turned off, Perdita Core loads no co
 <!-- wporg-strip:start -->
 **Defaults**
 
-SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. With IndexNow on, you send api.indexnow.org the address of each post you publish, update, or remove. Every other module is off, including every other module that contacts an outside service.
+SEO, Forms, Breadcrumbs, and IndexNow are on when you activate, and every other module is off. With IndexNow on, your site sends api.indexnow.org the addresses of each post you publish, update, or remove, its archive pages, and your home page. Forms contacts Cloudflare only after you enter your own Turnstile keys.
 <!-- wporg-strip:end -->
 <!-- wporg-only:start
 **Defaults**
 
-SEO, Forms, and Breadcrumbs are on when you activate. Every other module is off, including every module that contacts an outside service.
+SEO, Forms, and Breadcrumbs are on when you activate, and every other module is off. A fresh install contacts no outside service. Forms contacts Cloudflare only after you enter your own Turnstile keys.
 wporg-only:end -->
 
 **Perdita Pro**
@@ -64,7 +64,7 @@ Perdita Pro is a separate paid plugin with more modules. Perdita Core is complet
 
 = Do I need the Perdita theme? =
 
-Yes. Perdita Core builds on the theme's settings and design tokens, so your forms, banners, and store match your site. If Perdita isn't the active theme or its parent, Perdita Core registers nothing and shows a notice. You keep your settings and data, and you get your modules back when you activate Perdita.
+Yes. Perdita Core builds on the theme's settings and design tokens, so your forms, banners, and store match your site. If Perdita isn't the active theme or its parent, Perdita Core loads no module and shows a notice. A firewall you turned on keeps running. You keep your settings and data, and you get your modules back when you activate Perdita.
 
 = Does Perdita Core contact outside services? =
 
@@ -72,12 +72,12 @@ Yes. Perdita Core builds on the theme's settings and design tokens, so your form
 Two requests are on by default: the update check and IndexNow. The External services section names each service, what Perdita Core sends, and when.
 <!-- wporg-strip:end -->
 <!-- wporg-only:start
-Only after you turn on a module that uses one. The External services section names each service, what Perdita Core sends, and when.
+Only after you turn on a module that uses one, and Forms only after you enter your own Turnstile keys. The External services section names each service, what Perdita Core sends, and when.
 wporg-only:end -->
 
 = What happens to my data if I delete the plugin? =
 
-Perdita Core keeps form entries, form definitions, subscribers, orders, products, the SMTP log, SEO settings, and backup archives. Perdita Core removes module settings, caches, rate limit records, MCP clients and tokens, and the module toggles.
+Perdita Core keeps form entries, form definitions, Forms settings, subscribers, orders, products, the SMTP log, SEO settings, backup archives, Switch backup copies, and the page cache files in uploads/perdita-cache/. Perdita Core removes the other module settings, the module toggles, cached data in the database, rate limit records, MCP clients and tokens, scheduled tasks, and the firewall's files.
 
 = Where do I get help? =
 
@@ -86,16 +86,16 @@ Ask in the plugin's support forum on WordPress.org. We answer questions about Pe
 == External services ==
 
 <!-- wporg-strip:start -->
-Perdita Core contacts an outside service only for a module you turned on, plus the update check. IndexNow and the update check are on by default.
+Perdita Core contacts an outside service for the update check and for a module you turned on, and Forms only after you enter your own Turnstile keys. IndexNow and the update check are on by default.
 
 * **Perdita update check** (always on in the copy from perdita.app). From wp-admin, cron, or WP-CLI, your site asks perdita.app for a JSON file that lists the current version. Your site sends no site data, no domain, and no identifier with the request. Remove `inc/class-perdita-core-updater.php` to turn the check off. Terms: https://perdita.app/terms Privacy: https://perdita.app/privacy
 <!-- wporg-strip:end -->
 <!-- wporg-only:start
-Perdita Core contacts an outside service only for a module you turned on. No module that contacts a service is on by default.
+Perdita Core contacts an outside service only for a module you turned on, and Forms only after you enter your own Turnstile keys. A fresh install contacts no outside service.
 
 wporg-only:end -->
-* **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org, or each hostname you enter in the Engines box, your site's hostname, your IndexNow key, the address of your key file, and the post's address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms: https://www.indexnow.org/terms
-* **Cloudflare Turnstile** (Forms and Security modules, after you enter your own Turnstile keys). Visitors' browsers load the Turnstile script from challenges.cloudflare.com on your contact form and on the login, registration, and lost password forms. Your site sends challenges.cloudflare.com each visitor's Turnstile token and IP address to check the answer. Service: https://www.cloudflare.com/products/turnstile/ Terms: https://www.cloudflare.com/website-terms/ Privacy: https://www.cloudflare.com/turnstile-privacy-policy/
+* **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org, or each hostname you enter in the Engines box, your site's hostname, your IndexNow key, the address of your key file, and the addresses of the post, its archive pages, and your home page. The request's user agent names Perdita Core's version and your site address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms: https://www.indexnow.org/terms
+* **Cloudflare Turnstile** (Forms and Security modules, after you enter your own Turnstile keys). Visitors' browsers load the Turnstile script from challenges.cloudflare.com on your contact form and on the login, registration, and lost password forms. Your site sends challenges.cloudflare.com your Turnstile secret key, each visitor's Turnstile token, and the visitor's IP address to check the answer. Service: https://www.cloudflare.com/products/turnstile/ Terms: https://www.cloudflare.com/website-terms/ Privacy: https://www.cloudflare.com/turnstile-privacy-policy/
 * **Google Analytics** (Analytics module, after you enter a measurement ID). Visitors' browsers load gtag.js from www.googletagmanager.com, and Google receives data about each visit. In opt-in mode, the default, Perdita Core keeps analytics cookies off until a visitor accepts the banner. Before a visitor accepts, Google receives cookieless pings. Service: https://developers.google.com/analytics Terms: https://policies.google.com/terms Privacy: https://policies.google.com/privacy
 * **Google PageSpeed Insights** (PageSpeed module). When you run a test, your site sends www.googleapis.com the page's address and your API key. Service: https://developers.google.com/speed/docs/insights/v5/about Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy
 * **Google Search Console** (Search Console module). You approve an OAuth app from your own Google Cloud account at accounts.google.com. Your site sends oauth2.googleapis.com and www.googleapis.com your client ID, client secret, tokens, and site address, and reads your search data. Service: https://developers.google.com/webmaster-tools Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy

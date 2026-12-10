@@ -116,10 +116,21 @@ $ok( array() === $wr_unnamed, 'wporg readme: every host in inc/ is named under E
 $ok( false !== strpos( $wr_services, 'each hostname you enter in the Engines box' ), 'wporg readme: the IndexNow bullet covers a hostname the owner adds in the Engines box' );
 $ok( false !== strpos( $wr_services, '**Your CDN**' ) && false !== strpos( $wr_services, 'from the hostname you enter' ), 'wporg readme: External services names the CDN hostname the owner enters' );
 
-// Length. The directory build keeps one changelog entry, so measure the
-// body without the changelog and leave 1,200 bytes for that entry.
-$wr_body = (string) preg_replace( '/^== Changelog ==\n.*\z/ms', '', $wr_dir );
-$ok( strlen( $wr_body ) <= 8800, 'wporg readme: the directory variant stays under 10,000 bytes with a changelog entry (body is ' . strlen( $wr_body ) . ' bytes, limit 8,800)' );
+// Length. The directory build keeps one changelog entry: this version's
+// bin/wporg-changelog/<version>.txt when that file exists, or else this
+// version's own readme entry. Build the readme the same way and measure it.
+$wr_body    = (string) preg_replace( '/^== Changelog ==\n.*\z/ms', '', $wr_dir );
+$wr_version = PERDITA_CORE_VERSION;
+$wr_lines   = PERDITA_CORE_DIR . 'bin/wporg-changelog/' . $wr_version . '.txt';
+if ( is_readable( $wr_lines ) ) {
+	$wr_entry = trim( (string) file_get_contents( $wr_lines ), "\n" );
+	$wr_from  = 'bin/wporg-changelog/' . $wr_version . '.txt';
+} else {
+	$wr_entry = preg_match( '/^= ' . preg_quote( $wr_version, '/' ) . ' =\n(.*?)(?=\n= |\n== |\z)/ms', $wr_dir, $wr_m ) ? trim( $wr_m[1], "\n" ) : str_repeat( 'x', 1200 );
+	$wr_from  = 'the readme\'s own ' . $wr_version . ' entry';
+}
+$wr_built = $wr_body . "== Changelog ==\n\n= " . preg_replace( '/-.*$/', '', $wr_version ) . " =\n" . $wr_entry . "\n\n";
+$ok( strlen( $wr_built ) <= 10000, 'wporg readme: the directory variant stays at 10,000 bytes or fewer with its changelog from ' . $wr_from . ' (' . strlen( $wr_built ) . ' bytes, body ' . strlen( $wr_body ) . ')' );
 
 // No competitor plugin names in the directory variant's prose (Detailed
 // Plugin Guideline 12). The changelog is out of scope: an entry may name the
@@ -146,7 +157,7 @@ $ok( (bool) preg_match( '/^= Where do I get help\? =\n\n.*support forum/m', $wr_
 // Each variant tells the truth about its own defaults.
 $ok( false === strpos( $wr_dir, 'update check' ) && false === strpos( $wr_dir, 'perdita.app/updates' ), 'wporg readme: the directory variant never mentions the self-hosted update check' );
 $ok( false !== strpos( $wr_self, 'update check' ) && false !== strpos( $wr_section( $wr_self ), 'perdita.app' ), 'wporg readme: the self-hosted variant names the update check and its host' );
-$ok( false !== strpos( $wr_dir, 'No module that contacts a service is on by default.' ), 'wporg readme: the directory variant says no service module starts on' );
+$ok( false !== strpos( $wr_dir, 'A fresh install contacts no outside service.' ) && false !== strpos( $wr_dir, 'Forms contacts Cloudflare only after you enter your own Turnstile keys.' ), 'wporg readme: the directory variant says a fresh install contacts no outside service, and Forms only after you enter Turnstile keys' );
 
 // Plugin URI: Core's own address (readme rule: never share one URI between a
 // free plugin and its paid add-on).

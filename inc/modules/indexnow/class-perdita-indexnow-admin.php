@@ -241,6 +241,9 @@ class Perdita_IndexNow_Admin {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_indexnow_submit' );
+		if ( Perdita_IndexNow::search_engines_discouraged() ) {
+			$this->redirect( Perdita_IndexNow::discouraged_message() );
+		}
 		$raw     = isset( $_POST['urls'] ) ? sanitize_textarea_field( wp_unslash( $_POST['urls'] ) ) : '';
 		$urls    = preg_split( '/\s+/', trim( $raw ) );
 		$results = Perdita_IndexNow::submit( is_array( $urls ) ? $urls : array() );
