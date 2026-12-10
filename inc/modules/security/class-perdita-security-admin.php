@@ -162,14 +162,7 @@ class Perdita_Security_Admin {
 				)
 			) . '</strong></p>';
 			echo '<p>' . esc_html__( 'You have a proxy or load balancer in front of WordPress, so Perdita gets that proxy\'s address for every request. Perdita would count every visitor as one for login limits and rate limits. After a few failed logins from anyone, Perdita would lock everyone out, you included.', 'perdita-core' ) . '</p>';
-			if ( ! Perdita_Client_IP::has_forwarded_for() ) {
-				$next = __( 'With Trust my proxy on, Perdita reads only X-Forwarded-For, and Perdita found none on your request. Ask your host to add the header to your proxy, then turn on Trust my proxy.', 'perdita-core' );
-			} elseif ( ! empty( $s['trust_proxy'] ) ) {
-				$next = __( 'You turned on Trust my proxy, but Perdita found only private and loopback addresses in X-Forwarded-For. Ask your host to put each visitor\'s address in that header.', 'perdita-core' );
-			} else {
-				$next = __( 'Perdita found X-Forwarded-For on your request, so you can turn on Trust my proxy under Visitor addresses.', 'perdita-core' );
-			}
-			echo '<p>' . esc_html( $next ) . '</p></div>';
+			echo '<p>' . esc_html( $this->proxy_next_step( $s ) ) . '</p></div>';
 			return;
 		}
 		$locks = ! empty( $s['login_limit'] ) || ( ! empty( $s['firewall'] ) && 'block' === $s['firewall_mode'] );
@@ -183,6 +176,22 @@ class Perdita_Security_Admin {
 				$my_ip
 			)
 		) . ' <button type="submit" class="button button-primary" form="perdita-allow-me-form">' . esc_html__( 'Add my address', 'perdita-core' ) . '</button></p></div>';
+	}
+
+	/**
+	 * What the owner does next while every visitor shares one proxy address.
+	 *
+	 * @param array $s Settings.
+	 * @return string
+	 */
+	private function proxy_next_step( $s ) {
+		if ( ! Perdita_Client_IP::has_forwarded_for() ) {
+			return __( 'With Trust my proxy on, Perdita reads only X-Forwarded-For, and Perdita found none on your request. Ask your host to add the header to your proxy, then turn on Trust my proxy.', 'perdita-core' );
+		}
+		if ( ! empty( $s['trust_proxy'] ) ) {
+			return __( 'You turned on Trust my proxy, but Perdita found only private and loopback addresses in X-Forwarded-For. Ask your host to put each visitor\'s address in that header.', 'perdita-core' );
+		}
+		return __( 'Perdita found X-Forwarded-For on your request, so you can turn on Trust my proxy under Visitor addresses.', 'perdita-core' );
 	}
 
 	/**
@@ -223,7 +232,7 @@ class Perdita_Security_Admin {
 		echo '</td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'Trust my proxy', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="trust_proxy" value="1" ' . checked( ! empty( $s['trust_proxy'] ), true, false ) . ' /> ' . esc_html__( 'Trust X-Forwarded-For from a proxy on my server or network', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Turn this on when you run Varnish, nginx, or a load balancer in front of WordPress on a private or loopback address. Perdita then takes each visitor\'s address from the right end of X-Forwarded-For and skips the private and loopback addresses of your own proxies. Perdita never takes the left end, since a visitor can fake that entry. Perdita uses that address for login limits, the firewall, forms, and signups. Leave this off when you run no proxy.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Turn this on when you run Varnish, nginx, or a load balancer in front of WordPress on a private or loopback address. Perdita then takes each visitor\'s address from the right end of X-Forwarded-For and skips the private and loopback addresses of your own proxies. Perdita never takes the left end, since a visitor can fake that entry. Perdita uses that address for login limits, the firewall, forms, and signups. With this on, anyone who reaches your web server from a private address without your proxy can fake their address. Leave this off when you run no proxy.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 		echo '</table>';
 	}
@@ -246,7 +255,7 @@ class Perdita_Security_Admin {
 	 */
 	private function section_login( $s ) {
 		echo '<hr /><h2>' . esc_html__( 'Login rate limiting', 'perdita-core' ) . '</h2>';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: with this on, you lock out an IP address after too many failed logins, and every lockout expires. Add your own IP address to the allowlist below so you never lock yourself out. Behind Cloudflare, you get each visitor\'s own address with no setup. Behind another proxy or CDN, pass the visitor\'s address through the perdita_security_client_ip filter. Without it, you get REMOTE_ADDR.', 'perdita-core' ) . '</p>';
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Safety note: with this on, you lock out an IP address after too many failed logins, and every lockout expires. Add your own IP address to the allowlist below so you never lock yourself out. Behind Cloudflare, you get each visitor\'s own address with no setup. Behind Varnish, nginx, or a load balancer, turn on Trust my proxy under Visitor addresses. Behind another CDN, first add its address ranges through the perdita_trusted_proxy_ranges filter.', 'perdita-core' ) . '</p>';
 
 		echo '<table class="form-table" role="presentation">';
 
@@ -696,9 +705,12 @@ class Perdita_Security_Admin {
 		$key = 'perdita_err';
 		if ( '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
 			$msg = __( 'Perdita couldn\'t read your address and added nothing.', 'perdita-core' );
-		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) ) {
+		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) && '' !== Perdita_Client_IP::shared_address( $ip ) ) {
 			/* translators: %s: the proxy's address. */
-			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Every visitor behind your proxy shares that loopback or proxy address, so you\'d allowlist everyone. Turn on Trust my proxy under Visitor addresses first.', 'perdita-core' ), $ip );
+			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Every visitor behind your proxy shares that address, so you\'d allowlist everyone.', 'perdita-core' ), $ip ) . ' ' . $this->proxy_next_step( Perdita_Security::get_settings() );
+		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) ) {
+			/* translators: %s: the owner's address. */
+			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Perdita can\'t tell a loopback or private address on your own network from a proxy or load balancer that sends every visitor from that address. If you connect from your own network, type the address into the IP allowlist by hand.', 'perdita-core' ), $ip );
 		} else {
 			$saved = get_option( Perdita_Security::OPTION, array() );
 			$saved = is_array( $saved ) ? $saved : array();

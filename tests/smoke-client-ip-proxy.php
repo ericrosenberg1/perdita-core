@@ -182,6 +182,17 @@ if ( $cip_has_new ) {
 	$cip_trust( false );
 	$cip_req( '10.0.0.5', array( 'HTTP_X_FORWARDED_FOR' => '203.0.113.9' ) );
 	$ok( Perdita_Client_IP::unsafe_to_allow( '10.0.0.5' ), 'detection: the shared private proxy address is not safe to allowlist' );
+	// A TCP balancer on a private address (an AWS NLB with IP targets,
+	// HAProxy in TCP mode) sends no proxy header at all.
+	$cip_req( '10.0.0.5' );
+	$ok( Perdita_Client_IP::unsafe_to_allow( '10.0.0.5' ), 'detection: a REMOTE_ADDR in a proxy range is never safe to allowlist, even with no proxy header' );
+	$ok( ! Perdita_Client_IP::unsafe_to_allow( '203.0.113.9' ), 'detection: a public address stays safe to allowlist behind a private REMOTE_ADDR' );
+	$cip_req( '10.0.0.5', array( 'HTTP_X_REAL_IP' => "\xff" ) );
+	$ok( '10.0.0.5' === Perdita_Client_IP::shared_address(), 'detection: a proxy header holding one invalid UTF-8 byte still counts as a proxy header' );
+	$cip_trust( true );
+	$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => "\xff, 203.0.113.9" ) );
+	$ok( '203.0.113.9' === Perdita_Client_IP::get() && '' === Perdita_Client_IP::shared_address(), 'trust on: an invalid UTF-8 entry on the left keeps the right-most visitor address' );
+	$cip_trust( false );
 }
 
 /* ---------- the Security screen ---------- */
@@ -218,6 +229,16 @@ $cip_trust( true, array( 'login_limit' => true, 'ip_allowlist' => array( '203.0.
 $ok( false === strpos( $cip_render(), 'perdita-allow-offer' ), 'screen: an address already on the allowlist gets no offer' );
 $cip_trust( true, array( 'firewall' => true, 'firewall_mode' => 'block' ) );
 $ok( false !== strpos( $cip_render(), 'perdita-allow-offer' ), 'screen: the firewall in block mode brings the offer too' );
+$cip_trust( false, array( 'login_limit' => true ) );
+$cip_req( '10.0.0.5' );
+$cip_html2 = $cip_render();
+$ok( false === strpos( $cip_html2, 'perdita-allow-offer' ) && false === strpos( $cip_html2, 'id="perdita-add-my-ip"' ), 'screen: behind a balancer on 10.0.0.5 that sends no header, no Add my address offer and no allowlist button for 10.0.0.5' );
+$cip_text2 = html_entity_decode( $cip_html2, ENT_QUOTES );
+$ok( false !== strpos( $cip_text2, 'anyone who reaches your web server from a private address without your proxy can fake their address' ), 'screen: the Trust my proxy description says a private address can fake an address' );
+$ok( false !== strpos( $cip_text2, 'turn on Trust my proxy under Visitor addresses' ) && false === strpos( $cip_text2, 'perdita_security_client_ip filter' ), 'screen: the login safety note sends proxy owners to Trust my proxy, not the filter' );
+$cip_sec_src = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php' );
+$cip_doc     = preg_match( '#/\*\*((?:(?!\*/).)*)\*/\s*public function client_ip\(#s', $cip_sec_src, $cip_m ) ? $cip_m[1] : '';
+$ok( false !== strpos( $cip_doc, 'Trust my proxy' ) && false === strpos( $cip_doc, 'wire in the real client IP' ), 'docs: the client_ip() docblock sends proxy owners to Trust my proxy' );
 preg_match_all( '#<div class="notice[^"]*perdita-(?:proxy-warning|allow-offer)".*?</div>|id="perdita-visitor-addresses".*?</table>#s', $cip_warn_html . $cip_html, $cip_parts );
 $cip_visible = html_entity_decode( wp_strip_all_tags( implode( ' ', $cip_parts[0] ) ), ENT_QUOTES );
 $ok( count( $cip_parts[0] ) >= 3 && false === strpos( $cip_visible, "\u{2014}" ) && false === strpos( $cip_visible, ';' ), 'screen: the new copy has no em dash and no semicolon' );
@@ -294,6 +315,18 @@ $ok( array( '198.51.100.0/24' ) === $cip_r['list'] && '' !== $cip_r['err'], 'add
 $cip_req( '127.0.0.1' );
 $cip_r = $cip_allow();
 $ok( array( '198.51.100.0/24' ) === $cip_r['list'] && '' !== $cip_r['err'], 'add my address: a loopback address is refused even with no proxy header' );
+$ok( false === strpos( $cip_r['err'], 'behind your proxy' ) && false !== strpos( $cip_r['err'], 'by hand' ), 'add my address: a loopback admin with no proxy hears nothing about a proxy' );
+$cip_req( '10.0.0.5' );
+$cip_r = $cip_allow();
+$ok( array( '198.51.100.0/24' ) === $cip_r['list'] && false !== strpos( $cip_r['err'], 'didn\'t add 10.0.0.5' ) && false !== strpos( $cip_r['err'], 'by hand' ), 'add my address: a private REMOTE_ADDR with no proxy header is refused, with the by-hand way out' );
+$cip_req( '127.0.0.1', array( 'HTTP_X_REAL_IP' => '203.0.113.9' ) );
+$cip_r = $cip_allow();
+$ok( false !== strpos( $cip_r['err'], 'Perdita reads only X-Forwarded-For' ), 'add my address: with only X-Real-IP, the refusal says to ask the host for X-Forwarded-For' );
+$cip_trust( true, array( 'ip_allowlist' => array( '198.51.100.0/24' ) ) );
+$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => '10.0.0.1' ) );
+$cip_r = $cip_allow();
+$ok( array( '198.51.100.0/24' ) === $cip_r['list'] && false !== strpos( $cip_r['err'], 'You turned on Trust my proxy' ) && false === strpos( $cip_r['err'], 'Turn on Trust my proxy' ), 'add my address: with Trust my proxy already on, the refusal says what to ask the host, not to turn the box on' );
+$cip_trust( false, array( 'ip_allowlist' => array( '198.51.100.0/24' ) ) );
 $cip_req( '203.0.113.44' );
 $cip_r = $cip_allow( 'not-a-nonce' );
 $ok( $cip_r['died'] && array( '198.51.100.0/24' ) === $cip_r['list'], 'add my address: a bad nonce is refused and adds nothing' );
@@ -344,6 +377,14 @@ $cip_matrix = array(
 	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
 	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
 	array( '127.0.0.1', '', array() ),
+	array( '127.0.0.1', "\xff, 203.0.113.9", array() ),
+	array( '10.0.0.5', "\xff, 203.0.113.9", array() ),
+	array( '127.0.0.1', "6.6.6.6, \xc3\x28, 203.0.113.9", array() ),
+	array( '127.0.0.1', "203.0.113.9, \xff", array() ),
+	array( '127.0.0.1', "203.0.113.9\xff", array() ),
+	array( '127.0.0.1', "\xff, 173.245.48.5", array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
+	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => "198.51.100.77\xff" ) ),
+	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => "\xff198.51.100.77" ) ),
 );
 $cip_drift = array();
 foreach ( $cip_matrix as $cip_case ) {

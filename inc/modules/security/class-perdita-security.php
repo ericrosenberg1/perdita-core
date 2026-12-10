@@ -414,10 +414,12 @@ class Perdita_Security {
 	/* ---------- 1. login rate limiting ---------- */
 
 	/**
-	 * The client IP for rate limiting. Defaults to REMOTE_ADDR, or the
-	 * visitor address a verified Cloudflare edge reports, and never trusts any
-	 * other forwarded header on its own. Sites behind a proxy or load balancer can
-	 * wire in the real client IP through the filter.
+	 * The client IP for login rate limiting: REMOTE_ADDR, the visitor
+	 * address a verified Cloudflare edge reports, or with Trust my proxy on,
+	 * the address a trusted proxy reported in X-Forwarded-For. Behind
+	 * Varnish, nginx, or a load balancer, turn on Trust my proxy under
+	 * Visitor addresses. The perdita_security_client_ip filter changes this
+	 * address only, never the firewall's or Forms'.
 	 *
 	 * @return string
 	 */

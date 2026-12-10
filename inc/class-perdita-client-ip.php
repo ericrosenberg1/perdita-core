@@ -299,8 +299,11 @@ class Perdita_Client_IP {
 
 	/**
 	 * Whether an allowlist entry for this address would let every visitor
-	 * through: a loopback address, or the shared proxy address of this
-	 * request.
+	 * through: a loopback address, or this request's REMOTE_ADDR when it
+	 * sits in a proxy range, with or without a proxy header. A TCP balancer
+	 * on a private address (an AWS NLB with IP targets, HAProxy in TCP mode)
+	 * sends no header, and Perdita can't tell it from an owner on the same
+	 * network. That owner can still type the address into the allowlist.
 	 *
 	 * @param string $ip Address.
 	 * @return bool
@@ -310,11 +313,18 @@ class Perdita_Client_IP {
 		if ( '' === $ip || self::in_any( $ip, array( '127.0.0.0/8', '::1/128', '::ffff:127.0.0.0/104' ) ) ) {
 			return true;
 		}
-		return $ip === self::shared_address( $ip );
+		$server = self::server_vars();
+		$remote = isset( $server['REMOTE_ADDR'] ) ? trim( $server['REMOTE_ADDR'] ) : '';
+		return $ip === $remote && self::in_any( $remote, self::proxy_ranges() );
 	}
 
 	/**
-	 * The request values the proxy rules read, unslashed and sanitized.
+	 * The request values the proxy rules read, unslashed. Perdita sanitizes
+	 * REMOTE_ADDR and only trims the headers. With sanitize_text_field(),
+	 * Perdita would lose a whole header over one invalid UTF-8 byte, while
+	 * Perdita still reads every other entry in the firewall. Perdita checks a
+	 * header for presence only, or reads each entry through hop() or
+	 * filter_var().
 	 *
 	 * @return array
 	 */
@@ -322,7 +332,8 @@ class Perdita_Client_IP {
 		$out = array();
 		foreach ( array( 'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED', 'HTTP_CF_CONNECTING_IP' ) as $key ) {
 			if ( isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
-				$out[ $key ] = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+				$value       = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated entry by entry, see above.
+				$out[ $key ] = 'REMOTE_ADDR' === $key ? sanitize_text_field( $value ) : trim( $value );
 			}
 		}
 		return $out;
