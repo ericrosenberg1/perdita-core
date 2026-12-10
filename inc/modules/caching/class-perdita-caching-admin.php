@@ -155,7 +155,7 @@ class Perdita_Caching_Admin {
 			if ( Perdita_Caching::server_is_apache() ) {
 				$msg = $this->main->write_htaccess_rules()
 					? __( 'Settings saved and browser-cache rules added to .htaccess.', 'perdita-core' )
-					: __( 'Settings saved, but the .htaccess file couldn\'t be written. Check its permissions, or add the rules by hand.', 'perdita-core' );
+					: __( 'Settings saved, but Perdita couldn\'t write the .htaccess file. Check its permissions, or add the rules by hand.', 'perdita-core' );
 			} else {
 				$msg = __( 'Settings saved. This server isn\'t Apache, so copy the nginx snippet below into your server config.', 'perdita-core' );
 			}
@@ -200,7 +200,7 @@ class Perdita_Caching_Admin {
 			case 'multisite':
 				return __( 'On a multisite network, every site shares one wp-content/advanced-cache.php, so early serving stays off. You still get each site\'s cached pages, served after WordPress loads.', 'perdita-core' );
 			case 'unwritable':
-				return __( 'wp-content/advanced-cache.php couldn\'t be written. Check that WordPress can write to wp-content.', 'perdita-core' );
+				return __( 'Perdita couldn\'t write wp-content/advanced-cache.php. Check that WordPress can write to wp-content.', 'perdita-core' );
 		}
 		return '';
 	}
@@ -453,7 +453,7 @@ class Perdita_Caching_Admin {
 						if ( Perdita_Caching_Hosts::can_purge( $managed ) ) {
 							printf(
 								/* translators: %s: hosting company name. */
-								esc_html__( '%1$s runs its own page cache, so Perdita\'s page cache stands down and Perdita\'s purges go to %1$s\'s cache.', 'perdita-core' ),
+								esc_html__( '%1$s runs its own page cache, so Perdita\'s page cache stands down and Perdita sends its purges to the %1$s cache.', 'perdita-core' ),
 								esc_html( $other )
 							);
 						} else {
@@ -563,7 +563,7 @@ class Perdita_Caching_Admin {
 								<input type="checkbox" name="early_serve" value="1" <?php checked( $s['early_serve'] ); ?> />
 								<?php esc_html_e( 'Answer cached pages from wp-content/advanced-cache.php', 'perdita-core' ); ?>
 							</label>
-							<p class="description"><?php esc_html_e( 'The fastest setting, and the way WP Super Cache and most cache plugins work. Visitors get a cached page before any plugin or theme loads. When you save, you write the drop-in, and you remove the drop-in when you turn this or the cache off. You also need define( \'WP_CACHE\', true ); in wp-config.php. Add the line yourself, or from Perdita, Switch to Perdita.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'The fastest setting, and the way WP Super Cache and most cache plugins work. Visitors get a cached page before any plugin or theme loads. When you save, Perdita writes the drop-in, and it removes the drop-in when you turn this or the cache off. You also need define( \'WP_CACHE\', true ); in wp-config.php. Add the line yourself, or from Perdita, Switch to Perdita.', 'perdita-core' ); ?></p>
 							<?php if ( $s['early_serve'] && $s['enabled'] ) : ?>
 								<p class="description"><strong>
 									<?php
@@ -616,7 +616,7 @@ class Perdita_Caching_Admin {
 								<option value="all" <?php selected( $s['purge_on_save'], 'all' ); ?>><?php esc_html_e( 'Clear every cached page (safest)', 'perdita-core' ); ?></option>
 								<option value="smart" <?php selected( $s['purge_on_save'], 'smart' ); ?>><?php esc_html_e( 'Clear the post and the pages that list the post', 'perdita-core' ); ?></option>
 							</select>
-							<p class="description"><?php esc_html_e( 'With the second choice, when you edit a published post, you clear that post, the home and blog pages, its category, tag, author, and date archives, the list pages around the post, the posts beside the post, and the feeds. When you publish, unpublish, or change a title, slug, date, category, or tag, you still clear every page. Visitors see the old version of a post list in a widget or block elsewhere on your site until the cache lifetime runs out.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'With the second choice, when you edit a published post, Perdita clears that post, the home and blog pages, its category, tag, author, and date archives, the list pages around the post, the posts beside the post, and the feeds. When you publish, unpublish, or change a title, slug, date, category, or tag, Perdita still clears every page. Visitors see the old version of a post list in a widget or block elsewhere on your site until the cache expires.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 				</table>
@@ -758,7 +758,7 @@ class Perdita_Caching_Admin {
 									<option value="<?php echo esc_attr( $gc_value ); ?>" <?php selected( $s['gc_schedule'], $gc_value ); ?>><?php echo esc_html( $gc_label ); ?></option>
 								<?php endforeach; ?>
 							</select>
-							<p class="description"><?php esc_html_e( 'An expired page stays on disk until someone visits that page again. On this schedule, you delete the expired pages nobody visits and keep the cache under the size cap below.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'An expired page stays on disk until someone visits that page again. On this schedule, Perdita deletes the expired pages nobody visits and keeps the cache under the size cap below.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -766,7 +766,7 @@ class Perdita_Caching_Admin {
 						<td>
 							<input type="number" id="perdita-cache-max-size" name="max_size_mb" min="0" max="1048576" step="1" value="<?php echo esc_attr( (string) $s['max_size_mb'] ); ?>" class="small-text" />
 							<?php esc_html_e( 'MB', 'perdita-core' ); ?>
-							<p class="description"><?php esc_html_e( 'Once the cached pages reach this size, you stop saving new pages and delete the oldest at the next cleanup. Enter 0 for no cap.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Once the cached pages reach this size, Perdita stops saving new pages and deletes the oldest at the next cleanup. Enter 0 for no cap.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 				</table>
@@ -842,7 +842,7 @@ class Perdita_Caching_Admin {
 									?>
 								</strong></p>
 							<?php elseif ( $debug_expired ) : ?>
-								<p class="description"><strong><?php esc_html_e( 'Status: off. The 24 hours ran out. Check the box and save to start again.', 'perdita-core' ); ?></strong></p>
+								<p class="description"><strong><?php esc_html_e( 'Status: off, because the 24 hours are up. Check the box and save to start again.', 'perdita-core' ); ?></strong></p>
 							<?php endif; ?>
 						</td>
 					</tr>
@@ -910,7 +910,7 @@ class Perdita_Caching_Admin {
 					</p>
 				<?php endif; ?>
 				<?php if ( empty( $list['rows'] ) ) : ?>
-					<p><?php echo '' !== $list_search ? esc_html__( 'No cached page matches that search.', 'perdita-core' ) : esc_html__( 'No pages are cached yet.', 'perdita-core' ); ?></p>
+					<p><?php echo '' !== $list_search ? esc_html__( 'No cached page matches that search.', 'perdita-core' ) : esc_html__( 'Perdita hasn\'t cached any pages yet.', 'perdita-core' ); ?></p>
 				<?php else : ?>
 					<table class="widefat striped perdita-cache-list">
 						<thead>

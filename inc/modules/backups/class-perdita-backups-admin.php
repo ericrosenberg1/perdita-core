@@ -103,8 +103,8 @@ class Perdita_Backups_Admin {
 
 			<div class="notice notice-info inline" style="max-width:760px;">
 				<p style="margin:0.6em 0;">
-					<strong><?php esc_html_e( 'Free backups are stored on this same server.', 'perdita-core' ); ?></strong>
-					<?php esc_html_e( 'That makes them great for rolling back after a bad update, but they are not off-site disaster recovery. If the server disk fails, these backups fail with it. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
+					<strong><?php esc_html_e( 'Perdita stores free backups on this same server.', 'perdita-core' ); ?></strong>
+					<?php esc_html_e( 'Use these backups to roll back after a bad update, but don\'t count on them for off-site disaster recovery. If the server disk fails, you lose these backups along with the disk. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
 				</p>
 			</div>
 
@@ -170,7 +170,7 @@ class Perdita_Backups_Admin {
 									<?php endif; ?>
 
 									<?php // Restore, guarded by a JS confirm. ?>
-									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline;" onsubmit="return confirm('<?php echo esc_js( __( 'This will OVERWRITE your live site with this backup. A fresh pre-restore snapshot is taken automatically first so you can roll back. Continue?', 'perdita-core' ) ); ?>');">
+									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline;" onsubmit="return confirm('<?php echo esc_js( __( 'Perdita will OVERWRITE your live site with this backup, after it takes a fresh pre-restore snapshot so you can roll back. Continue?', 'perdita-core' ) ); ?>');">
 										<input type="hidden" name="action" value="perdita_backups_restore" />
 										<input type="hidden" name="base" value="<?php echo esc_attr( $set['base'] ); ?>" />
 										<?php wp_nonce_field( 'perdita_backups_restore' ); ?>
@@ -215,7 +215,7 @@ class Perdita_Backups_Admin {
 							<label style="margin-right:14px;"><input type="radio" name="perdita_backups[contents]" value="both" <?php checked( $settings['contents'], 'both' ); ?> /> <?php esc_html_e( 'Database and files', 'perdita-core' ); ?></label>
 							<label style="margin-right:14px;"><input type="radio" name="perdita_backups[contents]" value="database" <?php checked( $settings['contents'], 'database' ); ?> /> <?php esc_html_e( 'Database only', 'perdita-core' ); ?></label>
 							<label><input type="radio" name="perdita_backups[contents]" value="files" <?php checked( $settings['contents'], 'files' ); ?> /> <?php esc_html_e( 'Files only', 'perdita-core' ); ?></label>
-							<p class="description"><?php esc_html_e( 'Files means your wp-content folder (themes, plugins, uploads). Caches, node_modules, and .git are skipped to keep archives small.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Files means your wp-content folder (themes, plugins, uploads). Perdita skips caches, node_modules, and .git to keep archives small.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 
@@ -223,7 +223,7 @@ class Perdita_Backups_Admin {
 						<th scope="row"><label for="perdita-backups-retention"><?php esc_html_e( 'Keep how many', 'perdita-core' ); ?></label></th>
 						<td>
 							<input type="number" id="perdita-backups-retention" name="perdita_backups[retention]" min="1" max="100" step="1" value="<?php echo esc_attr( (string) (int) $settings['retention'] ); ?>" class="small-text" />
-							<p class="description"><?php esc_html_e( 'Older sets past this number are deleted automatically after each new backup.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Perdita deletes older sets past this number after each new backup.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 				</table>
@@ -231,19 +231,19 @@ class Perdita_Backups_Admin {
 				<?php submit_button( __( 'Save settings', 'perdita-core' ) ); ?>
 			</form>
 
-			<h2><?php esc_html_e( 'Where backups are stored', 'perdita-core' ); ?></h2>
+			<h2><?php esc_html_e( 'Where Perdita stores backups', 'perdita-core' ); ?></h2>
 			<p class="description" style="max-width:760px;">
 				<?php
 				/* translators: %s: absolute path to the backups directory. */
-				echo esc_html( sprintf( __( 'Backups are written to: %s', 'perdita-core' ), $dir ) );
+				echo esc_html( sprintf( __( 'Perdita writes backups to: %s', 'perdita-core' ), $dir ) );
 				?>
 			</p>
 			<p class="description" style="max-width:760px;">
-				<?php esc_html_e( 'That folder is locked down several ways: an .htaccess and a web.config deny direct web access, an index.php stops directory browsing, and every filename carries a per-site secret plus a random token so the paths cannot be guessed. Downloads only ever happen through this authenticated screen, never a direct URL.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Perdita locks down that folder several ways. It adds an .htaccess and a web.config to deny direct web access, adds an index.php to stop directory browsing, and puts a per-site secret plus a random token in every filename so nobody can guess the paths. Downloads only ever happen through this authenticated screen, never a direct URL.', 'perdita-core' ); ?>
 			</p>
 			<p class="description" style="max-width:760px;">
 				<strong><?php esc_html_e( 'Using nginx?', 'perdita-core' ); ?></strong>
-				<?php esc_html_e( 'nginx ignores .htaccess, so add this to your server block to deny direct access. Even without it, the unguessable filenames and authenticated-only download are the real protection.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'nginx ignores .htaccess, so add this to your server block to deny direct access. Even without it, you still have unguessable filenames and authenticated-only downloads.', 'perdita-core' ); ?>
 			</p>
 			<pre class="perdita-code" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'nginx rule to block direct access to the backups folder', 'perdita-core' ); ?>"><code>location ~* /wp-content/uploads/<?php echo esc_html( Perdita_Backups::DIR_NAME ); ?>/ {
     deny all;
@@ -283,7 +283,7 @@ class Perdita_Backups_Admin {
 
 		$map = array(
 			'created'  => array( 'success', __( 'Backup created.', 'perdita-core' ) ),
-			'restored' => array( 'success', __( 'Restore complete. Your site was restored from the selected backup.', 'perdita-core' ) ),
+			'restored' => array( 'success', __( 'Restore complete. Perdita restored your site from the selected backup.', 'perdita-core' ) ),
 			'deleted'  => array( 'success', __( 'Backup deleted.', 'perdita-core' ) ),
 			'saved'    => array( 'success', __( 'Settings saved.', 'perdita-core' ) ),
 			'error'    => array( 'error', __( 'Something went wrong.', 'perdita-core' ) ),

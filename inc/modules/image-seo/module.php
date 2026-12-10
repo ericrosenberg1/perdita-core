@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'image-seo',
 	'label'       => __( 'Image SEO', 'perdita-core' ),
-	'description' => __( 'Fill in missing alt text from the filename as images are uploaded, backfill the ones already in the library, and publish an image sitemap.', 'perdita-core' ),
+	'description' => __( 'Fill in missing alt text from the filename as you upload images, backfill the ones already in the library, and publish an image sitemap.', 'perdita-core' ),
 	'group'       => 'seo',
 	'default'     => false,
 	'contexts'    => array( 'admin', 'rest', 'front' ),

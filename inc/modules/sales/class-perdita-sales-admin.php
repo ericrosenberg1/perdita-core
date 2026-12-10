@@ -497,7 +497,7 @@ class Perdita_Sales_Admin {
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Store settings', 'perdita-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Set your currency, tax, and Stripe keys. Card payments are handled on Stripe, so card data never touches this site.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Set your currency, tax, and Stripe keys. Stripe handles card payments, so you never handle card data on this site.', 'perdita-core' ) . '</p>';
 
 		$this->render_settings_notice();
 
@@ -531,7 +531,7 @@ class Perdita_Sales_Admin {
 		if ( $has_secret ) {
 			echo '<label style="margin-left:8px;"><input type="checkbox" name="remove_secret_key" value="1" /> ' . esc_html__( 'Remove', 'perdita-core' ) . '</label>';
 		}
-		echo '<p class="description">' . esc_html__( 'Encrypted before it is saved. Type a new value only when you want to change it.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita encrypts this value before saving. To change it, type a new value.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		// Webhook signing secret (encrypted).
@@ -541,7 +541,7 @@ class Perdita_Sales_Admin {
 		if ( $has_webhook ) {
 			echo '<label style="margin-left:8px;"><input type="checkbox" name="remove_webhook_secret" value="1" /> ' . esc_html__( 'Remove', 'perdita-core' ) . '</label>';
 		}
-		echo '<p class="description">' . esc_html__( 'From your Stripe webhook endpoint. Encrypted before it is saved.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'From your Stripe webhook endpoint. Perdita encrypts it before saving.', 'perdita-core' ) . '</p>';
 		echo '<p class="description">' . esc_html__( 'Point your Stripe webhook at this URL and subscribe to checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, and checkout.session.expired:', 'perdita-core' ) . '<br /><code>' . esc_html( $webhook_url ) . '</code></p>';
 		echo '</td></tr>';
 

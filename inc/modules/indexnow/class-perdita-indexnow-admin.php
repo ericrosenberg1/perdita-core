@@ -95,10 +95,10 @@ class Perdita_IndexNow_Admin {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same flash message.
 			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
-		echo '<p>' . esc_html__( 'IndexNow tells Bing, Yandex, Seznam, Naver, and Yep about a URL the moment it is published, updated, or removed. Google does not use IndexNow. It reads your sitemap from the Sitemap line in robots.txt.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'IndexNow tells Bing, Yandex, Seznam, Naver, and Yep about a URL the moment you publish, update, or remove it. Google doesn\'t use IndexNow. Google reads your sitemap from the Sitemap line in robots.txt.', 'perdita-core' ) . '</p>';
 
 		if ( 1 !== (int) get_option( 'blog_public' ) ) {
-			echo '<div class="notice notice-warning"><p>' . esc_html__( 'This site discourages search engines (Settings, Reading), so nothing is submitted until that is switched off.', 'perdita-core' ) . '</p></div>';
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'This site discourages search engines (Settings, Reading), so Perdita submits nothing until you switch that off.', 'perdita-core' ) . '</p></div>';
 		}
 
 		// Key and key file.
@@ -120,7 +120,7 @@ class Perdita_IndexNow_Admin {
 		echo '<h2>' . esc_html__( 'Settings', 'perdita-core' ) . '</h2>';
 		$this->form_open( 'perdita_indexnow_save' );
 		echo '<table class="form-table" role="presentation">';
-		echo '<tr><th scope="row">' . esc_html__( 'Automatic submission', 'perdita-core' ) . '</th><td><label><input type="checkbox" name="enabled" value="1" ' . checked( ! empty( $s['enabled'] ), true, false ) . ' /> ' . esc_html__( 'Submit URLs when a post is published, updated, trashed, or deleted', 'perdita-core' ) . '</label></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Automatic submission', 'perdita-core' ) . '</th><td><label><input type="checkbox" name="enabled" value="1" ' . checked( ! empty( $s['enabled'] ), true, false ) . ' /> ' . esc_html__( 'Submit URLs when you publish, update, trash, or delete a post', 'perdita-core' ) . '</label></td></tr>';
 		echo '<tr><th scope="row"><label for="perdita_indexnow_engines">' . esc_html__( 'Engines', 'perdita-core' ) . '</label></th><td><textarea id="perdita_indexnow_engines" name="engines" rows="3" class="large-text code">' . esc_textarea( implode( "\n", (array) $s['engines'] ) ) . '</textarea><p class="description">' . esc_html__( 'One hostname per line. api.indexnow.org shares every submission with all participating engines, so the default is enough for most sites.', 'perdita-core' ) . '</p></td></tr>';
 		echo '</table>';
 		submit_button( __( 'Save', 'perdita-core' ) );
@@ -130,7 +130,7 @@ class Perdita_IndexNow_Admin {
 		echo '<h2>' . esc_html__( 'Submit URLs now', 'perdita-core' ) . '</h2>';
 		$this->form_open( 'perdita_indexnow_submit' );
 		echo '<p><textarea name="urls" rows="5" class="large-text code" placeholder="' . esc_attr( home_url( '/example-post/' ) ) . '"></textarea></p>';
-		echo '<p class="description">' . esc_html__( 'One URL per line. Only URLs on this site are sent. The result appears in the log below.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'One URL per line. Perdita sends only URLs on this site. The result appears in the log below.', 'perdita-core' ) . '</p>';
 		submit_button( __( 'Submit', 'perdita-core' ), 'primary', 'submit', true );
 		echo '</form>';
 
@@ -216,7 +216,7 @@ class Perdita_IndexNow_Admin {
 		}
 		$this->redirect( sprintf(
 			/* translators: 1: HTTP status, 2: the first characters of the body. */
-			__( 'The key file did not verify (HTTP %1$d, body starts "%2$s"). A cache or security layer may be answering that URL instead of this plugin.', 'perdita-core' ),
+			__( 'Perdita couldn\'t verify the key file (HTTP %1$d, body starts "%2$s"). Something else may be answering that URL instead of this plugin, like a cache or security plugin.', 'perdita-core' ),
 			$code,
 			mb_substr( $body, 0, 40 )
 		) );
@@ -231,7 +231,7 @@ class Perdita_IndexNow_Admin {
 		$urls    = preg_split( '/\s+/', trim( $raw ) );
 		$results = Perdita_IndexNow::submit( is_array( $urls ) ? $urls : array() );
 		if ( empty( $results ) ) {
-			$this->redirect( __( 'Nothing sent: no valid URLs on this site were given.', 'perdita-core' ) );
+			$this->redirect( __( 'Perdita sent nothing: you gave no valid URLs on this site.', 'perdita-core' ) );
 		}
 		$parts = array();
 		foreach ( $results as $row ) {
@@ -251,6 +251,6 @@ class Perdita_IndexNow_Admin {
 	public function regenerate() {
 		$this->guard( 'perdita_indexnow_regenerate' );
 		Perdita_IndexNow::regenerate_key();
-		$this->redirect( __( 'A new key was generated.', 'perdita-core' ) );
+		$this->redirect( __( 'Perdita generated a new key.', 'perdita-core' ) );
 	}
 }

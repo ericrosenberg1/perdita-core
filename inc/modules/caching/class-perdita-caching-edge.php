@@ -154,10 +154,10 @@ class Perdita_Caching_Edge {
 	public static function check_settings() {
 		$settings = Perdita_Caching::settings();
 		if ( empty( $settings['enabled'] ) ) {
-			return new WP_Error( 'perdita_edge_off', __( 'Turn on the page cache first. The edge keeps only the pages Perdita marks public.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_edge_off', __( 'Turn on the page cache first. Cloudflare keeps only the pages Perdita marks public at its edge.', 'perdita-core' ) );
 		}
 		if ( ! empty( $settings['mobile_cache'] ) ) {
-			return new WP_Error( 'perdita_edge_mobile', __( 'Turn off the separate phone copy first. Cloudflare keeps one copy of each page, so a phone page could reach a desktop visitor.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_edge_mobile', __( 'Turn off the separate phone copy first. Cloudflare keeps one copy of each page, so a desktop visitor could get a phone page.', 'perdita-core' ) );
 		}
 		if ( '' !== Perdita_Caching::other_page_cache() ) {
 			return new WP_Error( 'perdita_edge_other', __( 'Another page cache runs this site, so Perdita doesn\'t mark pages for the edge.', 'perdita-core' ) );

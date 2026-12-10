@@ -97,7 +97,7 @@ class Perdita_SEO_Terms {
 		wp_nonce_field( 'perdita_seo_term', 'perdita_seo_term_nonce' );
 		echo '<div class="form-field"><label for="perdita_seo_title">' . esc_html__( 'SEO title', 'perdita-core' ) . '</label>';
 		echo '<input type="text" id="perdita_seo_title" name="perdita_seo_title" value="" />';
-		echo '<p>' . esc_html__( 'Overrides the taxonomy title template for this term. Template tokens work here too.', 'perdita-core' ) . '</p></div>';
+		echo '<p>' . esc_html__( 'Overrides the taxonomy title template for this term. You can use template tokens in this field.', 'perdita-core' ) . '</p></div>';
 		echo '<div class="form-field"><label for="perdita_seo_description">' . esc_html__( 'Meta description', 'perdita-core' ) . '</label>';
 		echo '<textarea id="perdita_seo_description" name="perdita_seo_description" rows="3"></textarea>';
 		echo '<p>' . esc_html__( 'Overrides the taxonomy description template for this term.', 'perdita-core' ) . '</p></div>';
@@ -115,7 +115,7 @@ class Perdita_SEO_Terms {
 		wp_nonce_field( 'perdita_seo_term', 'perdita_seo_term_nonce' );
 		echo '<tr class="form-field"><th scope="row"><label for="perdita_seo_title">' . esc_html__( 'SEO title', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="text" id="perdita_seo_title" name="perdita_seo_title" value="' . esc_attr( self::title( $term->term_id ) ) . '" />';
-		echo '<p class="description">' . esc_html__( 'Overrides the taxonomy title template for this term. Template tokens work here too.', 'perdita-core' ) . '</p></td></tr>';
+		echo '<p class="description">' . esc_html__( 'Overrides the taxonomy title template for this term. You can use template tokens in this field.', 'perdita-core' ) . '</p></td></tr>';
 		echo '<tr class="form-field"><th scope="row"><label for="perdita_seo_description">' . esc_html__( 'Meta description', 'perdita-core' ) . '</label></th><td>';
 		echo '<textarea id="perdita_seo_description" name="perdita_seo_description" rows="3">' . esc_textarea( self::description( $term->term_id ) ) . '</textarea>';
 		echo '<p class="description">' . esc_html__( 'Overrides the taxonomy description template for this term.', 'perdita-core' ) . '</p></td></tr>';

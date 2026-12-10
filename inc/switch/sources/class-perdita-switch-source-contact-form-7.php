@@ -89,7 +89,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 	}
 
 	public function conflict_note() {
-		return __( 'While Contact Form 7 is active, your pages keep showing its forms. Once you deactivate it, Perdita shows the imported form wherever a page or block has a Contact Form 7 shortcode.', 'perdita-core' );
+		return __( 'While Contact Form 7 is active, your visitors keep seeing its forms. Once you deactivate it, Perdita shows the imported form wherever a page or block has a Contact Form 7 shortcode.', 'perdita-core' );
 	}
 
 	public function pro_note() {
@@ -241,7 +241,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 				'file'      => __( 'Perdita Forms has no file upload field. Perdita Pro\'s Forms Pro does.', 'perdita-core' ),
 				'quiz'      => __( 'Perdita Forms has no quiz field. It stops spam with a hidden field and Cloudflare Turnstile.', 'perdita-core' ),
 				'hidden'    => __( 'Perdita Forms has no hidden field.', 'perdita-core' ),
-				'submit'    => __( 'Every Perdita form ends with its own Send button.', 'perdita-core' ),
+				'submit'    => __( 'Every Perdita form has its own Send button at the end.', 'perdita-core' ),
 				'captchac'  => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
 				'captchar'  => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
 				'recaptcha' => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
@@ -273,7 +273,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 			foreach ( $options as $o ) {
 				if ( false !== strpos( $o, ',' ) ) {
 					$out['status'] = 'skip';
-					$out['reason'] = __( 'A choice has a comma in it, and Perdita\'s form editor splits choices at commas, so this field stays out.', 'perdita-core' );
+					$out['reason'] = __( 'A choice has a comma in it, and Perdita\'s form editor splits choices at commas, so Perdita leaves this field out.', 'perdita-core' );
 					return $out;
 				}
 			}
@@ -478,7 +478,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 			'value'   => self::show( $cfg['email']['subject'] ),
 			'status'  => 'import',
 			/* translators: %s: mail-tags. */
-			'reason'  => $subject['dropped'] ? sprintf( __( 'Perdita\'s subject line can\'t hold what a visitor typed, so %s comes out of it.', 'perdita-core' ), implode( ' ', $subject['dropped'] ) ) : '',
+			'reason'  => $subject['dropped'] ? sprintf( __( 'Perdita\'s subject line can\'t include what a visitor typed, so Perdita leaves %s out.', 'perdita-core' ), implode( ' ', $subject['dropped'] ) ) : '',
 		);
 		$this->building['rows'][] = array(
 			'setting' => $where . ': ' . __( 'Mail Message Body', 'perdita-core' ),

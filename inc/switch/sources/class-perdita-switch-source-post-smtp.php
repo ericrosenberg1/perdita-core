@@ -80,7 +80,7 @@ class Perdita_Switch_Source_Post_SMTP extends Perdita_Switch_SMTP_Source {
 			$secret = '';
 		}
 		if ( null === $secret ) {
-			$m['secret_error'] = __( 'The stored password couldn\'t be read. Enter the password on Perdita, Email.', 'perdita-core' );
+			$m['secret_error'] = __( 'Perdita couldn\'t read the stored password. Enter the password on Perdita, Email.', 'perdita-core' );
 		} else {
 			$m['secret'] = $secret;
 		}

@@ -360,7 +360,7 @@ class Perdita_Caching_LiteSpeed {
 			return strtolower( (string) wp_remote_retrieve_header( $res, 'x-litespeed-cache' ) );
 		};
 		if ( 'hit' !== $status( $hit ) ) {
-			return $fail( __( 'LiteSpeed didn\'t serve the second request from its cache. Ask your host to turn on the LiteSpeed cache module. On OpenLiteSpeed, a server restart may be needed to read .htaccess.', 'perdita-core' ) );
+			return $fail( __( 'LiteSpeed didn\'t serve the second request from its cache. Ask your host to turn on the LiteSpeed cache module. On OpenLiteSpeed, you may need to restart the server so it reads .htaccess.', 'perdita-core' ) );
 		}
 		if ( 'hit' === $status( $cookie ) ) {
 			return $fail( __( 'LiteSpeed served a cached page to a signed-in visitor, so Perdita turned this back off. Check that your server reads rewrite rules from .htaccess.', 'perdita-core' ) );

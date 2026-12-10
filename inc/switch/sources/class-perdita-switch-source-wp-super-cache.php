@@ -55,7 +55,7 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 	}
 
 	public function reactivate_note() {
-		return __( 'WP Super Cache\'s own cache was switched off when you deactivated the plugin, so switch caching back on under Settings, WP Super Cache.', 'perdita-core' );
+		return __( 'WP Super Cache turned off its own cache when you deactivated the plugin, so switch caching back on under Settings, WP Super Cache.', 'perdita-core' );
 	}
 
 	public function plan() {
@@ -70,7 +70,7 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 		// nothing about how the owner ran it. Leave Perdita's switch alone.
 		$det = $this->detect();
 		if ( empty( $c['cache_enabled'] ) && ! $det['active'] ) {
-			$this->skip( __( 'Caching', 'perdita-core' ), false, __( 'WP Super Cache\'s caching is switched off whenever you deactivate the plugin, so you can\'t tell from this setting whether you used caching. You keep your earlier choice for Perdita\'s page cache switch.', 'perdita-core' ), __( 'Page cache', 'perdita-core' ) );
+			$this->skip( __( 'Caching', 'perdita-core' ), false, __( 'WP Super Cache turns off its caching whenever you deactivate the plugin, so you can\'t tell from this setting whether you used caching. Perdita keeps your earlier choice for its page cache switch.', 'perdita-core' ), __( 'Page cache', 'perdita-core' ) );
 		} else {
 			$this->offer_enabled( __( 'Caching', 'perdita-core' ), ! empty( $c['cache_enabled'] ) );
 		}
@@ -143,7 +143,7 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 			}
 		}
 
-		$this->note( __( 'When you deactivate WP Super Cache, the WP_CACHE line is removed from wp-config.php. You need that line for Perdita\'s early serving, and you can add the line back from this card afterward.', 'perdita-core' ) );
+		$this->note( __( 'When you deactivate WP Super Cache, it removes the WP_CACHE line from wp-config.php. You need that line for Perdita\'s early serving, and you can add the line back from this card.', 'perdita-core' ) );
 		return $this->finish();
 	}
 }

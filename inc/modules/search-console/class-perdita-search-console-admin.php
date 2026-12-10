@@ -118,7 +118,7 @@ class Perdita_Search_Console_Admin {
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Search Console', 'perdita-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Pull search clicks, impressions, and top queries from Google Search Console into wp-admin. This uses your own Google Cloud OAuth app, so no credentials are shared with Perdita or any other site.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Pull search clicks, impressions, and top queries from Google Search Console into wp-admin. Perdita uses your own Google Cloud OAuth app, so you share no credentials with Perdita or any other site.', 'perdita-core' ) . '</p>';
 
 		$this->render_notices();
 		$this->render_setup_guide();
@@ -165,7 +165,7 @@ class Perdita_Search_Console_Admin {
 		<div class="card" style="max-width:720px; padding:1px 20px; margin-top:16px;">
 			<h2><?php esc_html_e( 'Setup guide: create your own Google OAuth app', 'perdita-core' ); ?></h2>
 			<p>
-				<?php esc_html_e( 'Google only allows access to a site\'s Search Console data through OAuth, and requires each app to be reviewed before it can be shared across sites. To avoid that review delay, Search Console connects using your own free Google Cloud project instead of a shared Perdita app. It takes a few minutes and only you can use the credentials you create.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Google only allows access to a site\'s Search Console data through OAuth, and it requires a review of each app before you can share it across sites. To avoid that review delay, Perdita connects to Search Console with your own free Google Cloud project instead of a shared Perdita app. Setup takes a few minutes, and only you can use the credentials you create.', 'perdita-core' ); ?>
 			</p>
 			<ol>
 				<li><?php esc_html_e( 'Create (or choose) a project in Google Cloud Console.', 'perdita-core' ); ?></li>
@@ -178,7 +178,7 @@ class Perdita_Search_Console_Admin {
 					);
 					?>
 				</li>
-				<li><?php esc_html_e( 'Configure the OAuth consent screen. Choose "External", and add your own Google email as a test user. That\'s enough for a single-user install like this one, no Google review is required for test users.', 'perdita-core' ); ?></li>
+				<li><?php esc_html_e( 'Configure the OAuth consent screen. Choose "External", and add your own Google email as a test user. That\'s enough for a single-user install like this one, because Google requires no review for test users.', 'perdita-core' ); ?></li>
 				<li><?php esc_html_e( 'Create an OAuth Client ID of type "Web application".', 'perdita-core' ); ?></li>
 				<li>
 					<?php esc_html_e( 'Add this exact URL to the client\'s "Authorized redirect URIs" list. A mismatch here is the single most common reason Google OAuth setup fails, so copy it exactly:', 'perdita-core' ); ?>
@@ -226,7 +226,7 @@ class Perdita_Search_Console_Admin {
 								<?php esc_html_e( 'Remove the saved secret (this also disconnects Search Console)', 'perdita-core' ); ?>
 							</label>
 						<?php endif; ?>
-						<p class="description"><?php esc_html_e( 'The secret is encrypted before it is saved, so a database backup alone does not reveal it. Type a new value only when you want to change it.', 'perdita-core' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Perdita encrypts the secret before saving it, so you can\'t read it from a database backup alone. To change it, type a new value.', 'perdita-core' ); ?></p>
 					</td>
 				</tr>
 			</table>
@@ -264,7 +264,7 @@ class Perdita_Search_Console_Admin {
 	 */
 	private function render_connect_button() {
 		echo '<h2>' . esc_html__( 'Connect your Google account', 'perdita-core' ) . '</h2>';
-		echo '<p>' . esc_html__( 'You will be sent to Google to choose the account that has access to this site\'s Search Console property, and to grant read-only access.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Perdita sends you to Google to choose the account that has access to this site\'s Search Console property, and to grant read-only access.', 'perdita-core' ) . '</p>';
 		echo '<a href="' . esc_url( Perdita_Search_Console_OAuth::connect_url() ) . '" class="button button-primary">' . esc_html__( 'Connect to Search Console', 'perdita-core' ) . '</a>';
 	}
 
@@ -447,7 +447,7 @@ class Perdita_Search_Console_Admin {
 	 */
 	private function render_api_error( $error ) {
 		if ( 'invalid_grant' === $error->get_error_code() ) {
-			echo '<div class="notice notice-warning"><p>' . esc_html__( 'Google says this connection is no longer valid (it may have been revoked from your Google Account settings). Please reconnect below.', 'perdita-core' ) . '</p></div>';
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'Google says this connection is no longer valid (you may have revoked it in your Google Account settings). Please reconnect below.', 'perdita-core' ) . '</p></div>';
 			$this->render_connect_button();
 			return;
 		}

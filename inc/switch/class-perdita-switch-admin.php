@@ -278,7 +278,7 @@ class Perdita_Switch_Admin {
 		if ( '' !== $err ) {
 			echo '<div class="notice notice-error"><p>' . esc_html( $err ) . '</p></div>';
 		}
-		echo '<p class="pds-intro">' . esc_html__( 'You have these plugins on your site. For each plugin, you can preview what moves to Perdita, import its settings, and then deactivate the plugin. You can undo any import, since a copy of Perdita\'s settings is saved first. When you deactivate a plugin, you keep its files and settings, so you can turn the plugin back on anytime.', 'perdita-core' ) . '</p>';
+		echo '<p class="pds-intro">' . esc_html__( 'You have these plugins on your site. For each plugin, you can preview what moves to Perdita, import its settings, and then deactivate the plugin. You can undo any import, since Perdita saves a copy of its settings first. When you deactivate a plugin, you keep its files and settings, so you can turn the plugin back on whenever you want.', 'perdita-core' ) . '</p>';
 
 		$sources = Perdita_Switch::sources();
 
@@ -372,7 +372,7 @@ class Perdita_Switch_Admin {
 		echo '<div class="pds-card" id="pds-backups">';
 		echo '<h2 class="pds-card-title">' . esc_html__( 'Backup copies', 'perdita-core' ) . '</h2>';
 		/* translators: %s: backup folder, such as wp-content/uploads/perdita-switch-backups/. */
-		echo '<p>' . esc_html( sprintf( __( 'You get a copy of each file before it changes on this screen, in %s. Each copy has a name nobody can guess, and on Apache and IIS, visitors can\'t open the folder at all. We never copy wp-config.php. You get a note with the one line we added instead. Delete the copies once your site works.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ) ) . '</p>';
+		echo '<p>' . esc_html( sprintf( __( 'Perdita saves a copy of each file in %s before this screen changes it. Each copy has a name nobody can guess, and on Apache and IIS, visitors can\'t open the folder at all. Perdita never copies wp-config.php. You get a note with the one line Perdita added instead. Delete the copies once your site works.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ) ) . '</p>';
 		echo '<ul class="pds-backups">';
 		foreach ( $items as $item ) {
 			echo '<li><code>' . esc_html( $item['name'] . ( $item['dir'] ? '/' : '' ) ) . '</code> <span class="pds-meta perdita-num">' . esc_html( self::when( $item['time'] ) . ' · ' . size_format( $item['size'], 1 ) ) . '</span></li>';
@@ -598,7 +598,7 @@ class Perdita_Switch_Admin {
 			$inner = '';
 			if ( ! Perdita_Switch::module_on( $module ) ) {
 				/* translators: %s: module name. */
-				$inner .= '<label><input type="checkbox" name="enable_module" value="1" checked="checked" /> ' . esc_html( sprintf( __( 'Turn on %s too', 'perdita-core' ), Perdita_Switch_Target::module_label( $module ) ) ) . '</label>';
+				$inner .= '<label><input type="checkbox" name="enable_module" value="1" checked="checked" /> ' . esc_html( sprintf( __( 'Also turn on %s', 'perdita-core' ), Perdita_Switch_Target::module_label( $module ) ) ) . '</label>';
 			}
 			$inner .= get_submit_button( $state['imported'] ? __( 'Import again', 'perdita-core' ) : __( 'Import settings', 'perdita-core' ), 'primary', '', false );
 			echo self::form( 'import', $id, $inner ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
@@ -611,7 +611,7 @@ class Perdita_Switch_Admin {
 			$ask = sprintf( __( 'Put Perdita\'s settings back to how they were before the import from %s?', 'perdita-core' ), $label );
 			if ( Perdita_Switch::changed_since_import( $id ) ) {
 				/* translators: %s: plugin name. */
-				$ask = sprintf( __( 'You changed these Perdita settings after the import from %s. Undo puts back the settings from before the import, so you lose those later changes too. Undo anyway?', 'perdita-core' ), $label );
+				$ask = sprintf( __( 'You changed these Perdita settings after the import from %s. If you undo, Perdita restores the settings from before the import, and you lose those later changes. Undo anyway?', 'perdita-core' ), $label );
 				echo '<p class="pds-meta">' . esc_html__( 'You changed these settings after the import. Undo also takes out those later changes.', 'perdita-core' ) . '</p>';
 			}
 			echo self::form( 'undo', $id, get_submit_button( __( 'Undo this import', 'perdita-core' ), 'secondary', '', false ), array( 'data-confirm' => $ask ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.

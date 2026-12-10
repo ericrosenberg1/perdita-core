@@ -418,7 +418,7 @@ class Perdita_Backups {
 
 		$dir = self::dir();
 		if ( '' === $dir || ! is_dir( $dir ) ) {
-			return new WP_Error( 'perdita_backups_dir', __( 'The backups directory could not be created.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_dir', __( 'Perdita couldn\'t create the backups directory.', 'perdita-core' ) );
 		}
 
 		$s = self::settings();
@@ -475,7 +475,7 @@ class Perdita_Backups {
 		$manifest_path = $dir . $base . '.manifest.json';
 		$json          = wp_json_encode( $manifest, JSON_PRETTY_PRINT );
 		if ( false === @file_put_contents( $manifest_path, $json, LOCK_EX ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			return new WP_Error( 'perdita_backups_manifest', __( 'The backup manifest could not be written.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_manifest', __( 'Perdita couldn\'t write the backup manifest.', 'perdita-core' ) );
 		}
 
 		return $base;
@@ -543,7 +543,7 @@ class Perdita_Backups {
 		$tables = $wpdb->get_col( 'SHOW TABLES' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		if ( empty( $tables ) ) {
 			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-			return new WP_Error( 'perdita_backups_no_tables', __( 'No database tables were found to back up.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_no_tables', __( 'Perdita found no database tables to back up.', 'perdita-core' ) );
 		}
 
 		foreach ( $tables as $table ) {
@@ -610,18 +610,18 @@ class Perdita_Backups {
 	 */
 	private function export_files( $path ) {
 		if ( ! class_exists( 'ZipArchive' ) ) {
-			return new WP_Error( 'perdita_backups_no_zip', __( 'The PHP ZipArchive extension is not available, so a files backup cannot be created. A database-only backup still works.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_no_zip', __( 'PHP\'s ZipArchive extension isn\'t available, so Perdita can\'t create a files backup. A database-only backup still works.', 'perdita-core' ) );
 		}
 
 		$source = defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : ( ABSPATH . 'wp-content' );
 		$source = untrailingslashit( $source );
 		if ( ! is_dir( $source ) ) {
-			return new WP_Error( 'perdita_backups_no_source', __( 'The wp-content directory could not be found.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_no_source', __( 'Perdita couldn\'t find the wp-content directory.', 'perdita-core' ) );
 		}
 
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) {
-			return new WP_Error( 'perdita_backups_zip_open', __( 'The backup archive could not be created.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_zip_open', __( 'Perdita couldn\'t create the backup archive.', 'perdita-core' ) );
 		}
 
 		$backups_dir = self::dir();
@@ -653,7 +653,7 @@ class Perdita_Backups {
 		}
 
 		if ( ! $zip->close() ) {
-			return new WP_Error( 'perdita_backups_zip_close', __( 'The backup archive failed to finalize. The disk may be full.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_zip_close', __( 'Perdita couldn\'t finalize the backup archive. The disk may be full.', 'perdita-core' ) );
 		}
 		return true;
 	}
@@ -753,7 +753,7 @@ class Perdita_Backups {
 		$sql_real = self::safe_path( $base . '.sql' );
 		$zip_real = self::safe_path( $base . '.zip' );
 		if ( '' === $sql_real && '' === $zip_real ) {
-			return new WP_Error( 'perdita_backups_restore_missing', __( 'That backup set could not be found on disk.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_restore_missing', __( 'Perdita couldn\'t find that backup set on disk.', 'perdita-core' ) );
 		}
 
 		// Step 1: automatic pre-restore snapshot. If this fails, do not proceed,
@@ -764,7 +764,7 @@ class Perdita_Backups {
 				'perdita_backups_restore_snapshot',
 				sprintf(
 					/* translators: %s: underlying error message. */
-					__( 'Restore was stopped before any change because the automatic pre-restore snapshot failed: %s', 'perdita-core' ),
+					__( 'Perdita stopped the restore before it changed anything, because it couldn\'t take the automatic pre-restore snapshot: %s', 'perdita-core' ),
 					$snapshot->get_error_message()
 				)
 			);
@@ -813,7 +813,7 @@ class Perdita_Backups {
 			'perdita_backups_restore_failed',
 			sprintf(
 				/* translators: 1: step name, 2: underlying message, 3: snapshot base name. */
-				__( 'Restore failed during the %1$s step: %2$s The site may be partly changed. Your automatic pre-restore snapshot is saved as "%3$s" so you can roll back.', 'perdita-core' ),
+				__( 'The restore failed during the %1$s step: %2$s Perdita may have changed part of the site. Perdita saved your automatic pre-restore snapshot as "%3$s" so you can roll back.', 'perdita-core' ),
 				$step,
 				$error->get_error_message(),
 				$snapshot
@@ -836,7 +836,7 @@ class Perdita_Backups {
 
 		$fh = @fopen( $sql_path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
 		if ( false === $fh ) {
-			return new WP_Error( 'perdita_backups_import_open', __( 'The database dump could not be opened for reading.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_import_open', __( 'Perdita couldn\'t open the database dump for reading.', 'perdita-core' ) );
 		}
 
 		$statement = '';
@@ -885,7 +885,7 @@ class Perdita_Backups {
 						'perdita_backups_import_query',
 						sprintf(
 							/* translators: %s: database error. */
-							__( 'A database statement failed: %s', 'perdita-core' ),
+							__( 'Perdita hit an error in a database statement: %s', 'perdita-core' ),
 							$err
 						)
 					);
@@ -906,12 +906,12 @@ class Perdita_Backups {
 	 */
 	private function import_files( $zip_path ) {
 		if ( ! class_exists( 'ZipArchive' ) ) {
-			return new WP_Error( 'perdita_backups_no_zip', __( 'The PHP ZipArchive extension is not available, so files cannot be restored.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_no_zip', __( 'PHP\'s ZipArchive extension isn\'t available, so Perdita can\'t restore files.', 'perdita-core' ) );
 		}
 
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $zip_path ) ) {
-			return new WP_Error( 'perdita_backups_import_zip', __( 'The backup archive could not be opened.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_import_zip', __( 'Perdita couldn\'t open the backup archive.', 'perdita-core' ) );
 		}
 
 		// Archive paths are stored relative to ABSPATH as wp-content/... so we
@@ -922,7 +922,7 @@ class Perdita_Backups {
 		$zip->close();
 
 		if ( ! $ok ) {
-			return new WP_Error( 'perdita_backups_import_extract', __( 'The backup archive could not be extracted. Check file permissions and free disk space.', 'perdita-core' ) );
+			return new WP_Error( 'perdita_backups_import_extract', __( 'Perdita couldn\'t extract the backup archive. Check file permissions and free disk space.', 'perdita-core' ) );
 		}
 		return true;
 	}
@@ -1006,7 +1006,7 @@ class Perdita_Backups {
 
 		$base = isset( $_POST['base'] ) ? sanitize_text_field( wp_unslash( $_POST['base'] ) ) : '';
 		$ok   = $this->delete_set( $base );
-		$this->redirect_notice( $ok ? 'deleted' : 'error', $ok ? '' : __( 'That backup could not be deleted.', 'perdita-core' ) );
+		$this->redirect_notice( $ok ? 'deleted' : 'error', $ok ? '' : __( 'Perdita couldn\'t delete that backup.', 'perdita-core' ) );
 	}
 
 	/**
@@ -1057,13 +1057,13 @@ class Perdita_Backups {
 		$requested = isset( $_GET['file'] ) ? sanitize_text_field( wp_unslash( $_GET['file'] ) ) : '';
 		$real      = self::safe_path( $requested );
 		if ( '' === $real || ! is_file( $real ) ) {
-			wp_die( esc_html__( 'That file could not be found.', 'perdita-core' ) );
+			wp_die( esc_html__( 'Perdita couldn\'t find that file.', 'perdita-core' ) );
 		}
 
 		// Only ever our own backup artifacts, by extension.
 		$ext = strtolower( pathinfo( $real, PATHINFO_EXTENSION ) );
 		if ( ! in_array( $ext, array( 'sql', 'zip', 'json' ), true ) ) {
-			wp_die( esc_html__( 'That file type cannot be downloaded.', 'perdita-core' ) );
+			wp_die( esc_html__( 'Perdita can\'t download that file type.', 'perdita-core' ) );
 		}
 
 		$size = (int) filesize( $real );

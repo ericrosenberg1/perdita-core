@@ -869,7 +869,7 @@ class Perdita_Sales {
 	private function create_stripe_session( $order_id, array $totals, $email ) {
 		$secret = self::secret_key();
 		if ( '' === $secret ) {
-			return new WP_Error( 'no_key', __( 'The store is not configured for payments yet. Please contact the site owner.', 'perdita-core' ) );
+			return new WP_Error( 'no_key', __( 'This store has no payment setup yet. Please contact the site owner.', 'perdita-core' ) );
 		}
 
 		$currency = strtolower( self::currency() );
@@ -1890,7 +1890,7 @@ class Perdita_Sales {
 			return $this->render_success();
 		}
 		if ( 'cancel' === $flag ) {
-			return '<p class="perdita-sales-notice">' . esc_html__( 'Your payment was cancelled. Your cart is still here whenever you are ready.', 'perdita-core' ) . '</p>';
+			return '<p class="perdita-sales-notice">' . esc_html__( 'You cancelled your payment. Your cart is still here whenever you\'re ready.', 'perdita-core' ) . '</p>';
 		}
 
 		$totals = $this->compute_totals();
@@ -1929,7 +1929,7 @@ class Perdita_Sales {
 		$out .= '</ul>';
 
 		$out .= '<button type="submit" class="perdita-sales-btn perdita-sales-pay">' . esc_html__( 'Pay now', 'perdita-core' ) . '</button>';
-		$out .= '<p class="perdita-sales-secure">' . esc_html__( 'Payment is handled securely by Stripe. Your card details never touch this site.', 'perdita-core' ) . '</p>';
+		$out .= '<p class="perdita-sales-secure">' . esc_html__( 'Stripe handles your payment securely. Your card details never touch this site.', 'perdita-core' ) . '</p>';
 		$out .= '</form>';
 		return $out;
 	}
@@ -1979,14 +1979,14 @@ class Perdita_Sales {
 		if ( 'paid' !== $status ) {
 			// Payment confirmation arrives via the webhook, which may lag the
 			// redirect by a moment.
-			return '<p class="perdita-sales-notice">' . esc_html__( 'Thanks. Your payment is being confirmed. You will get an email receipt shortly.', 'perdita-core' ) . '</p>';
+			return '<p class="perdita-sales-notice">' . esc_html__( 'Thanks. We\'re confirming your payment. You\'ll get an email receipt shortly.', 'perdita-core' ) . '</p>';
 		}
 
 		// Paid: clear the cart and show downloads.
 		$this->clear_cart();
 
 		$out  = '<div class="perdita-sales-success">';
-		$out .= '<p>' . esc_html__( 'Thank you. Your payment was received and your order is confirmed.', 'perdita-core' ) . '</p>';
+		$out .= '<p>' . esc_html__( 'Thank you. We received your payment and confirmed your order.', 'perdita-core' ) . '</p>';
 
 		$links = $this->digital_links_for_order( $order_id );
 		if ( ! empty( $links ) ) {

@@ -76,9 +76,9 @@ class Perdita_Forms_Admin {
 		$connected  = ! empty( $s['turnstile_site_key'] ) && ! empty( $s['turnstile_secret_key'] );
 		$settings_url = admin_url( 'edit.php?post_type=' . Perdita_Forms::CPT . '&page=perdita-forms-settings' );
 		if ( $connected ) {
-			echo '<p style="color:#007017;">&#10003; ' . esc_html__( 'Cloudflare Turnstile is connected.', 'perdita-core' ) . '</p>';
+			echo '<p style="color:#007017;">&#10003; ' . esc_html__( 'You connected Cloudflare Turnstile.', 'perdita-core' ) . '</p>';
 		} else {
-			echo '<p>' . esc_html__( 'Cloudflare Turnstile (a free CAPTCHA) is not connected yet. Every form is still protected by a honeypot, a nonce, and rate limiting.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'You haven\'t connected Cloudflare Turnstile (a free CAPTCHA) yet. A honeypot, a nonce, and rate limiting still protect every form.', 'perdita-core' ) . '</p>';
 		}
 		echo '<p><a href="' . esc_url( $settings_url ) . '" class="button">' . esc_html__( 'Manage spam protection', 'perdita-core' ) . '</a></p>';
 		echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
@@ -94,7 +94,7 @@ class Perdita_Forms_Admin {
 		$cfg    = $this->forms->config( $post->ID );
 		$types  = Perdita_Forms::field_types();
 		?>
-		<p class="description"><?php esc_html_e( 'Add the fields people fill in. The field name is used in emails and must be unique (lowercase, no spaces).', 'perdita-core' ); ?></p>
+		<p class="description"><?php esc_html_e( 'Add the fields people fill in. Perdita uses the field name in emails, so make each name unique (lowercase, no spaces).', 'perdita-core' ); ?></p>
 		<table class="widefat perdita-fields perdita-stack">
 			<thead><tr>
 				<th><?php esc_html_e( 'Type', 'perdita-core' ); ?></th>
@@ -280,7 +280,7 @@ class Perdita_Forms_Admin {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		echo '<h2>' . esc_html__( 'Spam protection: Cloudflare Turnstile', 'perdita-core' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Turnstile is a free, privacy-friendly CAPTCHA that stops bots without puzzles. Create a free widget at Cloudflare, then paste the two keys here. Leave both blank to turn it off. Your forms are always protected by a honeypot, a nonce, and rate limiting even without Turnstile.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Turnstile is a free, privacy-friendly CAPTCHA that stops bots without puzzles. Create a free widget at Cloudflare, then paste the two keys here. Leave both blank to turn it off. A honeypot, a nonce, and rate limiting always protect your forms, even without Turnstile.', 'perdita-core' ) . '</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="perdita_forms_settings" />';
 		wp_nonce_field( 'perdita_forms_settings' );
@@ -290,7 +290,7 @@ class Perdita_Forms_Admin {
 		if ( $has_secret ) {
 			echo ' <label style="margin-left:8px;"><input type="checkbox" name="turnstile_secret_clear" value="1" /> ' . esc_html__( 'Remove', 'perdita-core' ) . '</label>';
 		}
-		echo '<p class="description">' . esc_html__( 'The secret key is encrypted before it is saved, so it is not readable in a database export.', 'perdita-core' ) . '</p></td></tr>';
+		echo '<p class="description">' . esc_html__( 'Perdita encrypts the secret key before saving it, so you can\'t read it in a database export.', 'perdita-core' ) . '</p></td></tr>';
 		echo '</table>';
 		submit_button( __( 'Save settings', 'perdita-core' ) );
 		echo '</form></div>';

@@ -160,7 +160,7 @@ class Perdita_Pagespeed_Admin {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'PageSpeed Insights', 'perdita-core' ); ?></h1>
 			<p class="description" style="max-width:720px;">
-				<?php esc_html_e( 'See your Core Web Vitals and a Lighthouse performance score straight from Google, so a caching or performance change has a number to point at instead of a guess. This reads a public Google API about your site\'s own public pages: no visitor data leaves your site.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'See your Core Web Vitals and a Lighthouse performance score straight from Google, so you have a number to point at, not a guess, after a caching or performance change. Perdita reads a public Google API about your site\'s own public pages and sends no visitor data.', 'perdita-core' ); ?>
 			</p>
 
 			<?php if ( $saved ) : ?>
@@ -201,7 +201,7 @@ class Perdita_Pagespeed_Admin {
 								</label>
 							<?php endif; ?>
 							<p class="description">
-								<?php esc_html_e( 'The key is encrypted before it is saved, so a database backup alone does not reveal it. Type a new value only when you want to change it.', 'perdita-core' ); ?>
+								<?php esc_html_e( 'Perdita encrypts the key before saving it, so you can\'t read it from a database backup alone. To change it, type a new value.', 'perdita-core' ); ?>
 							</p>
 						</td>
 					</tr>
@@ -255,7 +255,7 @@ class Perdita_Pagespeed_Admin {
 					);
 					?>
 				</li>
-				<li><?php esc_html_e( 'Create an API key under APIs & Services, Credentials. Optionally restrict it to only the PageSpeed Insights API, so it cannot be used for anything else if it ever leaks.', 'perdita-core' ); ?></li>
+				<li><?php esc_html_e( 'Create an API key under APIs & Services, Credentials. Optionally restrict it to only the PageSpeed Insights API, so no one can use it for anything else if it leaks.', 'perdita-core' ); ?></li>
 				<li><?php esc_html_e( 'Paste the key into the field below and save.', 'perdita-core' ); ?></li>
 			</ol>
 		</div>

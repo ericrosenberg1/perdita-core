@@ -60,7 +60,7 @@ class Perdita_Switch_Source_WP_Fastest_Cache extends Perdita_Switch_Caching_Sour
 
 		$this->plan_exclusions();
 		$this->plan_cdn();
-		$this->note( __( 'In WP Fastest Cache, you set the lifetime as a cron schedule, and the schedule stays behind when you deactivate the plugin. You keep Perdita\'s 10-hour lifetime unless you change the setting.', 'perdita-core' ) );
+		$this->note( __( 'In WP Fastest Cache, you set the lifetime as a cron schedule, and you leave that schedule behind when you deactivate the plugin. You keep Perdita\'s 10-hour lifetime unless you change the setting.', 'perdita-core' ) );
 		return $this->finish();
 	}
 

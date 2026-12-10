@@ -303,10 +303,10 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		}
 		$now = Perdita_Security::get_settings();
 		if ( ! empty( $now['firewall'] ) ) {
-			$this->note( __( 'Perdita\'s firewall is already on, so the import leaves its mode and rules as you set them.', 'perdita-core' ) );
+			$this->note( __( 'Perdita\'s firewall is already on, so Perdita leaves its mode and rules as you set them.', 'perdita-core' ) );
 			return;
 		}
-		$monitor = __( 'The firewall starts in monitor mode. It logs what it would block and blocks nothing. You can switch it to block on Perdita, Security after a few days of clean logs.', 'perdita-core' );
+		$monitor = __( 'Perdita starts the firewall in monitor mode. It logs what it would block and blocks nothing. You can switch it to block on Perdita, Security after a few days of clean logs.', 'perdita-core' );
 		$this->offer( $setting, true, 'firewall', true, __( 'Firewall', 'perdita-core' ), array( 'note' => trim( $why . ' ' . $monitor ) ) );
 		$this->offer( $setting, 'monitor', 'firewall_mode', 'monitor', __( 'Firewall mode', 'perdita-core' ) );
 		$names = array(
@@ -333,10 +333,10 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 */
 	protected function pro_row( $what, $setting, $found ) {
 		$why = array(
-			'blocklist' => __( 'Perdita Pro keeps an IP block list, so you can add these addresses there.', 'perdita-core' ),
+			'blocklist' => __( 'Perdita Pro keeps an IP block list where you can add these addresses.', 'perdita-core' ),
 			'country'   => __( 'Perdita Pro blocks countries.', 'perdita-core' ),
 			'2fa'       => __( 'Perdita Pro adds two-factor login. Each user sets it up again, because you can\'t copy a second factor safely.', 'perdita-core' ),
-			'rules'     => __( 'Perdita Pro takes custom firewall rules, so you can add this one there.', 'perdita-core' ),
+			'rules'     => __( 'Perdita Pro takes custom firewall rules, so you can add this rule in Pro.', 'perdita-core' ),
 			'login_url' => __( 'Perdita Pro can hide the login URL.', 'perdita-core' ),
 			'audit'     => __( 'Perdita Pro keeps an audit log.', 'perdita-core' ),
 			'rate'      => __( 'Perdita Pro limits requests per minute.', 'perdita-core' ),
@@ -355,7 +355,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @param string $setting Setting name in the other plugin.
 	 */
 	protected function offer_turnstile( $setting ) {
-		$this->offer( $setting, true, 'login_turnstile', true, __( 'Cloudflare Turnstile on login', 'perdita-core' ), array( 'note' => __( 'You add your Turnstile keys in Perdita, Forms. The import doesn\'t copy keys, and the check stays off until the keys are there.', 'perdita-core' ) ) );
+		$this->offer( $setting, true, 'login_turnstile', true, __( 'Cloudflare Turnstile on login', 'perdita-core' ), array( 'note' => __( 'Add your Turnstile keys in Perdita, Forms. Perdita doesn\'t copy keys in the import, and the check stays off until you add them.', 'perdita-core' ) ) );
 	}
 
 	/* ---------- reading the other plugin's data ---------- */

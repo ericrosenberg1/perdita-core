@@ -140,7 +140,7 @@ class Perdita_Analytics {
 	 */
 	public static function default_message( $model ) {
 		if ( self::MODEL_OPT_OUT === $model ) {
-			return __( 'We use cookies to see how the site is used. You can opt out anytime.', 'perdita-core' );
+			return __( 'We use cookies to see how visitors use the site. You can opt out at any time.', 'perdita-core' );
 		}
 		return __( 'We use cookies to understand how visitors use this site. You can accept or decline analytics cookies.', 'perdita-core' );
 	}

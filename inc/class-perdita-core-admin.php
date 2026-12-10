@@ -106,7 +106,7 @@ class Perdita_Core_Admin {
 		}
 		?>
 		<h2><?php esc_html_e( 'Modules', 'perdita-core' ); ?></h2>
-		<p><?php esc_html_e( 'Turn Perdita\'s features on or off. Each module only loads its code when it is on, and only on the requests that need it, so a site stays light no matter how many you enable. When a module is off, its menu and its code do not load at all.', 'perdita-core' ); ?></p>
+		<p><?php esc_html_e( 'Turn Perdita\'s features on or off. Perdita loads a module\'s code only when the module is on, and only on the requests that need it, so your site stays light no matter how many modules you enable. When a module is off, Perdita loads neither its menu nor its code.', 'perdita-core' ); ?></p>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
 			<?php wp_nonce_field( self::ACTION ); ?>

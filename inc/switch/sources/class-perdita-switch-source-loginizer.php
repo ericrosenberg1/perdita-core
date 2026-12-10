@@ -80,7 +80,7 @@ class Perdita_Switch_Source_Loginizer extends Perdita_Switch_Security_Source {
 		);
 		$this->offer_allowlist( __( 'Whitelist IP', 'perdita-core' ), self::list_rows( 'loginizer_whitelist' ) );
 		if ( ! empty( $o['trusted_ips'] ) ) {
-			$this->unsupported( __( 'Allow only whitelisted IPs to log in', 'perdita-core' ), true, __( 'Perdita can\'t limit login to a list of addresses. Your whitelist is imported as the addresses that are never locked out.', 'perdita-core' ) );
+			$this->unsupported( __( 'Allow only whitelisted IPs to log in', 'perdita-core' ), true, __( 'Perdita can\'t limit login to a list of addresses. Perdita imports your whitelist as the addresses it never locks out.', 'perdita-core' ) );
 		}
 		$black = self::list_rows( 'loginizer_blacklist' );
 		if ( $black ) {

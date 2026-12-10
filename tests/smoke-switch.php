@@ -756,7 +756,7 @@ if ( $pdsw_stub_exists ) {
 	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && Perdita_Switch::state( 'wp-super-cache' )['reactivated'], 'handler: Reactivate turns it back on' );
 	$ok( is_plugin_active( 'pdsw-addon-stub/pdsw-addon-stub.php' ) && false !== strpos( rawurldecode( str_replace( '+', ' ', $pdsw_out ) ), 'Reactivated WP Super Cache and Pdsw Addon Stub.' ), 'reactivate: the add-on comes back on with the plugin, and the message names both' );
 	$ok( $pdsw_ours && ! is_file( Perdita_Switch_Leftovers::dropin_path() ), 'reactivate: Perdita\'s drop-in steps aside first, so the plugin can write its own' );
-	$ok( false !== strpos( rawurldecode( str_replace( '+', ' ', $pdsw_out ) ), 'own cache was switched off when you deactivated' ), 'reactivate: the message says to switch WP Super Cache\'s cache back on' );
+	$ok( false !== strpos( rawurldecode( str_replace( '+', ' ', $pdsw_out ) ), 'turned off its own cache when you deactivated' ), 'reactivate: the message says to switch WP Super Cache\'s cache back on' );
 	$pdsw_fix = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'dropin' );
 	$ok( ! $pdsw_fix['ok'], 'leftovers: nothing is removed while the plugin is active again' );
 

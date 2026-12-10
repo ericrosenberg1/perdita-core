@@ -126,7 +126,7 @@ class Perdita_MCP_Admin {
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'MCP Server', 'perdita-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Let Claude, ChatGPT, or any MCP-compatible AI client manage this site directly from a chat conversation. It can read and write posts and pages, search content, and check site status, all limited to what your connected WordPress account is allowed to do.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Let Claude, ChatGPT, or any MCP-compatible AI client manage this site directly from a chat conversation. It can read and write posts and pages, search content, and check site status, all within what your connected WordPress account can do.', 'perdita-core' ) . '</p>';
 
 		$this->render_notices();
 
@@ -185,7 +185,7 @@ class Perdita_MCP_Admin {
 	private function render_new_key( $key ) {
 		echo '<div class="notice notice-warning" style="padding:16px;">';
 		echo '<h2 id="perdita-mcp-new-key-heading" style="margin-top:0;">' . esc_html__( 'Your new API key', 'perdita-core' ) . '</h2>';
-		echo '<p><strong>' . esc_html__( 'Copy this key now. For your security, it will not be shown again.', 'perdita-core' ) . '</strong></p>';
+		echo '<p><strong>' . esc_html__( 'Copy this key now. For your security, Perdita won\'t show it again.', 'perdita-core' ) . '</strong></p>';
 		echo '<input type="text" readonly="readonly" onclick="this.select();" aria-labelledby="perdita-mcp-new-key-heading" value="' . esc_attr( $key ) . '" class="large-text code" style="font-size:14px;" />';
 		echo '</div>';
 	}
@@ -214,21 +214,21 @@ class Perdita_MCP_Admin {
 					$when
 				)
 			) . '</p>';
-			echo '<p class="description">' . esc_html__( 'Only the key\'s one-way hash is stored. It cannot be displayed again, only replaced or revoked.', 'perdita-core' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'Perdita stores only the key\'s one-way hash, so it can\'t show the key again. You can replace or revoke the key.', 'perdita-core' ) . '</p>';
 		} else {
-			echo '<p>' . esc_html__( 'No API key has been generated yet.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'You haven\'t generated an API key yet.', 'perdita-core' ) . '</p>';
 		}
 
 		echo '<p>';
 
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block; margin-right:8px;" onsubmit="return ' . ( $has_key ? 'confirm(' . esc_attr( wp_json_encode( __( 'Generate a new key? The current key will stop working immediately.', 'perdita-core' ) ) ) . ')' : 'true' ) . ';">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block; margin-right:8px;" onsubmit="return ' . ( $has_key ? 'confirm(' . esc_attr( wp_json_encode( __( 'Generate a new key? Perdita revokes the current key immediately.', 'perdita-core' ) ) ) . ')' : 'true' ) . ';">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_GENERATE ) . '" />';
 		wp_nonce_field( self::ACTION_GENERATE );
 		submit_button( $has_key ? __( 'Regenerate key', 'perdita-core' ) : __( 'Generate API key', 'perdita-core' ), 'primary', 'submit', false );
 		echo '</form>';
 
 		if ( $has_key ) {
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Revoke the API key? Any connected AI client will stop working until a new key is generated and reconfigured.', 'perdita-core' ) ) ) . ');">';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;" onsubmit="return confirm(' . esc_attr( wp_json_encode( __( 'Revoke the API key? You\'ll need to generate a new key and reconfigure every connected AI client.', 'perdita-core' ) ) ) . ');">';
 			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_REVOKE ) . '" />';
 			wp_nonce_field( self::ACTION_REVOKE );
 			submit_button( __( 'Revoke key', 'perdita-core' ), 'delete', 'submit', false );
@@ -328,7 +328,7 @@ class Perdita_MCP_Admin {
 
 		echo '<div class="card" style="max-width:760px;border-left:4px solid #3f6b5e;margin-top:24px;padding:1px 20px;">';
 		echo '<h2>' . esc_html__( 'One-click connect from claude.ai or ChatGPT', 'perdita-core' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Instead of generating and pasting an API key, an AI client that supports remote MCP servers with OAuth can connect with one click. It sends you through a normal WordPress login (if you are not already signed in) and a consent screen, then connects using your own account\'s permissions.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Instead of generating and pasting an API key, you can connect an AI client that supports remote MCP servers with OAuth in one click. Perdita sends you through a normal WordPress login (if you haven\'t already signed in) and a consent screen, then connects with your own account\'s permissions.', 'perdita-core' ) . '</p>';
 
 		echo '<h3 id="perdita-mcp-oauth-issuer-heading">' . esc_html__( 'Authorization server URL', 'perdita-core' ) . '</h3>';
 		echo '<p class="description">' . esc_html__( 'Most clients discover this automatically from the server URL above. Paste this into a client that asks for the authorization server address directly.', 'perdita-core' ) . '</p>';

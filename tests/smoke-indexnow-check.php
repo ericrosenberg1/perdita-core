@@ -106,18 +106,18 @@ $ok( 'The key file is reachable and returns the key.' === $inc_r['msg'], 'indexn
 // 3. A page cache or security layer answers the URL with HTML instead.
 $inc_answer = array( 200, "<!DOCTYPE html>\n<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>", array( 'content-type' => 'text/html' ) );
 $inc_r      = $inc_run();
-$ok( 0 === strpos( $inc_r['msg'], 'The key file did not verify (HTTP 200, body starts "<!DOCTYPE html>' ) && false !== strpos( $inc_r['msg'], 'A cache or security layer may be answering that URL' ), 'indexnow check: an HTML body on a 200 is reported with the status and the first characters, and names the likely cause' );
+$ok( 0 === strpos( $inc_r['msg'], 'Perdita couldn\'t verify the key file (HTTP 200, body starts "<!DOCTYPE html>' ) && false !== strpos( $inc_r['msg'], 'Something else may be answering that URL' ), 'indexnow check: an HTML body on a 200 is reported with the status and the first characters, and names the likely cause' );
 $ok( false === strpos( $inc_r['msg'], 'Checking your browser' ), 'indexnow check: the body excerpt is cut at 40 characters, so a long interstitial does not flood the notice' );
 
 // 4. The host returns an error status.
 $inc_answer = array( 503, 'Service Unavailable', array() );
 $inc_r      = $inc_run();
-$ok( 0 === strpos( $inc_r['msg'], 'The key file did not verify (HTTP 503, body starts "Service Unavailable")' ), 'indexnow check: a 503 is reported with its status and body' );
+$ok( 0 === strpos( $inc_r['msg'], 'Perdita couldn\'t verify the key file (HTTP 503, body starts "Service Unavailable")' ), 'indexnow check: a 503 is reported with its status and body' );
 
 // 5. The right key under a different case does not verify: the protocol compares bytes.
 $inc_answer = array( 200, strtoupper( $inc_key ), array( 'content-type' => 'text/plain' ) );
 $inc_r      = $inc_run();
-$ok( 0 === strpos( $inc_r['msg'], 'The key file did not verify (HTTP 200' ), 'indexnow check: the key must come back byte for byte, an upper-cased copy fails' );
+$ok( 0 === strpos( $inc_r['msg'], 'Perdita couldn\'t verify the key file (HTTP 200' ), 'indexnow check: the key must come back byte for byte, an upper-cased copy fails' );
 
 // 6. No connection at all.
 $inc_answer = new WP_Error( 'http_request_failed', 'cURL error 6: Could not resolve host' );

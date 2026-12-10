@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'pagespeed',
 	'label'       => __( 'PageSpeed Insights', 'perdita-core' ),
-	'description' => __( 'Core Web Vitals and a performance score for your homepage, straight from Google PageSpeed Insights. See a toggle\'s real effect instead of guessing.', 'perdita-core' ),
+	'description' => __( 'Core Web Vitals and a performance score for your homepage, straight from Google PageSpeed Insights. See a toggle\'s effect instead of guessing.', 'perdita-core' ),
 	'group'       => 'performance',
 	'default'     => false,
 	'contexts'    => array( 'admin' ),
