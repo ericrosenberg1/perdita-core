@@ -6,4 +6,5 @@
 * Hardened product file delivery.
 * Hardened database queries and request checks.
 * Added an llms.txt conflict warning.
+* Stopped manual IndexNow sends on a hidden site.
 * Listed external services in the readme.

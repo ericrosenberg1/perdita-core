@@ -87,11 +87,12 @@ Fixes merged to main since the last release go here, one `readme.txt` line each.
 Merged 2026-12-10 with the wordpress.org compliance pass. The directory's own lines are already in `bin/wporg-changelog/0.19.40-beta.txt`, so rename that file if the next version gets another number.
 
 * Security: when an AI client sends a bad connect request, Perdita shows an error page on your site and never sends the visitor to the client's address before you click Allow or Deny.
-* Security: Perdita refuses to deliver a product file from its backup, cache, and Switch backup folders, and only an administrator can type a file path for a product.
+* Security: Perdita refuses to deliver a product file from its backup, cache, and Switch backup folders, or a PHP, SQL, log, or server config file, and only an administrator can type a file path for a product.
 * Security: Perdita passes every table name to the database as a placeholder and checks 9 more request values.
 * New: Perdita warns you on the SEO Tools tab when a physical llms.txt in the site root shadows the file Perdita serves.
 * Change: Analytics says what each consent setting does and asks you to check your own legal obligations.
 * Change: Perdita's LiteSpeed self-test follows WordPress's https_local_ssl_verify filter.
+* Change: the IndexNow Submit button and `wp perdita indexnow submit` send nothing while you discourage search engines, and tell you why.
 * Change: Perdita Core's readme lists each outside service with its terms and privacy links.
 
 ## Tests
