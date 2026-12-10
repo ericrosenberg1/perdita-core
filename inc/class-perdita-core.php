@@ -200,6 +200,73 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * A test's override for is_directory_build(), or null for none.
+	 *
+	 * @var bool|null
+	 */
+	private static $directory_build_override = null;
+
+	/**
+	 * Whether this is the wordpress.org directory build. bin/build-release.sh
+	 * --wporg removes the self-hosted updater and every region between
+	 * its strip markers, so the missing updater file is the signal, the
+	 * same one the theme's Perdita::is_directory_build() reads.
+	 *
+	 * Code that behaves differently in the directory build branches on this,
+	 * and only the self-hosted branch sits between strip markers, so the
+	 * source suite can run the directory branch too.
+	 *
+	 * @return bool
+	 */
+	public static function is_directory_build() {
+		if ( null !== self::$directory_build_override ) {
+			return self::$directory_build_override;
+		}
+		return ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' );
+	}
+
+	/**
+	 * Tests only: make is_directory_build() answer $flag, or pass null to
+	 * read the build again.
+	 *
+	 * @param bool|null $flag Forced answer, or null.
+	 */
+	public static function force_directory_build( $flag ) {
+		self::$directory_build_override = null === $flag ? null : (bool) $flag;
+	}
+
+	/**
+	 * Whether a notice limited to a few screens may print on this one. The
+	 * self-hosted build prints its notices everywhere it always has. The
+	 * directory build keeps them to the Dashboard, the Plugins screen, and
+	 * the screens whose id holds one of $ours.
+	 *
+	 * @param string[] $ours Screen id fragments where the notice matters.
+	 * @return bool
+	 */
+	public static function notice_screen_ok( array $ours = array() ) {
+		// wporg-strip:start
+		if ( ! self::is_directory_build() ) {
+			return true;
+		}
+		// wporg-strip:end
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen ) {
+			return false;
+		}
+		$id = (string) $screen->id;
+		if ( in_array( $id, array( 'dashboard', 'plugins', 'dashboard-network', 'plugins-network' ), true ) ) {
+			return true;
+		}
+		foreach ( $ours as $fragment ) {
+			if ( '' !== $fragment && false !== strpos( $id, $fragment ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The theme has to be 0.17.0-alpha or newer, the first version that no
 	 * longer declares Perdita_Modules, Perdita_SEO_Store, Perdita_Shortcodes
 	 * and Perdita_Section itself. Booting this plugin against an older theme
@@ -477,7 +544,9 @@ final class Perdita_Core {
 		if ( class_exists( 'Perdita_Caching' ) && is_callable( array( 'Perdita_Caching', 'remove_litespeed' ) ) ) {
 			Perdita_Caching::remove_litespeed();
 		}
+		// wporg-strip:start
 		delete_transient( 'perdita_core_update_manifest' );
+		// wporg-strip:end
 	}
 
 	/**
@@ -562,6 +631,7 @@ final class Perdita_Core {
 		// do_shortcode too).
 		$this->shortcodes = new Perdita_Shortcodes( $this->settings );
 
+		// wporg-strip:start
 		// Self-hosted updates. Only built where an update can actually be
 		// checked or installed, and only when the file is present: a
 		// wordpress.org build omits it entirely (see bin/build-release.sh
@@ -574,6 +644,7 @@ final class Perdita_Core {
 				new Perdita_Core_Updater();
 			}
 		}
+		// wporg-strip:end
 
 		// Perdita_Section registers a REST route AND the block editor's
 		// script enqueue. REST_REQUEST is not defined until parse_request,
