@@ -107,9 +107,16 @@ class Perdita_Sales_Admin {
 		echo '<tr class="perdita-sales-digital"><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-file-id" name="perdita_sales_file_id" value="' . esc_attr( (string) $file_id ) . '" class="small-text" /> ';
 		echo '<span class="description">' . esc_html__( 'Media library attachment ID of the file to deliver.', 'perdita-core' ) . '</span>';
-		echo '<p><label for="perdita-sales-file-path">' . esc_html__( 'Or a file path inside your uploads folder', 'perdita-core' ) . '</label><br />';
-		echo '<input type="text" id="perdita-sales-file-path" name="perdita_sales_file_path" value="' . esc_attr( $file_path ) . '" class="large-text" placeholder="e.g. downloads/my-book.pdf" />';
-		echo '<span class="description">' . esc_html__( 'Only used when no attachment ID is set. The file must live inside the uploads folder.', 'perdita-core' ) . '</span></p>';
+		// Only an administrator may name a file on the server. Anyone else sees
+		// the path an administrator set, with no field to change it.
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<p><label for="perdita-sales-file-path">' . esc_html__( 'Or a file path inside your uploads folder', 'perdita-core' ) . '</label><br />';
+			echo '<input type="text" id="perdita-sales-file-path" name="perdita_sales_file_path" value="' . esc_attr( $file_path ) . '" class="large-text" placeholder="e.g. downloads/my-book.pdf" />';
+			echo '<span class="description">' . esc_html__( 'Only used when no attachment ID is set. The file must live inside the uploads folder, outside Perdita\'s backup and cache folders.', 'perdita-core' ) . '</span></p>';
+		} elseif ( '' !== $file_path ) {
+			echo '<p>' . esc_html__( 'File path inside your uploads folder:', 'perdita-core' ) . ' <code>' . esc_html( $file_path ) . '</code><br />';
+			echo '<span class="description">' . esc_html__( 'Only an administrator can change this path.', 'perdita-core' ) . '</span></p>';
+		}
 		echo '</td></tr>';
 
 		// Stock (physical).
@@ -174,20 +181,50 @@ class Perdita_Sales_Admin {
 		$type = ( 'physical' === $type ) ? 'physical' : 'digital';
 		update_post_meta( $post_id, '_perdita_sales_type', $type );
 
-		$file_id = isset( $_POST['perdita_sales_file_id'] ) ? absint( wp_unslash( $_POST['perdita_sales_file_id'] ) ) : 0;
-		update_post_meta( $post_id, '_perdita_sales_file_id', $file_id );
+		// The file a buyer downloads. A new id must name an attachment, and
+		// one this editor may edit unless they manage the site, so an Author
+		// can't sell a file someone else uploaded. An unchanged id stays as
+		// it is, and 0 clears it.
+		$file_id     = isset( $_POST['perdita_sales_file_id'] ) ? absint( wp_unslash( $_POST['perdita_sales_file_id'] ) ) : 0;
+		$old_file_id = (int) get_post_meta( $post_id, '_perdita_sales_file_id', true );
+		if ( 0 === $file_id || $file_id === $old_file_id || $this->may_attach_file( $file_id ) ) {
+			update_post_meta( $post_id, '_perdita_sales_file_id', $file_id );
+		}
 
-		// Store the file path as a relative-ish string. Strip any traversal now;
-		// the download gate also realpath-confirms containment at delivery time.
-		$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : '';
-		$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
-		update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
+		// The free-text path can name any file under uploads, so only a user
+		// who manages the site may set or change it. Products use the post
+		// capabilities, so an Author can publish one, and a path typed by an
+		// Author once pointed a product at Perdita's database backups. For
+		// anyone else the stored path stays as it is. Store it as a
+		// relative-ish string with any traversal stripped. The download gate,
+		// Perdita_Sales::product_file_path(), still checks the real file at
+		// delivery time.
+		if ( current_user_can( 'manage_options' ) ) {
+			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : '';
+			$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
+			update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
+		}
 
 		$stock = isset( $_POST['perdita_sales_stock'] ) ? absint( wp_unslash( $_POST['perdita_sales_stock'] ) ) : 0;
 		update_post_meta( $post_id, '_perdita_sales_stock', $stock );
 
 		$shipping = isset( $_POST['perdita_sales_shipping'] ) ? Perdita_Sales::price_amount( wp_unslash( $_POST['perdita_sales_shipping'] ) ) : 0.0;
 		update_post_meta( $post_id, '_perdita_sales_shipping', $shipping );
+	}
+
+	/**
+	 * Whether the current user may make an attachment a product's file: it
+	 * must be an attachment, and an editor who doesn't manage the site must
+	 * be able to edit it.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 * @return bool
+	 */
+	private function may_attach_file( $attachment_id ) {
+		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+			return false;
+		}
+		return current_user_can( 'manage_options' ) || current_user_can( 'edit_post', $attachment_id );
 	}
 
 	/**

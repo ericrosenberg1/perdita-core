@@ -404,10 +404,111 @@ class Perdita_Sales {
 	}
 
 	/**
+	 * Folders under uploads where Perdita and Perdita Pro keep private files,
+	 * keyed by the constant that names each one. The value is the folder name
+	 * to use when that module's class isn't loaded on this request (Switch
+	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
+	 * its old files stay). The suite fails when a constant and its fallback
+	 * drift apart. An empty key has no constant: perdita-cache comes from
+	 * Perdita_Caching::cache_dir().
+	 *
+	 * - perdita-backups: database dumps and file archives from Backups.
+	 * - perdita-switch-backups: copies of .htaccess and other plugins' config
+	 *   files that Switch to Perdita edited.
+	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
+	 *   and the cache debug log.
+	 * - perdita-forms-pro-uploads: files visitors sent through Perdita Pro's
+	 *   forms.
+	 */
+	const PRIVATE_UPLOAD_DIRS = array(
+		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
+		'Perdita_Switch_Backups::DIR'         => 'perdita-switch-backups',
+		''                                    => 'perdita-cache',
+		'Perdita_Forms_Pro_Uploads::DIR_NAME' => 'perdita-forms-pro-uploads',
+	);
+
+	/**
+	 * File name parts a product may never deliver. Server scripts, database
+	 * dumps, logs, and server config are never a digital product, and each
+	 * one hands a buyer code, data, or secrets from this site. Every part
+	 * after the first dot counts, so dump.sql.gz and shell.php.pdf are both
+	 * refused.
+	 */
+	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'shtml', 'sql', 'log', 'ini', 'htaccess', 'htpasswd' );
+
+	/**
+	 * Absolute paths, with a trailing slash, of the folders under uploads
+	 * that no product may deliver from.
+	 *
+	 * @return string[]
+	 */
+	public static function private_upload_dirs() {
+		$uploads = wp_get_upload_dir();
+		$base    = trailingslashit( (string) $uploads['basedir'] );
+		$dirs    = array();
+		foreach ( self::PRIVATE_UPLOAD_DIRS as $const => $fallback ) {
+			$name = $fallback;
+			if ( '' !== $const && defined( $const ) ) {
+				$name = (string) constant( $const );
+			} elseif ( '' === $const && class_exists( 'Perdita_Caching' ) ) {
+				$dirs[] = trailingslashit( Perdita_Caching::cache_dir() );
+				continue;
+			}
+			$dirs[] = $base . $name . '/';
+		}
+
+		/**
+		 * Filter the folders a product's file may never come from. Add a folder
+		 * where your site keeps private files under uploads.
+		 *
+		 * @param string[] $dirs Absolute paths, or folder names relative to the uploads folder.
+		 */
+		$dirs = (array) apply_filters( 'perdita_sales_private_upload_dirs', $dirs );
+
+		$out = array();
+		foreach ( $dirs as $dir ) {
+			$dir = wp_normalize_path( trim( (string) $dir ) );
+			if ( '' === trim( $dir, '/' ) ) {
+				continue;
+			}
+			if ( ! path_is_absolute( $dir ) ) {
+				$dir = $base . ltrim( $dir, '/' );
+			}
+			$out[] = trailingslashit( $dir );
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Whether a file's name marks it as something no product may deliver: a
+	 * dotfile (.htaccess, .user.ini, .env) or a refused type anywhere after
+	 * the first dot.
+	 *
+	 * @param string $path File path or name.
+	 * @return bool
+	 */
+	public static function is_refused_file_name( $path ) {
+		$name = strtolower( wp_basename( (string) $path ) );
+		if ( '' === $name || '.' === $name[0] ) {
+			return true;
+		}
+		$parts = explode( '.', $name );
+		array_shift( $parts );
+		return array() !== array_intersect( $parts, self::REFUSED_FILE_EXTENSIONS );
+	}
+
+	/**
 	 * The absolute file path for a digital product's file, or '' when there is
 	 * none. Resolves an attachment id first, then a stored relative/absolute
 	 * path, and always confirms the result is inside the uploads directory. This
 	 * is the security gate that download streaming relies on.
+	 *
+	 * Inside uploads isn't enough. Perdita keeps database dumps and copies of
+	 * config files there too, and anyone who can edit a Product (an Author)
+	 * could once point one at them. So the real path must also sit outside
+	 * every private_upload_dirs() folder and carry no refused file name. The
+	 * gate runs at delivery, whatever the stored meta says, so a value saved
+	 * before this check, or written another way, can't get past it.
 	 *
 	 * @param array $product Product array from self::product().
 	 * @return string Absolute path inside uploads, or '' if invalid.
@@ -420,7 +521,10 @@ class Perdita_Sales {
 		}
 
 		$candidate = '';
-		if ( ! empty( $product['file_id'] ) ) {
+		// Only a real attachment counts. get_attached_file() reads the meta
+		// from any post, and a product should only ever deliver a file the
+		// media library manages.
+		if ( ! empty( $product['file_id'] ) && 'attachment' === get_post_type( (int) $product['file_id'] ) ) {
 			$attached = get_attached_file( (int) $product['file_id'] );
 			if ( $attached ) {
 				$candidate = $attached;
@@ -448,6 +552,30 @@ class Perdita_Sales {
 		$base_slash = trailingslashit( $base );
 		if ( 0 !== strpos( $real, $base_slash ) ) {
 			return '';
+		}
+
+		// The name as stored and the name it resolves to: a symlink called
+		// book.pdf that points at dump.sql is refused, and so is the reverse.
+		if ( self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real ) ) {
+			return '';
+		}
+
+		// Never from a private folder. Compared without letter case, since a
+		// case-insensitive disk (macOS, Windows) resolves PERDITA-BACKUPS/ to
+		// the same files, and against both the folder's real path and its
+		// plain one, in case uploads sits behind a symlink.
+		$real_cmp = strtolower( wp_normalize_path( $real ) );
+		foreach ( self::private_upload_dirs() as $dir ) {
+			$dir_real = realpath( $dir );
+			foreach ( array( $dir, false === $dir_real ? '' : $dir_real ) as $check ) {
+				if ( '' === $check ) {
+					continue;
+				}
+				$check = strtolower( trailingslashit( wp_normalize_path( $check ) ) );
+				if ( 0 === strpos( $real_cmp, $check ) ) {
+					return '';
+				}
+			}
 		}
 		return $real;
 	}
