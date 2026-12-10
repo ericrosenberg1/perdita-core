@@ -272,6 +272,7 @@ class Perdita_Subscriptions {
 			'/subscribe',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: visitors have no login. The proof lives in handle_subscribe(): a signup nonce, a honeypot field, and a per-IP rate limit.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_subscribe' ),
 			)
@@ -288,6 +289,7 @@ class Perdita_Subscriptions {
 			'/unsubscribe',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: a mail client posts here with no login. The proof lives in handle_one_click_unsubscribe(): the unsubscribe token, which exists only in mail sent to that address.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_one_click_unsubscribe' ),
 			)

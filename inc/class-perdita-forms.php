@@ -554,6 +554,7 @@ class Perdita_Forms {
 			'/form/(?P<id>\d+)',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: visitors have no login. The proof lives in submit(): a form nonce, a honeypot field, Turnstile, and a per-IP rate limit.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'submit' ),
 			)

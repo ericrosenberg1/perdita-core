@@ -289,6 +289,7 @@ class Perdita_MCP {
 			'/mcp',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: an AI client calls this with no WordPress session. The proof lives in handle_request(): authenticate_request() needs a valid bearer token and applies a rate limit.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_request' ),
 			)

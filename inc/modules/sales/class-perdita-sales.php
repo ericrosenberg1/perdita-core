@@ -1232,8 +1232,9 @@ class Perdita_Sales {
 			'/sales/webhook',
 			array(
 				'methods'             => 'POST',
-				// Public by necessity: Stripe has no login. The signature check
-				// inside is the real gate, not this callback.
+				// Public on purpose: Stripe has no login. The proof lives in handle_webhook(),
+				// which verifies the Stripe-Signature header with verify_stripe_signature()
+				// before it reads the event.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_webhook' ),
 			)
@@ -1244,7 +1245,10 @@ class Perdita_Sales {
 			'/sales/download',
 			array(
 				'methods'             => 'GET',
-				'permission_callback' => '__return_true', // Auth is the signed token, checked in the callback.
+				// Public on purpose: a buyer opens a signed download link with no login. The proof
+				// lives in handle_rest_download() through stream_download(): an expiry time and
+				// a signed token that hash_equals() compares with download_token().
+				'permission_callback' => '__return_true',
 				'args'                => array(
 					'order'   => array( 'required' => true ),
 					'product' => array( 'required' => true ),

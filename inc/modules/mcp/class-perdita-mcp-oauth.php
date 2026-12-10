@@ -507,6 +507,7 @@ class Perdita_MCP_OAuth {
 			'/oauth/register',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: RFC 7591 lets an AI client register with no login, and a registered client gets nothing until a signed-in admin approves it on the consent screen. The proof lives in handle_register(): a rate limit and strict redirect_uris checks.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_register' ),
 			)
@@ -517,6 +518,7 @@ class Perdita_MCP_OAuth {
 			'/oauth/token',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: an AI client calls this with no WordPress session. The proof lives in handle_token(): a rate limit, then the PKCE code_verifier (token_exchange_code()) or the refresh token (token_refresh()).
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_token' ),
 			)
