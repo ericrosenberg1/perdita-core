@@ -2,9 +2,9 @@
 Contributors: eric1985
 Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.38-beta
+Stable tag: 0.19.39-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,20 @@ Form entries, subscribers, orders, products, form definitions, the SMTP log, you
 Yes, that's what Pro is built on. Pro registers its own modules into this plugin's registry, so they appear on the same Modules screen and behave the same way.
 
 == Changelog ==
+
+= 0.19.39-beta =
+* New: when Perdita sits behind Varnish, nginx, or a load balancer on your server, Perdita warns you on the Security screen if Perdita sees every visitor as one address. Turn on Trust my proxy and Perdita reads each visitor's own address from X-Forwarded-For.
+* Fix: on multisite, Perdita builds the firewall from the main site's settings alone, so Perdita keeps the firewall and its loader on for every site when an owner saves, imports with Switch to Perdita, or deactivates on a sub-site.
+* Fix: on a network deactivation, Perdita removes the uploads block and the core check event from every site, or from the current site alone on a large network.
+* Fix: on multisite, Perdita lets a link to any site in the network through the firewall's remote file rule.
+* Fix: on nginx, Perdita prints a rule on the Security screen to keep visitors out of the firewall folder.
+* Fix: Perdita reads Cloudflare's CF-Connecting-IP header the same way in the early firewall and in WordPress.
+* Fix: Perdita keeps the first page someone views after you switch themes in its page cache.
+* Fix: with a light primary color, Perdita keeps 4.5:1 contrast on the related-post hover and the form's required-field marker.
+* Change: Forms and Security ask visitors to resubmit the form after an anti-spam check.
+* Change: Perdita Core's screens, emails, and notices use plainer words.
+* Change: Perdita Core's readme lists both default outbound requests, Cloudflare Turnstile, and all 26 Switch sources.
+* Tested up to WordPress 7.2.
 
 = 0.19.38-beta =
 * New: Perdita Core's forms, store, and banners follow Perdita's dark mode.
@@ -315,6 +329,7 @@ Two outbound requests are on by default, the update check and IndexNow, both des
 
 * **Update check (always on).** A request to perdita.app for a JSON manifest, from wp-admin, cron, or WP-CLI only. It sends no site data, no domain, and no identifier. Remove `inc/class-perdita-core-updater.php` to switch it off entirely.
 * **IndexNow (indexnow module, on by default).** When you publish, update, or remove a public post, you send api.indexnow.org your site's hostname, your IndexNow key, the location of your key file, and the post's address. No visitor data goes with the request, and nothing goes out while your site discourages search engines. Turn it off on the Perdita dashboard.
+* **Cloudflare Turnstile (forms and security modules).** Only after you add your own Turnstile site key and secret key. Visitors' browsers load Cloudflare's Turnstile script on your contact form and on the login, registration, and lost password forms, and your site sends challenges.cloudflare.com each visitor's Turnstile token and IP address to check the answer. Off by default.
 * **Google Analytics (analytics module).** Loads Google's gtag script with Google Consent Mode, only when you enter a measurement ID. In opt-in mode (the default), analytics cookies stay off until a visitor accepts the consent banner, and before that Google receives only cookieless pings. In opt-out mode they're on until a visitor opts out. Global Privacy Control, and Do Not Track when the site respects it, keep them off in both modes. Ad signals stay off unless you turn them on. The visitor's choice is stored in a first-party `perdita_consent` cookie for a year. Off by default.
 * **Google PageSpeed Insights (pagespeed module).** Sends your own public page URLs to Google's API from wp-admin, using your API key. No visitor data.
 * **Google Search Console (search-console module).** Connects to Google with an OAuth app you create in your own Google Cloud account, and reads your own site's search performance. No shared credentials, and nothing is sent to us.

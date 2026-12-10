@@ -84,12 +84,6 @@ Perdita, Switch to Perdita (`admin.php?page=perdita-switch`, manage_options) and
 
 Fixes merged to main since the last release go here, one `readme.txt` line each. At the next lock-step bump, move them into that version's changelog entry and empty this list.
 
-- * Fix: the page cache stores the first page view after a theme switch, and that view no longer empties the cache, when WordPress notes that the theme has no custom CSS.
-- * Fix: on multisite, Perdita builds the firewall from the main site's settings alone, so Perdita keeps the firewall and its loader on for every site when an owner saves, imports with Switch to Perdita, or deactivates on a sub-site.
-- * Fix: on a network deactivation, Perdita removes the uploads block and the core check event from every site, or from the current site alone on a large network.
-- * Fix: on multisite, Perdita lets a link to any site in the network through the firewall's remote file rule.
-- * Fix: on nginx, Perdita prints a rule on the Security screen to keep visitors out of the firewall folder.
-
 ## Tests
 
 - `bash tests/run.sh /path/to/wordpress` (see `tests/README.md`). The node tests (`*.test.mjs`) run from `smoke.php` when node is on PATH.

@@ -1363,7 +1363,7 @@ class Perdita_Security {
 		if ( false === file_put_contents( $tmp, $content, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file in the same folder, renamed into place.
 			return $fail;
 		}
-		chmod( $tmp, $mode ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod -- keeps the old file's permissions.
+		chmod( $tmp, $mode ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- keeps the old file's permissions.
 		if ( ! rename( $tmp, $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic swap.
 			wp_delete_file( $tmp );
 			return $fail;
