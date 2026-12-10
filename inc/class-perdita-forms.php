@@ -401,9 +401,9 @@ class Perdita_Forms {
 		// The entries viewer filters by form_id and orders by created, so the
 		// composite key above covers it. Drop the old single-column index a
 		// prior version created; dbDelta adds indexes but never removes them.
-		$has_old = $wpdb->get_results( "SHOW INDEX FROM $table WHERE Key_name = 'form_id'" ); // phpcs:ignore WordPress.DB
+		$has_old = $wpdb->get_results( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $table, 'form_id' ) ); // phpcs:ignore WordPress.DB
 		if ( $has_old ) {
-			$wpdb->query( "ALTER TABLE $table DROP INDEX form_id" ); // phpcs:ignore WordPress.DB
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX form_id', $table ) ); // phpcs:ignore WordPress.DB
 		}
 		update_option( 'perdita_forms_db_version', self::DB_VERSION );
 	}
@@ -554,6 +554,7 @@ class Perdita_Forms {
 			'/form/(?P<id>\d+)',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: visitors have no login. The proof lives in submit(): a form nonce, a honeypot field, Turnstile, and a per-IP rate limit.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'submit' ),
 			)
@@ -710,7 +711,7 @@ class Perdita_Forms {
 	 * (invalid-input-secret, missing-input-secret), and flags the owner
 	 * admin notice. That answer says the key is wrong, not that the visitor
 	 * is a bot, and before 2026-10-21 it turned away every visitor with
-	 * "did not pass" while nothing told the owner (Eric's call, item 82).
+	 * "did not pass" while nothing told the owner.
 	 * The `perdita_forms_turnstile_fail_open` filter lets a site that
 	 * prefers to fail closed keep doing that. A failed challenge on a valid
 	 * secret (invalid-input-response, timeout-or-duplicate) still blocks.
@@ -837,6 +838,9 @@ class Perdita_Forms {
 		if ( ! current_user_can( 'manage_options' ) || 1 !== (int) get_option( self::TURNSTILE_KEY_ERROR_OPTION ) ) {
 			return;
 		}
+		if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'perdita', self::CPT ) ) ) {
+			return;
+		}
 		$screen = admin_url( 'edit.php?post_type=' . self::CPT . '&page=perdita-forms-settings' );
 		echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Perdita Forms: Cloudflare rejected your Turnstile secret key.', 'perdita-core' ) . '</strong> ' . wp_kses(
 			sprintf(
@@ -898,6 +902,9 @@ class Perdita_Forms {
 	 */
 	public static function proxy_ip_notice() {
 		if ( ! current_user_can( 'manage_options' ) || 1 !== (int) get_option( self::PROXY_IP_NOTICE_OPTION ) ) {
+			return;
+		}
+		if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'perdita', self::CPT ) ) ) {
 			return;
 		}
 		$dismiss = wp_nonce_url( add_query_arg( 'perdita_dismiss_proxy_ip_notice', 'forms' ), 'perdita_dismiss_proxy_ip_notice' );
@@ -1036,7 +1043,7 @@ class Perdita_Forms {
 	public static function entries( $form_id, $limit = 50, $offset = 0 ) {
 		global $wpdb;
 		$table = self::table();
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table WHERE form_id = %d ORDER BY created DESC LIMIT %d OFFSET %d", $form_id, $limit, $offset ) ); // phpcs:ignore WordPress.DB
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE form_id = %d ORDER BY created DESC LIMIT %d OFFSET %d', $table, $form_id, $limit, $offset ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**
@@ -1048,6 +1055,6 @@ class Perdita_Forms {
 	public static function entry_count( $form_id ) {
 		global $wpdb;
 		$table = self::table();
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE form_id = %d", $form_id ) ); // phpcs:ignore WordPress.DB
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE form_id = %d', $table, $form_id ) ); // phpcs:ignore WordPress.DB
 	}
 }

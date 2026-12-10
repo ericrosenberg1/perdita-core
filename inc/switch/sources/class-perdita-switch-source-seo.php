@@ -290,6 +290,11 @@ abstract class Perdita_Switch_SEO_Source extends Perdita_Switch_Source {
 		if ( '' !== (string) apply_filters( 'perdita_seo_per_post_import_url', '' ) ) {
 			return __( 'Each page\'s own title and description are a separate import.', 'perdita-core' );
 		}
-		return __( 'Each page\'s own title and description aren\'t part of this import. You can import those with Perdita Pro.', 'perdita-core' );
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return __( 'Each page\'s own title and description aren\'t part of this import. You can import those with Perdita Pro.', 'perdita-core' );
+		}
+		// wporg-strip:end
+		return __( 'Each page\'s own title and description aren\'t part of this import, so each page uses Perdita\'s title and description templates.', 'perdita-core' );
 	}
 }

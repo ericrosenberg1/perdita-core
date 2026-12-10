@@ -30,5 +30,11 @@ if ( is_admin() ) {
 
 if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
 	require_once __DIR__ . '/class-perdita-switch-cli.php';
-	WP_CLI::add_command( 'perdita switch', 'Perdita_Switch_CLI' );
+	$perdita_switch_cli = 'Perdita_Switch_CLI';
+	// wporg-strip:start
+	if ( ! Perdita_Core::is_directory_build() ) {
+		$perdita_switch_cli = 'Perdita_Switch_CLI_Self_Hosted';
+	}
+	// wporg-strip:end
+	WP_CLI::add_command( 'perdita switch', $perdita_switch_cli );
 }

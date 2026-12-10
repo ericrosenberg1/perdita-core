@@ -404,10 +404,127 @@ class Perdita_Sales {
 	}
 
 	/**
+	 * Folders under uploads where Perdita and Perdita Pro keep private files,
+	 * keyed by the constant that names each one. The value is the folder name
+	 * to use when that module's class isn't loaded on this request (Switch
+	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
+	 * its old files stay). The suite fails when a constant and its fallback
+	 * drift apart. An empty key has no constant: perdita-cache comes from
+	 * Perdita_Caching::cache_dir().
+	 *
+	 * - perdita-backups: database dumps and file archives from Backups.
+	 * - perdita-switch-backups: copies of .htaccess and other plugins' config
+	 *   files that Switch to Perdita edited.
+	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
+	 *   and the cache debug log.
+	 * - perdita-forms-pro-uploads: files visitors sent through Perdita Pro's
+	 *   forms.
+	 */
+	const PRIVATE_UPLOAD_DIRS = array(
+		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
+		'Perdita_Switch_Backups::DIR'         => 'perdita-switch-backups',
+		''                                    => 'perdita-cache',
+		'Perdita_Forms_Pro_Uploads::DIR_NAME' => 'perdita-forms-pro-uploads',
+	);
+
+	/**
+	 * File name parts a product may never deliver from any place after the
+	 * first dot: PHP, which the server would run, and SQL dumps, which hand a
+	 * buyer the site's data. So shell.php.pdf, wp-config.php.bak, dump.sql,
+	 * and dump.sql.gz are all refused.
+	 */
+	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'sql' );
+
+	/**
+	 * Final extensions a product may never deliver: logs and server config.
+	 * Only the last part counts, so a real product such as error.log.pdf
+	 * still delivers.
+	 */
+	const REFUSED_FINAL_EXTENSIONS = array( 'log', 'ini', 'htaccess', 'htpasswd' );
+
+	/**
+	 * Absolute paths, with a trailing slash, of the folders under uploads
+	 * that no product may deliver from.
+	 *
+	 * @return string[]
+	 */
+	public static function private_upload_dirs() {
+		$uploads = wp_get_upload_dir();
+		$base    = trailingslashit( (string) $uploads['basedir'] );
+		$dirs    = array();
+		foreach ( self::PRIVATE_UPLOAD_DIRS as $const => $fallback ) {
+			$name = $fallback;
+			if ( '' !== $const && defined( $const ) ) {
+				$name = (string) constant( $const );
+			} elseif ( '' === $const && class_exists( 'Perdita_Caching' ) ) {
+				$dirs[] = trailingslashit( Perdita_Caching::cache_dir() );
+				continue;
+			}
+			$dirs[] = $base . $name . '/';
+		}
+
+		/**
+		 * Filter the folders a product's file may never come from. Add a folder
+		 * where your site keeps private files under uploads.
+		 *
+		 * @param string[] $dirs Absolute paths, or folder names relative to the uploads folder.
+		 */
+		$dirs = (array) apply_filters( 'perdita_sales_private_upload_dirs', $dirs );
+
+		$out = array();
+		foreach ( $dirs as $dir ) {
+			$dir = wp_normalize_path( trim( (string) $dir ) );
+			if ( '' === trim( $dir, '/' ) ) {
+				continue;
+			}
+			if ( ! path_is_absolute( $dir ) ) {
+				$dir = $base . ltrim( $dir, '/' );
+			}
+			$out[] = trailingslashit( $dir );
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Whether a file's name marks it as something no product may deliver: a
+	 * dotfile (.htaccess, .user.ini, .env), a PHP or SQL part anywhere after
+	 * the first dot (REFUSED_FILE_EXTENSIONS), or a log or server config
+	 * final extension (REFUSED_FINAL_EXTENSIONS). Script types such as .pl,
+	 * .py, and .sh deliver, since sellers ship tools and manuals with those
+	 * names (manual.pl.pdf is a Polish manual).
+	 *
+	 * @param string $path File path or name.
+	 * @return bool
+	 */
+	public static function is_refused_file_name( $path ) {
+		$name = strtolower( wp_basename( (string) $path ) );
+		if ( '' === $name || '.' === $name[0] ) {
+			return true;
+		}
+		$parts = explode( '.', $name );
+		array_shift( $parts );
+		if ( array() !== array_intersect( $parts, self::REFUSED_FILE_EXTENSIONS ) ) {
+			return true;
+		}
+		return $parts && in_array( end( $parts ), self::REFUSED_FINAL_EXTENSIONS, true );
+	}
+
+	/**
 	 * The absolute file path for a digital product's file, or '' when there is
 	 * none. Resolves an attachment id first, then a stored relative/absolute
 	 * path, and always confirms the result is inside the uploads directory. This
 	 * is the security gate that download streaming relies on.
+	 *
+	 * Inside uploads isn't enough. Perdita keeps database dumps and copies of
+	 * config files there too, and anyone who can edit a Product (an Author)
+	 * could once point one at them. So the real path must also sit outside
+	 * every private_upload_dirs() folder and carry no refused file name. The
+	 * gate runs at delivery, whatever the stored meta says, so a value saved
+	 * before this check, or written another way, can't get past it. The
+	 * perdita_sales_refuse_file filter can overturn the name check alone.
+	 *
+	 * Filter perdita_sales_refuse_file( bool $refused, string $real_path ):
+	 * return false to deliver a file whose name Perdita refuses.
 	 *
 	 * @param array $product Product array from self::product().
 	 * @return string Absolute path inside uploads, or '' if invalid.
@@ -420,7 +537,10 @@ class Perdita_Sales {
 		}
 
 		$candidate = '';
-		if ( ! empty( $product['file_id'] ) ) {
+		// Only a real attachment counts. get_attached_file() reads the meta
+		// from any post, and a product should only ever deliver a file the
+		// media library manages.
+		if ( ! empty( $product['file_id'] ) && 'attachment' === get_post_type( (int) $product['file_id'] ) ) {
 			$attached = get_attached_file( (int) $product['file_id'] );
 			if ( $attached ) {
 				$candidate = $attached;
@@ -449,7 +569,99 @@ class Perdita_Sales {
 		if ( 0 !== strpos( $real, $base_slash ) ) {
 			return '';
 		}
+
+		// The name as stored and the name it resolves to: a symlink called
+		// book.pdf that points at dump.sql is refused, and so is the reverse.
+		$refused = self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real );
+
+		/**
+		 * Filter the name check's verdict for a product's file. Return false
+		 * to deliver a file whose name Perdita refuses, such as a real
+		 * backup.sql.zip product you sell. Perdita still refuses a file in a
+		 * private folder or outside uploads, whatever this filter returns.
+		 *
+		 * @param bool   $refused   Whether Perdita refuses the file's name.
+		 * @param string $real_path The file's resolved absolute path.
+		 */
+		if ( (bool) apply_filters( 'perdita_sales_refuse_file', $refused, $real ) ) {
+			return '';
+		}
+
+		// Never from a private folder. Compared without letter case, since a
+		// case-insensitive disk (macOS, Windows) resolves PERDITA-BACKUPS/ to
+		// the same files, and against both the folder's real path and its
+		// plain one, in case uploads sits behind a symlink.
+		$real_cmp = strtolower( wp_normalize_path( $real ) );
+		foreach ( self::private_upload_dirs() as $dir ) {
+			$dir_real = realpath( $dir );
+			foreach ( array( $dir, false === $dir_real ? '' : $dir_real ) as $check ) {
+				if ( '' === $check ) {
+					continue;
+				}
+				$check = strtolower( trailingslashit( wp_normalize_path( $check ) ) );
+				if ( 0 === strpos( $real_cmp, $check ) ) {
+					return '';
+				}
+			}
+		}
+
+		// Never from a private folder at any depth either. On a network's
+		// main site, uploads also holds each sub-site's uploads/sites/<id>/,
+		// so sites/2/perdita-backups/ is a sub-site's backups folder that the
+		// compare above never sees. Every folder of the real path below
+		// uploads counts.
+		$folders = explode( '/', substr( $real_cmp, strlen( strtolower( wp_normalize_path( $base_slash ) ) ) ) );
+		array_pop( $folders );
+		$count = count( $folders );
+		foreach ( self::private_dir_names( $base ) as $run ) {
+			$len = count( $run );
+			for ( $i = 0; $i + $len <= $count; $i++ ) {
+				if ( array_slice( $folders, $i, $len ) === $run ) {
+					return '';
+				}
+			}
+		}
 		return $real;
+	}
+
+	/**
+	 * Every private_upload_dirs() folder that sits under uploads, as its
+	 * folder names below uploads, in lower case: array( 'perdita-backups' )
+	 * for uploads/perdita-backups/. A folder the filter names two levels down
+	 * gives two names, and both have to match in a row. Each folder counts by
+	 * its plain path and by its resolved one.
+	 *
+	 * @param string $real_base The uploads folder's resolved path.
+	 * @return array<int, string[]>
+	 */
+	private static function private_dir_names( $real_base ) {
+		$uploads = wp_get_upload_dir();
+		$bases   = array_unique(
+			array(
+				strtolower( trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) ),
+				strtolower( trailingslashit( wp_normalize_path( (string) $real_base ) ) ),
+			)
+		);
+		$runs = array();
+		foreach ( self::private_upload_dirs() as $dir ) {
+			$dir_real = realpath( $dir );
+			foreach ( array( $dir, false === $dir_real ? '' : $dir_real ) as $check ) {
+				if ( '' === $check ) {
+					continue;
+				}
+				$check = strtolower( trailingslashit( wp_normalize_path( $check ) ) );
+				foreach ( $bases as $base ) {
+					if ( 0 !== strpos( $check, $base ) ) {
+						continue;
+					}
+					$rel = trim( substr( $check, strlen( $base ) ), '/' );
+					if ( '' !== $rel ) {
+						$runs[ $rel ] = explode( '/', $rel );
+					}
+				}
+			}
+		}
+		return array_values( $runs );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -656,7 +868,7 @@ class Perdita_Sales {
 				}
 			}
 		} elseif ( 'update' === $op ) {
-			$items = isset( $_POST['qty'] ) && is_array( $_POST['qty'] ) ? wp_unslash( $_POST['qty'] ) : array();
+			$items = isset( $_POST['qty'] ) && is_array( $_POST['qty'] ) ? array_map( 'intval', wp_unslash( $_POST['qty'] ) ) : array();
 			foreach ( $items as $pid => $qty ) {
 				$pid = (int) $pid;
 				$qty = (int) $qty;
@@ -1104,8 +1316,9 @@ class Perdita_Sales {
 			'/sales/webhook',
 			array(
 				'methods'             => 'POST',
-				// Public by necessity: Stripe has no login. The signature check
-				// inside is the real gate, not this callback.
+				// Public on purpose: Stripe has no login. The proof lives in handle_webhook(),
+				// which verifies the Stripe-Signature header with verify_stripe_signature()
+				// before it reads the event.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_webhook' ),
 			)
@@ -1116,7 +1329,10 @@ class Perdita_Sales {
 			'/sales/download',
 			array(
 				'methods'             => 'GET',
-				'permission_callback' => '__return_true', // Auth is the signed token, checked in the callback.
+				// Public on purpose: a buyer opens a signed download link with no login. The proof
+				// lives in handle_rest_download() through stream_download(): an expiry time and
+				// a signed token that hash_equals() compares with download_token().
+				'permission_callback' => '__return_true',
 				'args'                => array(
 					'order'   => array( 'required' => true ),
 					'product' => array( 'required' => true ),
@@ -2064,8 +2280,8 @@ class Perdita_Sales {
 			$ordered[] = $cutoff;         // where_time.
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared immediately below with $ordered.
-		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core table names and two fixed join and where fragments, and prepare() binds every value from $ordered.
+		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) );
 
 		return array(
 			'count'   => $row ? (int) $row->cnt : 0,

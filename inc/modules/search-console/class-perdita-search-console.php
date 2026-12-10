@@ -9,8 +9,8 @@
  * every other Perdita module uses.
  *
  * WHY BRING-YOUR-OWN OAUTH APP, NOT A SHARED PERDITA APP: standing up a
- * single shared OAuth client for every Perdita install would need Eric to
- * personally complete Google's app-verification process (privacy policy
+ * single shared OAuth client for every Perdita install would need the
+ * plugin's author to complete Google's app-verification process (privacy policy
  * review, consent-screen review, days to weeks) for the sensitive Search
  * Console scope. That hasn't happened. So each site owner creates their own
  * free Google Cloud project + OAuth Client ID (Web application) and pastes

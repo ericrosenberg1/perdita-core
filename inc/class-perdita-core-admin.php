@@ -22,8 +22,8 @@ class Perdita_Core_Admin {
 
 	/**
 	 * The Perdita P mark (Playfair Display 900, outlined) as a 20x20 SVG data URI.
-	 * WordPress recolors the fill to match the admin color scheme. Source:
-	 * perdita-license-server/brand/wporg/menu-icon.svg (item 188a, 2026-12-06).
+	 * WordPress recolors the fill to match the admin color scheme. The SVG
+	 * is one path, and base64 is the form add_menu_page() takes for an icon.
 	 */
 	const MENU_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMCAyMCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIj48cGF0aCBmaWxsPSIjMDAwIiBkPSJNMi44MzYgMlEzLjQ5MiAyLjAyMyA0LjU2NSAyLjA0NVE1LjYzOCAyLjA2OCA2LjcyMyAyLjA2OFE3Ljg1MyAyLjA2OCA4Ljg5MyAyLjA0NVE5LjkzMiAyLjAyMyAxMC4zNjIgMi4wMjNRMTMuNzk3IDIuMDIzIDE1LjQ4IDMuMjY2UTE3LjE2NCA0LjUwOCAxNy4xNjQgNi40NzVRMTcuMTY0IDcuMjg4IDE2LjgyNSA4LjE4MVExNi40ODYgOS4wNzMgMTUuNjcyIDkuODMxUTE0Ljg1OSAxMC41ODggMTMuNDQ2IDExLjA2MlExMi4wMzQgMTEuNTM3IDkuODY0IDExLjUzN0g3LjQ2OVYxMS4wODVIOS42MzhRMTAuNzkxIDExLjA4NSAxMS4zOSAxMC40NzVRMTEuOTg5IDkuODY0IDEyLjIwMyA4Ljg3UTEyLjQxOCA3Ljg3NiAxMi40MTggNi43MjNRMTIuNDE4IDQuNTc2IDExLjkzMiAzLjUxNFExMS40NDYgMi40NTIgMTAuMjQ5IDIuNDUyUTkuNDggMi40NTIgOS4yNTQgMi44MzZROS4wMjggMy4yMiA5LjAyOCA0LjM5NVYxNS4zNzlROS4wMjggMTYuMzA1IDkuMjIgMTYuNzU3UTkuNDEyIDE3LjIwOSA5Ljk1NSAxNy4zNDVRMTAuNDk3IDE3LjQ4IDExLjUzNyAxNy40OFYxOFExMC43NjggMTcuOTc3IDkuNTI1IDE3Ljk1NVE4LjI4MiAxNy45MzIgNi44ODEgMTcuOTMyUTUuODQyIDE3LjkzMiA0LjgwMiAxNy45NTVRMy43NjMgMTcuOTc3IDIuODM2IDE4VjE3LjU0OFEzLjUzNyAxNy41MDMgMy44NzYgMTcuMzY3UTQuMjE1IDE3LjIzMiA0LjMyOCAxNi44MjVRNC40NDEgMTYuNDE4IDQuNDQxIDE1LjYwNVY0LjM5NVE0LjQ0MSAzLjU1OSA0LjMyOCAzLjE2NFE0LjIxNSAyLjc2OCAzLjg2NCAyLjYyMVEzLjUxNCAyLjQ3NSAyLjgzNiAyLjQ1MloiLz48L3N2Zz4=';
 	const ACTION = 'perdita_core_save_modules';
@@ -167,6 +167,14 @@ class Perdita_Core_Admin {
 					esc_html( $module['label'] ),
 					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : ''
 				);
+				if ( ! empty( $module['disclosure']['text'] ) && Perdita_Core::is_directory_build() ) {
+					printf(
+						'<p class="description" style="margin:0 0 6px 24px;">%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
+						esc_html( $module['disclosure']['text'] ),
+						esc_url( $module['disclosure']['link'] ),
+						esc_html( $module['disclosure']['label'] )
+					);
+				}
 			}
 		}
 	}

@@ -1427,9 +1427,9 @@ class Perdita_Caching {
 		// its output lands in ours. WordPress 6.9+ opens one right before the
 		// template (wp_start_template_enhancement_output_buffer()) and fills
 		// its placeholders there, block styles included, so reading the
-		// innermost buffer here stored the page without them: cached pages on
-		// nonprofitmanager.app and hsatracker.org lost WordPress's per-block
-		// CSS (buttons, groups, spacers) while the first visitor's copy had it.
+		// innermost buffer here stored the page without them: cached pages
+		// lost WordPress's per-block CSS (buttons, groups, spacers) while the
+		// first visitor's copy had it.
 		while ( ob_get_level() > $this->buffer_level ) {
 			$status = ob_get_status();
 			if ( empty( $status['flags'] ) || ! ( $status['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE ) || ! ob_end_flush() ) {
@@ -1707,7 +1707,7 @@ class Perdita_Caching {
 	 * @return bool
 	 */
 	public static function server_is_litespeed() {
-		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? (string) $_SERVER['SERVER_SOFTWARE'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
+		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
 		return false !== stripos( $software, 'litespeed' );
 	}
 
@@ -1804,7 +1804,7 @@ class Perdita_Caching {
 	 * arg, a logged-in visitor) private and no-store, unless WordPress or a
 	 * plugin already queued a Cache-Control of its own. Without a header, a
 	 * CDN cache rule falls back to its default edge TTL and can serve one
-	 * visitor's search results to the next (mycancertesting.org, 2026-11-19).
+	 * visitor's search results to the next.
 	 * A header set later in the request replaces this one.
 	 */
 	private static function send_skip_cache_control() {
@@ -4341,10 +4341,23 @@ class Perdita_Caching {
 		if ( ! self::server_is_apache() ) {
 			return false;
 		}
+		return self::put_htaccess_rules( self::htaccess_path() );
+	}
+
+	/**
+	 * Write the Perdita Cache block into the .htaccess at $path. The settings
+	 * save (write_htaccess_rules()) and the directory build's activation
+	 * (Perdita_Core::restore_browser_cache_block()) both write through here,
+	 * so both write the same block the same way.
+	 *
+	 * @param string $path Absolute path to the .htaccess.
+	 * @return bool Whether the rules were written.
+	 */
+	public static function put_htaccess_rules( $path ) {
 		if ( ! function_exists( 'insert_with_markers' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/misc.php';
 		}
-		$path = self::htaccess_path();
+		$path = (string) $path;
 		// insert_with_markers creates the file if missing, but only in a writable
 		// dir. Guard so we never fatal on a locked-down host.
 		if ( ( file_exists( $path ) && ! wp_is_writable( $path ) ) || ( ! file_exists( $path ) && ! wp_is_writable( dirname( $path ) ) ) ) {

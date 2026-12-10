@@ -1,0 +1,10 @@
+* Made IndexNow opt-in.
+* Stopped Switch from changing other plugins' activation.
+* Added config cleanup on deactivation.
+* Limited admin notices to Perdita's screens.
+* Hardened the AI connect screen.
+* Hardened product file delivery.
+* Hardened database queries and request checks.
+* Added an llms.txt conflict warning.
+* Stopped manual IndexNow sends on a hidden site.
+* Listed external services in the readme.

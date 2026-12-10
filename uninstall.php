@@ -135,7 +135,7 @@ function perdita_core_uninstall_options() {
  */
 function perdita_core_uninstall_transient_prefixes() {
 	return array(
-		'perdita_core_',   // Cached update manifest.
+		'perdita_core_',   // Core's own transients, including any a self-hosted build left.
 		'perdita_mcp_',    // API keys, OAuth pending/consent/claim records, rate limiters.
 		'perdita_mcpat_',  // MCP OAuth access tokens.
 		'perdita_mcprt_',  // MCP OAuth refresh tokens.
@@ -194,7 +194,7 @@ function perdita_core_uninstall_site() {
 	// reach them, and the timeout companion rows go with them.
 	foreach ( perdita_core_uninstall_transient_prefixes() as $prefix ) {
 		$like = $wpdb->esc_like( $prefix ) . '%';
-		$wpdb->query(
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no core function deletes transients by prefix, and this runs once at uninstall.
 			$wpdb->prepare(
 				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
 				'_transient_' . $like,
@@ -235,11 +235,16 @@ if ( is_multisite() ) {
 	perdita_core_uninstall_site();
 }
 
-// Network-wide record that automatic updates were turned on once. WordPress
-// drops a deleted plugin from its auto-update list, so a reinstall starts
-// over with the same default a new install gets.
+// A leftover from a site that once ran the self-hosted build, which records
+// here that it turned automatic updates on once. The directory build never
+// writes it, and deleting it on uninstall leaves no trace of that build.
 delete_site_option( 'perdita_core_auto_updates_defaulted' );
 
 // Plugin notices each person dismissed on the Switch to Perdita screen.
 // User meta is network-wide, so this runs once.
 delete_metadata( 'user', 0, 'perdita_switch_dismissed', '', true );
+
+// The out-of-step versions notice and the Simple Consent Manager note, each
+// person's dismissal.
+delete_metadata( 'user', 0, 'perdita_core_version_notice_dismissed', '', true );
+delete_metadata( 'user', 0, 'perdita_analytics_scm_dismissed', '', true );

@@ -89,6 +89,11 @@ class Perdita_Sales_Admin {
 		$stock     = (int) get_post_meta( $post->ID, '_perdita_sales_stock', true );
 		$shipping  = Perdita_Sales::normalize_amount( get_post_meta( $post->ID, '_perdita_sales_shipping', true ) );
 
+		// Each row starts in the right state for the saved type, and the
+		// script queued below follows the radio buttons.
+		$digital_style  = ( 'physical' === $type ) ? 'display:none' : '';
+		$physical_style = ( 'physical' === $type ) ? '' : 'display:none';
+
 		echo '<table class="form-table" role="presentation">';
 
 		// Price.
@@ -104,45 +109,51 @@ class Perdita_Sales_Admin {
 		echo '</td></tr>';
 
 		// Digital file.
-		echo '<tr class="perdita-sales-digital"><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-digital" style="' . esc_attr( $digital_style ) . '"><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-file-id" name="perdita_sales_file_id" value="' . esc_attr( (string) $file_id ) . '" class="small-text" /> ';
 		echo '<span class="description">' . esc_html__( 'Media library attachment ID of the file to deliver.', 'perdita-core' ) . '</span>';
-		echo '<p><label for="perdita-sales-file-path">' . esc_html__( 'Or a file path inside your uploads folder', 'perdita-core' ) . '</label><br />';
-		echo '<input type="text" id="perdita-sales-file-path" name="perdita_sales_file_path" value="' . esc_attr( $file_path ) . '" class="large-text" placeholder="e.g. downloads/my-book.pdf" />';
-		echo '<span class="description">' . esc_html__( 'Only used when no attachment ID is set. The file must live inside the uploads folder.', 'perdita-core' ) . '</span></p>';
+		// Only an administrator may name a file on the server. Anyone else sees
+		// the path an administrator set, with no field to change it.
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<p><label for="perdita-sales-file-path">' . esc_html__( 'Or a file path inside your uploads folder', 'perdita-core' ) . '</label><br />';
+			echo '<input type="text" id="perdita-sales-file-path" name="perdita_sales_file_path" value="' . esc_attr( $file_path ) . '" class="large-text" placeholder="e.g. downloads/my-book.pdf" />';
+			echo '<span class="description">' . esc_html__( 'Only used when no attachment ID is set. The file must live inside the uploads folder, outside Perdita\'s backup and cache folders.', 'perdita-core' ) . '</span></p>';
+		} elseif ( '' !== $file_path ) {
+			echo '<p>' . esc_html__( 'File path inside your uploads folder:', 'perdita-core' ) . ' <code>' . esc_html( $file_path ) . '</code><br />';
+			echo '<span class="description">' . esc_html__( 'Only an administrator can change this path.', 'perdita-core' ) . '</span></p>';
+		}
 		echo '</td></tr>';
 
 		// Stock (physical).
-		echo '<tr class="perdita-sales-physical"><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical" style="' . esc_attr( $physical_style ) . '"><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-stock" name="perdita_sales_stock" value="' . esc_attr( (string) $stock ) . '" class="small-text" />';
 		echo '</td></tr>';
 
 		// Shipping (physical).
-		echo '<tr class="perdita-sales-physical"><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical" style="' . esc_attr( $physical_style ) . '"><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" step="0.01" min="0" id="perdita-sales-shipping" name="perdita_sales_shipping" value="' . esc_attr( (string) $shipping ) . '" class="regular-text" />';
 		echo ' <span class="description">' . esc_html( Perdita_Sales::currency() ) . '</span>';
 		echo '</td></tr>';
 
 		echo '</table>';
 
-		// Tiny script to show only the fields for the chosen type. No external
-		// asset needed for this one toggle.
-		?>
-<script>
-( function () {
-	var box = document.getElementById( 'perdita_sales_product' );
-	if ( ! box ) { return; }
-	function sync() {
-		var t = box.querySelector( 'input[name="perdita_sales_type"]:checked' );
-		var isPhysical = t && t.value === 'physical';
-		box.querySelectorAll( '.perdita-sales-physical' ).forEach( function ( el ) { el.style.display = isPhysical ? '' : 'none'; } );
-		box.querySelectorAll( '.perdita-sales-digital' ).forEach( function ( el ) { el.style.display = isPhysical ? 'none' : ''; } );
-	}
-	box.querySelectorAll( 'input[name="perdita_sales_type"]' ).forEach( function ( el ) { el.addEventListener( 'change', sync ); } );
-	sync();
-} )();
-</script>
-		<?php
+		// Show only the fields for the chosen type. The script goes through
+		// WordPress's script API and prints in the footer.
+		$script = '( function () {'
+			. 'var box = document.getElementById( "perdita_sales_product" );'
+			. 'if ( ! box ) { return; }'
+			. 'function sync() {'
+			. 'var t = box.querySelector( "input[name=\\"perdita_sales_type\\"]:checked" );'
+			. 'var isPhysical = t && t.value === "physical";'
+			. 'box.querySelectorAll( ".perdita-sales-physical" ).forEach( function ( el ) { el.style.display = isPhysical ? "" : "none"; } );'
+			. 'box.querySelectorAll( ".perdita-sales-digital" ).forEach( function ( el ) { el.style.display = isPhysical ? "none" : ""; } );'
+			. '}'
+			. 'box.querySelectorAll( "input[name=\\"perdita_sales_type\\"]" ).forEach( function ( el ) { el.addEventListener( "change", sync ); } );'
+			. 'sync();'
+			. '} )();';
+		wp_register_script( 'perdita-sales-product', false, array(), PERDITA_CORE_VERSION, true );
+		wp_add_inline_script( 'perdita-sales-product', $script );
+		wp_enqueue_script( 'perdita-sales-product' );
 	}
 
 	/**
@@ -167,27 +178,57 @@ class Perdita_Sales_Admin {
 			return;
 		}
 
-		$price = isset( $_POST['perdita_sales_price'] ) ? Perdita_Sales::price_amount( wp_unslash( $_POST['perdita_sales_price'] ) ) : 0.0;
+		$price = isset( $_POST['perdita_sales_price'] ) ? Perdita_Sales::price_amount( sanitize_text_field( wp_unslash( $_POST['perdita_sales_price'] ) ) ) : 0.0;
 		update_post_meta( $post_id, '_perdita_sales_price', $price );
 
 		$type = isset( $_POST['perdita_sales_type'] ) ? sanitize_key( wp_unslash( $_POST['perdita_sales_type'] ) ) : 'digital';
 		$type = ( 'physical' === $type ) ? 'physical' : 'digital';
 		update_post_meta( $post_id, '_perdita_sales_type', $type );
 
-		$file_id = isset( $_POST['perdita_sales_file_id'] ) ? absint( wp_unslash( $_POST['perdita_sales_file_id'] ) ) : 0;
-		update_post_meta( $post_id, '_perdita_sales_file_id', $file_id );
+		// The file a buyer downloads. A new id must name an attachment, and
+		// one this editor may edit unless they manage the site, so an Author
+		// can't sell a file someone else uploaded. An unchanged id stays as
+		// it is, and 0 clears it.
+		$file_id     = isset( $_POST['perdita_sales_file_id'] ) ? absint( wp_unslash( $_POST['perdita_sales_file_id'] ) ) : 0;
+		$old_file_id = (int) get_post_meta( $post_id, '_perdita_sales_file_id', true );
+		if ( 0 === $file_id || $file_id === $old_file_id || $this->may_attach_file( $file_id ) ) {
+			update_post_meta( $post_id, '_perdita_sales_file_id', $file_id );
+		}
 
-		// Store the file path as a relative-ish string. Strip any traversal now;
-		// the download gate also realpath-confirms containment at delivery time.
-		$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : '';
-		$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
-		update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
+		// The free-text path can name any file under uploads, so only a user
+		// who manages the site may set or change it. Products use the post
+		// capabilities, so an Author can publish one, and a path typed by an
+		// Author once pointed a product at Perdita's database backups. For
+		// anyone else the stored path stays as it is. Store it as a
+		// relative-ish string with any traversal stripped. The download gate,
+		// Perdita_Sales::product_file_path(), still checks the real file at
+		// delivery time.
+		if ( current_user_can( 'manage_options' ) ) {
+			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_upload_relative_path() on the next line cleans each segment, and sanitize_text_field() would alter file names with a % sequence.
+			$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
+			update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
+		}
 
 		$stock = isset( $_POST['perdita_sales_stock'] ) ? absint( wp_unslash( $_POST['perdita_sales_stock'] ) ) : 0;
 		update_post_meta( $post_id, '_perdita_sales_stock', $stock );
 
-		$shipping = isset( $_POST['perdita_sales_shipping'] ) ? Perdita_Sales::price_amount( wp_unslash( $_POST['perdita_sales_shipping'] ) ) : 0.0;
+		$shipping = isset( $_POST['perdita_sales_shipping'] ) ? Perdita_Sales::price_amount( sanitize_text_field( wp_unslash( $_POST['perdita_sales_shipping'] ) ) ) : 0.0;
 		update_post_meta( $post_id, '_perdita_sales_shipping', $shipping );
+	}
+
+	/**
+	 * Whether the current user may make an attachment a product's file: it
+	 * must be an attachment, and an editor who doesn't manage the site must
+	 * be able to edit it.
+	 *
+	 * @param int $attachment_id Attachment id.
+	 * @return bool
+	 */
+	private function may_attach_file( $attachment_id ) {
+		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+			return false;
+		}
+		return current_user_can( 'manage_options' ) || current_user_can( 'edit_post', $attachment_id );
 	}
 
 	/**
@@ -612,7 +653,7 @@ class Perdita_Sales_Admin {
 		}
 
 		// Tax rate: clamp 0..100.
-		$tax = isset( $_POST['tax_rate'] ) ? (float) wp_unslash( $_POST['tax_rate'] ) : 0.0;
+		$tax = isset( $_POST['tax_rate'] ) ? (float) sanitize_text_field( wp_unslash( $_POST['tax_rate'] ) ) : 0.0;
 		if ( ! is_finite( $tax ) || $tax < 0 ) {
 			$tax = 0.0;
 		}

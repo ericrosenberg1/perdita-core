@@ -175,6 +175,20 @@ class Perdita_Caching_LiteSpeed {
 	}
 
 	/**
+	 * Whether a request to this site's own address checks the TLS certificate.
+	 * Every request here is a loopback request, so this asks the same filter
+	 * WordPress core asks for its own loopback requests (https_local_ssl_verify).
+	 * It is false by default, because many hosts can't verify their own
+	 * certificate from the server itself. A site that can sets the filter to true.
+	 *
+	 * @return bool
+	 */
+	private static function loopback_ssl_verify() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter for loopback requests.
+		return (bool) apply_filters( 'https_local_ssl_verify', false );
+	}
+
+	/**
 	 * Keep tags for the next request, and ask for one.
 	 *
 	 * @param string[] $tags Tags.
@@ -192,7 +206,7 @@ class Perdita_Caching_LiteSpeed {
 			array(
 				'blocking'  => false,
 				'timeout'   => 0.5,
-				'sslverify' => false,
+				'sslverify' => self::loopback_ssl_verify(),
 			)
 		);
 	}
@@ -342,13 +356,13 @@ class Perdita_Caching_LiteSpeed {
 		// Mark the probe page public for this check only.
 		update_option( self::STATE_OPTION, array( 'ok' => true, 'probing' => true, 'time' => time() ), false );
 		$url    = home_url( '/' );
-		$first = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => false, 'redirection' => 0 ) );
-		$hit   = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => false, 'redirection' => 0 ) );
+		$first = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 ) );
+		$hit   = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 ) );
 		$cookie = wp_remote_get(
 			$url,
 			array(
 				'timeout'     => 10,
-				'sslverify'   => false,
+				'sslverify'   => self::loopback_ssl_verify(),
 				'redirection' => 0,
 				'headers'     => array( 'Cookie' => 'wordpress_logged_in_perditacheck=1' ),
 			)
@@ -378,7 +392,7 @@ class Perdita_Caching_LiteSpeed {
 		);
 		$inner = $posts ? (string) get_permalink( (int) $posts[0] ) : '';
 		if ( '' !== $inner && untrailingslashit( $inner ) !== untrailingslashit( $url ) ) {
-			$args = array( 'timeout' => 10, 'sslverify' => false, 'redirection' => 0 );
+			$args = array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 );
 			wp_remote_get( $inner, $args );
 			$args['headers'] = array( 'Cookie' => 'wordpress_logged_in_perditacheck=1' );
 			$inner_cookie    = wp_remote_get( $inner, $args );

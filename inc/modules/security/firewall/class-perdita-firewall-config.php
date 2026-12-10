@@ -102,7 +102,7 @@ class Perdita_Firewall_Config {
 			if ( is_file( self::config_path() ) ) {
 				add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
 				if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) ) {
-					require_once __DIR__ . '/class-perdita-firewall.php';
+					self::load_engine();
 					Perdita_Firewall::boot( self::config_path(), 'plugin' );
 				}
 			}
@@ -118,7 +118,7 @@ class Perdita_Firewall_Config {
 		// Plugin mode, and the fallback for mu and prepend when that loader
 		// isn't running yet: the engine runs here unless an earlier loader ran.
 		if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) && is_file( self::config_path() ) ) {
-			require_once __DIR__ . '/class-perdita-firewall.php';
+			self::load_engine();
 			Perdita_Firewall::boot( self::config_path(), 'plugin' );
 		}
 	}
@@ -398,6 +398,18 @@ class Perdita_Firewall_Config {
 		return __DIR__ . '/class-perdita-firewall.php';
 	}
 
+	/**
+	 * Load the engine class unless a loader already did. The engine file
+	 * carries no class_exists() check of its own (see its docblock), and a
+	 * bootstrap that names another copy's path may have declared the class
+	 * first, so plugin code loads the engine through here and nowhere else.
+	 */
+	public static function load_engine() {
+		if ( ! class_exists( 'Perdita_Firewall', false ) ) {
+			require_once self::engine_path();
+		}
+	}
+
 	/* ---------- key ---------- */
 
 	/**
@@ -437,7 +449,7 @@ class Perdita_Firewall_Config {
 	 * @return array
 	 */
 	public static function build( array $settings, $module ) {
-		require_once self::engine_path();
+		self::load_engine();
 		$rules = is_array( $settings['fw_rules'] ) ? $settings['fw_rules'] : array();
 		$cats  = array();
 		foreach ( self::CATEGORIES as $cat ) {
@@ -701,6 +713,12 @@ class Perdita_Firewall_Config {
 	 * so the bootstrap looks for PERDITA_FIREWALL_DISABLE in that file itself,
 	 * but only when the file changed since the compile.
 	 *
+	 * The engine file has no class_exists() check of its own, so the
+	 * bootstrap checks before it requires the engine. Bootstraps from
+	 * 0.19.39-beta and earlier skip that check and stay on disk until the
+	 * next compile. They stay safe, since a bootstrap runs before any other
+	 * Perdita code and returns once PERDITA_FIREWALL_LOADED is defined.
+	 *
 	 * @return string
 	 */
 	public static function bootstrap_source() {
@@ -746,7 +764,9 @@ class Perdita_Firewall_Config {
 			'			}',
 			'		}',
 			'	}',
-			'	require_once $engine;',
+			'	if ( ! class_exists( \'Perdita_Firewall\', false ) ) {',
+			'		require_once $engine;',
+			'	}',
 			'	Perdita_Firewall::boot( $config, defined( \'ABSPATH\' ) ? \'mu\' : \'prepend\' );',
 			'} )( ' . var_export( self::engine_path(), true ) . ', ' . var_export( self::config_path(), true ) . ', ' . var_export( $wp_config, true ) . ', ' . $mtime . ' );', // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes PHP string literals.
 			'',
@@ -877,7 +897,7 @@ class Perdita_Firewall_Config {
 		if ( '' === $token ) {
 			return;
 		}
-		require_once self::engine_path();
+		self::load_engine();
 		$now = time();
 		if ( '' !== $have && Perdita_Firewall::verify_trust( $have, self::key(), $now, array( $token ) ) === $user_id ) {
 			$parts = explode( '.', $have );
@@ -908,7 +928,7 @@ class Perdita_Firewall_Config {
 		if ( $user_id < 1 || '' === (string) $token || ! user_can( $user_id, self::trust_cap() ) ) {
 			return '';
 		}
-		require_once self::engine_path();
+		self::load_engine();
 		$value = Perdita_Firewall::trust_value( $user_id, time() + Perdita_Firewall::TRUST_TTL, self::key(), (string) $token );
 		$_COOKIE[ self::cookie_name() ] = $value;
 		if ( ! headers_sent() ) {
@@ -999,7 +1019,7 @@ class Perdita_Firewall_Config {
 			return null;
 		}
 		$uri   = isset( $entry['uri'] ) ? (string) $entry['uri'] : '/';
-		require_once self::engine_path();
+		self::load_engine();
 		$path  = Perdita_Firewall::exclusion_path( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
 		$field = isset( $entry['field'] ) ? (string) $entry['field'] : '';
 		$param = '';

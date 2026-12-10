@@ -1476,6 +1476,12 @@ $psr_go = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown email redirects to the check-your-email screen' );
 $psr_go = $psr_lp( new WP_Error(), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown login redirects the same way' );
+// Core reads redirect_to from $_REQUEST, so a value in the query string of
+// the POST must steer an unknown account the same way it steers a known one.
+$_REQUEST['redirect_to'] = admin_url( 'profile.php' );
+$psr_go                  = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
+$ok( false !== strpos( $psr_go, 'profile.php' ), 'lost password: an unknown account follows a redirect_to from the query string, as core does for a known one' );
+$_REQUEST = array();
 $psr_known = new WP_Error();
 $psr_go    = $psr_lp( $psr_known, get_userdata( $psr_sub_id ) );
 $ok( '' === $psr_go && ! $psr_known->has_errors(), 'lost password: a known user carries on to the real flow' );

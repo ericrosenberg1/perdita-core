@@ -81,7 +81,11 @@ class Perdita_Forms_Admin {
 			echo '<p>' . esc_html__( 'You haven\'t connected Cloudflare Turnstile (a free CAPTCHA) yet. A honeypot, a nonce, and rate limiting still protect every form.', 'perdita-core' ) . '</p>';
 		}
 		echo '<p><a href="' . esc_url( $settings_url ) . '" class="button">' . esc_html__( 'Manage spam protection', 'perdita-core' ) . '</a></p>';
-		echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
+		}
+		// wporg-strip:end
 	}
 
 	/**
@@ -311,7 +315,7 @@ class Perdita_Forms_Admin {
 		if ( ! empty( $_POST['turnstile_secret_clear'] ) ) {
 			unset( $s['turnstile_secret_key'] );
 		} else {
-			$secret = isset( $_POST['turnstile_secret_key'] ) ? trim( (string) wp_unslash( $_POST['turnstile_secret_key'] ) ) : '';
+			$secret = isset( $_POST['turnstile_secret_key'] ) && is_string( $_POST['turnstile_secret_key'] ) ? trim( wp_unslash( $_POST['turnstile_secret_key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- API secret, kept verbatim so no character is stripped, then encrypted by Perdita_Crypto::encrypt() a few lines below.
 			if ( '' !== $secret ) {
 				$s['turnstile_secret_key'] = Perdita_Crypto::encrypt( $secret );
 			}

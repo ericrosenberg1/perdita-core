@@ -134,7 +134,10 @@ class Perdita_Breadcrumbs_Admin {
 	 * Save the settings.
 	 */
 	public function save() {
-		$this->guard( 'perdita_breadcrumbs_save' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_breadcrumbs_save' );
 		update_option(
 			Perdita_Breadcrumbs::OPTION,
 			Perdita_Breadcrumbs::sanitize(

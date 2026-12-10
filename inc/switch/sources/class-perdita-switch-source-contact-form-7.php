@@ -93,7 +93,12 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 	}
 
 	public function pro_note() {
-		return __( 'With Perdita Pro, you can also bring over file upload fields and the second mail, Contact Form 7\'s autoresponder.', 'perdita-core' );
+		// wporg-strip:start
+		if ( self::self_hosted() ) {
+			return __( 'With Perdita Pro, you can also bring over file upload fields and the second mail, Contact Form 7\'s autoresponder.', 'perdita-core' );
+		}
+		// wporg-strip:end
+		return '';
 	}
 
 	/* ---------- the form template ---------- */
@@ -238,7 +243,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 		);
 		if ( ! isset( $map[ $base ] ) ) {
 			$reasons = array(
-				'file'      => __( 'Perdita Forms has no file upload field. Perdita Pro\'s Forms Pro does.', 'perdita-core' ),
+				'file'      => __( 'Perdita Forms has no file upload field.', 'perdita-core' ),
 				'quiz'      => __( 'Perdita Forms has no quiz field. It stops spam with a hidden field and Cloudflare Turnstile.', 'perdita-core' ),
 				'hidden'    => __( 'Perdita Forms has no hidden field.', 'perdita-core' ),
 				'submit'    => __( 'Every Perdita form has its own Send button at the end.', 'perdita-core' ),
@@ -247,6 +252,11 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 				'recaptcha' => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
 				'turnstile' => __( 'Add your Turnstile keys under Perdita Forms, Settings.', 'perdita-core' ),
 			);
+			// wporg-strip:start
+			if ( self::self_hosted() ) {
+				$reasons['file'] = __( 'Perdita Forms has no file upload field. Perdita Pro\'s Forms Pro does.', 'perdita-core' );
+			}
+			// wporg-strip:end
 			$out['reason'] = isset( $reasons[ $base ] ) ? $reasons[ $base ] : __( 'Perdita Forms has no field like this one.', 'perdita-core' );
 			return $out;
 		}
@@ -494,7 +504,13 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 		}
 		$mail_2 = get_post_meta( $cf7_id, '_mail_2', true );
 		if ( is_array( $mail_2 ) && ! empty( $mail_2['active'] ) ) {
-			$this->unsupported( $where . ': ' . __( 'Mail (2)', 'perdita-core' ), __( 'on', 'perdita-core' ), __( 'Perdita Forms sends one email. Perdita Pro\'s Forms Pro sends the autoresponder.', 'perdita-core' ) );
+			$why_2 = __( 'Perdita Forms sends one email, with no autoresponder.', 'perdita-core' );
+			// wporg-strip:start
+			if ( self::self_hosted() ) {
+				$why_2 = __( 'Perdita Forms sends one email. Perdita Pro\'s Forms Pro sends the autoresponder.', 'perdita-core' );
+			}
+			// wporg-strip:end
+			$this->unsupported( $where . ': ' . __( 'Mail (2)', 'perdita-core' ), __( 'on', 'perdita-core' ), $why_2 );
 		}
 
 		$hash = (string) get_post_meta( $cf7_id, '_hash', true );

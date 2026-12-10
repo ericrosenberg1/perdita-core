@@ -96,6 +96,14 @@ class Perdita_IndexNow_Admin {
 			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		echo '<p>' . esc_html__( 'IndexNow tells Bing, Yandex, Seznam, Naver, and Yep about a URL the moment you publish, update, or remove it. Google doesn\'t use IndexNow. Google reads your sitemap from the Sitemap line in robots.txt.', 'perdita-core' ) . '</p>';
+		if ( Perdita_Core::is_directory_build() ) {
+			printf(
+				'<p>%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
+				esc_html__( 'While Automatic submission is on, Perdita sends the URL of each post you publish or update to the IndexNow service that Bing and other search engines run.', 'perdita-core' ),
+				esc_url( 'https://www.indexnow.org/' ),
+				esc_html__( 'About IndexNow', 'perdita-core' )
+			);
+		}
 
 		if ( 1 !== (int) get_option( 'blog_public' ) ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html__( 'This site discourages search engines (Settings, Reading), so Perdita submits nothing until you switch that off.', 'perdita-core' ) . '</p></div>';
@@ -184,7 +192,10 @@ class Perdita_IndexNow_Admin {
 	 * Save the enable flag and the engine list.
 	 */
 	public function save() {
-		$this->guard( 'perdita_indexnow_save' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_indexnow_save' );
 		$engines = isset( $_POST['engines'] ) ? sanitize_textarea_field( wp_unslash( $_POST['engines'] ) ) : '';
 		Perdita_IndexNow::save(
 			array(
@@ -226,7 +237,13 @@ class Perdita_IndexNow_Admin {
 	 * Submit the URLs from the textarea right away.
 	 */
 	public function submit() {
-		$this->guard( 'perdita_indexnow_submit' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_indexnow_submit' );
+		if ( Perdita_IndexNow::search_engines_discouraged() ) {
+			$this->redirect( Perdita_IndexNow::discouraged_message() );
+		}
 		$raw     = isset( $_POST['urls'] ) ? sanitize_textarea_field( wp_unslash( $_POST['urls'] ) ) : '';
 		$urls    = preg_split( '/\s+/', trim( $raw ) );
 		$results = Perdita_IndexNow::submit( is_array( $urls ) ? $urls : array() );

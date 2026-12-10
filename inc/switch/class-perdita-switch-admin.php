@@ -201,6 +201,7 @@ class Perdita_Switch_Admin {
 		$this->back( $id, __( 'That action isn\'t available here.', 'perdita-core' ), false );
 	}
 
+	// wporg-strip:start
 	/**
 	 * The line under the Deactivate box that names the add-ons going off
 	 * with the plugin, or ''.
@@ -218,6 +219,7 @@ class Perdita_Switch_Admin {
 		$text = sprintf( _n( 'You\'ll deactivate %1$s too, an add-on for %2$s.', 'You\'ll deactivate %1$s too, add-ons for %2$s.', count( $names ), 'perdita-core' ), wp_sprintf_l( '%l', $names ), $label );
 		return '<p class="pds-meta">' . esc_html( $text ) . '</p>';
 	}
+	// wporg-strip:end
 
 	/**
 	 * Whether this person may deactivate or reactivate the source plugin.
@@ -278,7 +280,13 @@ class Perdita_Switch_Admin {
 		if ( '' !== $err ) {
 			echo '<div class="notice notice-error"><p>' . esc_html( $err ) . '</p></div>';
 		}
-		echo '<p class="pds-intro">' . esc_html__( 'You have these plugins on your site. For each plugin, you can preview what moves to Perdita, import its settings, and then deactivate the plugin. You can undo any import, since Perdita saves a copy of its settings first. When you deactivate a plugin, you keep its files and settings, so you can turn the plugin back on whenever you want.', 'perdita-core' ) . '</p>';
+		$intro = __( 'You have these plugins on your site. For each plugin, you can preview what moves to Perdita and import its settings. You can undo any import, since Perdita saves a copy of its settings first. Once you check Perdita\'s settings, deactivate the old plugin on the Plugins screen. You keep its files and settings, so you can turn the plugin back on whenever you want.', 'perdita-core' );
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			$intro = __( 'You have these plugins on your site. For each plugin, you can preview what moves to Perdita, import its settings, and then deactivate the plugin. You can undo any import, since Perdita saves a copy of its settings first. When you deactivate a plugin, you keep its files and settings, so you can turn the plugin back on whenever you want.', 'perdita-core' );
+		}
+		// wporg-strip:end
+		echo '<p class="pds-intro">' . esc_html( $intro ) . '</p>';
 
 		$sources = Perdita_Switch::sources();
 
@@ -304,11 +312,17 @@ class Perdita_Switch_Admin {
 				$absent[] = $source->plugin_name();
 			}
 		}
-		// Every plugin only Perdita Pro imports from shows too: a locked card
-		// when it's installed, a name on the list below when it isn't.
 		$locked     = array();
 		$absent_pro = array();
-		foreach ( Perdita_Switch_Catalog::missing( $sources ) as $id => $entry ) {
+		// Headings for the groups Perdita Pro's own sources add, when it runs.
+		$pro_labels = Perdita_Switch_Catalog::module_labels();
+		$pro_state  = '';
+		// wporg-strip:start
+		// Every plugin only Perdita Pro imports from shows too: a locked card
+		// when it's installed, a name on the list below when it isn't. The
+		// directory build shows neither, since it never sells a feature it
+		// can't run.
+		foreach ( self::directory_build() ? array() : Perdita_Switch_Catalog::missing( $sources ) as $id => $entry ) {
 			if ( $entry['installed'] ) {
 				$locked[ $entry['module'] ][ $id ] = $entry;
 				if ( ! isset( $groups[ $entry['module'] ] ) ) {
@@ -318,11 +332,13 @@ class Perdita_Switch_Admin {
 				$absent_pro[] = $entry['plugin'];
 			}
 		}
+		if ( $locked ) {
+			$pro_state = Perdita_Switch_Catalog::pro_state();
+		}
+		// wporg-strip:end
 		if ( ! $groups ) {
 			echo '<div class="pds-card"><p>' . esc_html__( 'You don\'t have any of the plugins you can switch from, or any settings they left, so you have nothing to switch.', 'perdita-core' ) . '</p></div>';
 		}
-		$pro_labels = Perdita_Switch_Catalog::module_labels();
-		$pro_state  = $locked ? Perdita_Switch_Catalog::pro_state() : '';
 		foreach ( $groups as $module => $cards ) {
 			$heading = Perdita_Switch_Target::module_label( $module );
 			if ( $heading === $module && isset( $pro_labels[ $module ] ) ) {
@@ -332,9 +348,11 @@ class Perdita_Switch_Admin {
 			foreach ( $cards as $id => $card ) {
 				$this->render_card( $id, $card[0], $card[1], $card[2] );
 			}
+			// wporg-strip:start
 			foreach ( isset( $locked[ $module ] ) ? $locked[ $module ] : array() as $id => $entry ) {
 				$this->render_locked( $id, $entry, $pro_state );
 			}
+			// wporg-strip:end
 		}
 		// A plugin's name goes on the lists once, and a Pro card for part of a
 		// plugin already listed adds nothing.
@@ -344,10 +362,12 @@ class Perdita_Switch_Admin {
 			/* translators: %s: comma-separated plugin names. */
 			echo '<p class="pds-meta">' . esc_html( sprintf( __( 'You can also switch from %s. You don\'t have any of those plugins installed.', 'perdita-core' ), implode( ', ', $absent ) ) ) . '</p>';
 		}
+		// wporg-strip:start
 		if ( $absent_pro ) {
 			/* translators: %s: comma-separated plugin names. */
 			echo '<p class="pds-meta">' . esc_html( sprintf( __( 'With Perdita Pro, you can also switch from %s.', 'perdita-core' ), implode( ', ', $absent_pro ) ) ) . '</p>';
 		}
+		// wporg-strip:end
 		$this->render_backups();
 
 		/**
@@ -504,6 +524,7 @@ class Perdita_Switch_Admin {
 		echo '</div>';
 	}
 
+	// wporg-strip:start
 	/**
 	 * A card for a plugin only Perdita Pro imports from: what Pro brings
 	 * over and what to do to run it. No buttons, since free has no import
@@ -524,6 +545,7 @@ class Perdita_Switch_Admin {
 		echo '<p class="pds-meta">' . esc_html( $action['text'] ) . ' <a href="' . esc_url( $action['url'] ) . '">' . esc_html( $action['link'] ) . '</a></p>';
 		echo '</div>';
 	}
+	// wporg-strip:end
 
 	/**
 	 * The dry-run table.
@@ -618,6 +640,11 @@ class Perdita_Switch_Admin {
 		}
 		echo '</div>';
 
+		if ( self::directory_build() ) {
+			$this->render_plugins_screen_step( $id, $source, $det, $state );
+			return;
+		}
+		// wporg-strip:start
 		if ( $det['active'] && self::can_toggle( $source ) ) {
 			$allowed = Perdita_Switch::deactivate_allowed( $id );
 			if ( true === $allowed ) {
@@ -638,6 +665,67 @@ class Perdita_Switch_Admin {
 			/* translators: %s: plugin name. */
 			echo '<div class="pds-actions">' . self::form( 'reactivate', $id, get_submit_button( sprintf( __( 'Reactivate %s', 'perdita-core' ), $label ), 'secondary', '', false ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		}
+		// wporg-strip:end
+	}
+
+	/**
+	 * Whether the screen runs as the directory build, which changes no
+	 * plugin's activation and shows nothing that needs Perdita Pro.
+	 *
+	 * @return bool
+	 */
+	private static function directory_build() {
+		return class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build();
+	}
+
+	/**
+	 * The directory build's last step on a card: the plugin is still active,
+	 * so the owner deactivates it on the Plugins screen (searched for it),
+	 * with WordPress's own control. Shown once the import ran or was
+	 * skipped, the point where the self-hosted build offers Deactivate. A
+	 * plugin someone deactivated earlier gets the way back on instead.
+	 *
+	 * @param string                $id     Source id.
+	 * @param Perdita_Switch_Source $source Source.
+	 * @param array                 $det    detect().
+	 * @param array                 $state  Stored state.
+	 */
+	private function render_plugins_screen_step( $id, Perdita_Switch_Source $source, array $det, array $state ) {
+		if ( ! current_user_can( 'activate_plugins' ) || ( ! $det['active'] && ! ( $det['installed'] && $state['deactivated'] ) ) ) {
+			return;
+		}
+		$label = $source->label();
+		$url   = Perdita_Switch::plugins_screen_url( $source );
+		$can   = self::can_toggle( $source );
+		if ( ! $det['active'] ) {
+			/* translators: %s: plugin name. */
+			$text = sprintf( __( 'To turn %s back on, activate it on the Plugins screen.', 'perdita-core' ), $label );
+		} else {
+			$allowed = Perdita_Switch::deactivate_allowed( $id );
+			if ( true !== $allowed ) {
+				// Before an import or a skip, the card's own buttons come
+				// first. A source's own reason to stay active still shows.
+				if ( ! empty( $state['imported'] ) || ! empty( $state['skipped'] ) ) {
+					echo '<p class="pds-meta">' . esc_html( $allowed ) . '</p>';
+				}
+				return;
+			}
+			/* translators: %s: plugin name. */
+			$text   = sprintf( __( '%s is still active. Once you check Perdita\'s settings, deactivate it on the Plugins screen. You keep its files and settings.', 'perdita-core' ), $label );
+			$addons = array_values( Perdita_Switch_Catalog::active_addons( $det['plugin'] ) );
+			if ( $addons ) {
+				/* translators: 1: add-on names, 2: plugin name. */
+				$text .= ' ' . sprintf( _n( 'Deactivate %1$s too, an add-on for %2$s.', 'Deactivate %1$s too, add-ons for %2$s.', count( $addons ), 'perdita-core' ), wp_sprintf_l( '%l', $addons ), $label );
+			}
+		}
+		echo '<p class="pds-next">' . esc_html( $text );
+		if ( $can ) {
+			/* translators: %s: plugin name. */
+			echo ' <a href="' . esc_url( $url ) . '">' . esc_html( sprintf( __( 'Find %s on the Plugins screen', 'perdita-core' ), $label ) ) . '</a>';
+		} else {
+			echo ' ' . esc_html__( 'A network administrator makes this change for the whole network.', 'perdita-core' );
+		}
+		echo '</p>';
 	}
 
 	/**

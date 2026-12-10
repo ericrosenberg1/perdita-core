@@ -289,6 +289,7 @@ class Perdita_MCP {
 			'/mcp',
 			array(
 				'methods'             => 'POST',
+				// Public on purpose: an AI client calls this with no WordPress session. The proof lives in handle_request(): authenticate_request() needs a valid bearer token and applies a rate limit.
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_request' ),
 			)
@@ -911,7 +912,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'get_post',
-				'description' => __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response. The response puts the stored SEO fields under the "seo" key, and those hold values only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => self::tool_description( 'get_post' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array(
@@ -937,7 +938,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'create_post',
-				'description' => __( 'Create a new post or page. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
+				'description' => self::tool_description( 'create_post' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array_merge(
@@ -961,7 +962,7 @@ class Perdita_MCP {
 								'description' => __( 'Desired status. Defaults to "draft". Forced to "draft" if the connected user cannot publish.', 'perdita-core' ),
 							),
 						),
-						self::seo_schema_properties()
+						self::seo_schema_for_tools()
 					),
 					'required'             => array( 'title', 'content' ),
 					'additionalProperties' => false,
@@ -975,7 +976,7 @@ class Perdita_MCP {
 			),
 			array(
 				'name'        => 'update_post',
-				'description' => __( 'Update the title, content, status, and/or SEO fields of an existing post or page. Perdita changes only the fields you provide. The same publish-permission rule as create_post applies to status changes. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
+				'description' => self::tool_description( 'update_post' ),
 				'inputSchema' => array(
 					'type'       => 'object',
 					'properties' => array_merge(
@@ -998,7 +999,7 @@ class Perdita_MCP {
 								'description' => __( 'New status. Omit to leave unchanged. Forced to "draft" if the connected user cannot publish.', 'perdita-core' ),
 							),
 						),
-						self::seo_schema_properties()
+						self::seo_schema_for_tools()
 					),
 					'required'             => array( 'id' ),
 					'additionalProperties' => false,
@@ -1107,40 +1108,125 @@ class Perdita_MCP {
 	 * @return array Property definitions, keyed by argument name.
 	 */
 	private static function seo_schema_properties() {
+		$pro = '';
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			$pro = ' ' . __( 'Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' );
+		}
+		// wporg-strip:end
 		return array(
 			'seo_title'        => array(
 				'type'        => 'string',
-				'description' => __( 'SEO title tag, if it should differ from the post title. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'SEO title tag, if it should differ from the post title.', 'perdita-core' ) . $pro,
 			),
 			'seo_description'  => array(
 				'type'        => 'string',
-				'description' => __( 'Meta description. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Meta description.', 'perdita-core' ) . $pro,
 			),
 			'focus_keyphrase'  => array(
 				'type'        => 'string',
-				'description' => __( 'The phrase you want this content to rank for. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'The phrase you want this content to rank for.', 'perdita-core' ) . $pro,
 			),
 			'canonical'        => array(
 				'type'        => 'string',
 				'format'      => 'uri',
-				'description' => __( 'Canonical URL, when this content is the copy rather than the original. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Canonical URL, when this content is the copy rather than the original.', 'perdita-core' ) . $pro,
 			),
 			'noindex'          => array(
 				'type'        => 'boolean',
-				'description' => __( 'Ask search engines not to index this item. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Ask search engines not to index this item.', 'perdita-core' ) . $pro,
 			),
 			'og_title'         => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph title for social shares. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Open Graph title for social shares.', 'perdita-core' ) . $pro,
 			),
 			'og_description'   => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph description for social shares. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Open Graph description for social shares.', 'perdita-core' ) . $pro,
 			),
 			'schema_type'      => array(
 				'type'        => 'string',
-				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage. Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage.', 'perdita-core' ) . $pro,
 			),
+		);
+	}
+
+	/**
+	 * Whether something on this site stores the SEO fields. In the directory
+	 * build that means a listener on perdita_seo_update_post_fields, so the
+	 * tools advertise the fields only while the module that stores them runs.
+	 *
+	 * @return bool
+	 */
+	public static function seo_fields_stored() {
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return true;
+		}
+		// wporg-strip:end
+		return (bool) has_action( 'perdita_seo_update_post_fields' );
+	}
+
+	/**
+	 * The SEO properties for the create_post and update_post schemas, or
+	 * none while nothing stores them.
+	 *
+	 * @return array
+	 */
+	private static function seo_schema_for_tools() {
+		return self::seo_fields_stored() ? self::seo_schema_properties() : array();
+	}
+
+	/**
+	 * A tool description that mentions the SEO fields only while the tools
+	 * accept them.
+	 *
+	 * @param string $tool get_post, create_post, or update_post.
+	 * @return string
+	 */
+	private static function tool_description( $tool ) {
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			$self_hosted = array(
+				'get_post'    => __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response. The response puts the stored SEO fields under the "seo" key, and those hold values only with Perdita Pro\'s SEO module.', 'perdita-core' ),
+				'create_post' => __( 'Create a new post or page. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
+				'update_post' => __( 'Update the title, content, status, and/or SEO fields of an existing post or page. Perdita changes only the fields you provide. The same publish-permission rule as create_post applies to status changes. The optional SEO fields need Perdita Pro\'s SEO module. Without it, Perdita accepts them and ignores them.', 'perdita-core' ),
+			);
+			return $self_hosted[ $tool ];
+		}
+		// wporg-strip:end
+		$seo = self::seo_fields_stored();
+		switch ( $tool ) {
+			case 'get_post':
+				return __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response. The response puts any stored SEO fields under the "seo" key.', 'perdita-core' );
+			case 'create_post':
+				return $seo
+					? __( 'Create a new post or page, with optional SEO fields. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response.', 'perdita-core' )
+					: __( 'Create a new post or page. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response.', 'perdita-core' );
+			default:
+				return $seo
+					? __( 'Update the title, content, status, and/or SEO fields of an existing post or page. Perdita changes only the fields you provide. The same publish-permission rule as create_post applies to status changes.', 'perdita-core' )
+					: __( 'Update the title, content, and/or status of an existing post or page. Perdita changes only the fields you provide. The same publish-permission rule as create_post applies to status changes.', 'perdita-core' );
+		}
+	}
+
+	/**
+	 * A tool error for SEO fields sent while nothing on the site stores
+	 * them, or null.
+	 *
+	 * @param array $fields Fields from seo_fields_from_args().
+	 * @return array|null
+	 */
+	private function seo_fields_unsupported( array $fields ) {
+		if ( empty( $fields ) || self::seo_fields_stored() ) {
+			return null;
+		}
+		return $this->tool_error(
+			sprintf(
+				/* translators: %s: comma-separated argument names. */
+				__( 'This site has no SEO module that stores %s. Send the call without those fields.', 'perdita-core' ),
+				implode( ', ', array_keys( $fields ) )
+			)
 		);
 	}
 
@@ -1510,6 +1596,12 @@ class Perdita_MCP {
 		}
 		list( $status, $forced_to_draft ) = $this->resolve_requested_status( $args );
 
+		$seo_fields = self::seo_fields_from_args( $args );
+		$seo_error  = $this->seo_fields_unsupported( $seo_fields );
+		if ( null !== $seo_error ) {
+			return $seo_error;
+		}
+
 		// wp_insert_post() unslashes what it is given, and MCP arguments come
 		// from JSON, which is never slashed. Without wp_slash() a backslash in
 		// the content (a Windows path, LaTeX, a JSON sample) was dropped.
@@ -1534,7 +1626,7 @@ class Perdita_MCP {
 			) );
 		}
 
-		self::dispatch_seo_fields( $post_id, self::seo_fields_from_args( $args ) );
+		self::dispatch_seo_fields( $post_id, $seo_fields );
 
 		$note = $forced_to_draft
 			? __( ' Note: the connected user can\'t publish content, so Perdita saved this as a draft instead of the requested status.', 'perdita-core' )
@@ -1608,6 +1700,10 @@ class Perdita_MCP {
 		}
 
 		$seo_fields = self::seo_fields_from_args( $args );
+		$seo_error  = $this->seo_fields_unsupported( $seo_fields );
+		if ( null !== $seo_error ) {
+			return $seo_error;
+		}
 
 		if ( count( $update ) === 1 && empty( $seo_fields ) ) {
 			return $this->tool_error( __( 'Provide at least one of "title", "content", "status", or an SEO field to update.', 'perdita-core' ) );

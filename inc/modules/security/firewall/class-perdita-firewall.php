@@ -85,16 +85,20 @@
  *                     'action' => 'block'|'allow'|'log', 'enabled' => bool ).
  *                     'allow' skips every built-in rule for the request.
  *
+ * No ABSPATH guard: auto_prepend_file runs this file before WordPress
+ * defines ABSPATH. The file holds the class and nothing else, so a direct
+ * request declares the class and runs no code. tests/smoke-security-firewall.php
+ * fails on any top-level statement beside the class.
+ *
+ * No class_exists() check either, so the file stays a pure declaration.
+ * Every include checks class_exists( 'Perdita_Firewall', false ) first
+ * instead: the generated bootstrap, Perdita_Firewall_Config::load_engine(),
+ * and the Security screen's exclusion parser. A bootstrap that names another
+ * copy's path (a cloned site, a renamed plugin folder) can declare the class
+ * first, and a second declaration is a fatal error on every request.
+ *
  * @package Perdita_Core
  */
-
-if ( ! defined( 'ABSPATH' ) && ! defined( 'PERDITA_FIREWALL_EARLY' ) ) {
-	exit;
-}
-
-if ( class_exists( 'Perdita_Firewall', false ) ) {
-	return;
-}
 
 class Perdita_Firewall {
 
@@ -2003,10 +2007,10 @@ class Perdita_Firewall {
 		}
 		if ( 'regex' === $op ) {
 			$old = ini_get( 'pcre.backtrack_limit' );
-			ini_set( 'pcre.backtrack_limit', (string) self::CUSTOM_BACKTRACK ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- restored below.
+			ini_set( 'pcre.backtrack_limit', (string) self::CUSTOM_BACKTRACK ); // phpcs:ignore WordPress.PHP.IniSet.Risky, Squiz.PHP.DiscouragedFunctions.Discouraged -- scoped to this one regex match, restored on the ini_set() call below the preg_match().
 			$r   = @preg_match( '#' . str_replace( '#', '\#', $want ) . '#i', $have ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a broken owner pattern never matches.
 			$err = preg_last_error();
-			ini_set( 'pcre.backtrack_limit', (string) $old ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- restores the value from above.
+			ini_set( 'pcre.backtrack_limit', (string) $old ); // phpcs:ignore WordPress.PHP.IniSet.Risky, Squiz.PHP.DiscouragedFunctions.Discouraged -- restores the value saved in $old above, after the preg_match().
 			if ( false === $r || PREG_NO_ERROR !== $err ) {
 				return null;
 			}

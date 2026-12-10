@@ -21,7 +21,12 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @return string
 	 */
 	public function pro_note() {
-		return __( 'With Perdita Pro, you can set up the IP block list, country blocking, two-factor login, and the audit log in Security Pro.', 'perdita-core' );
+		// wporg-strip:start
+		if ( self::self_hosted() ) {
+			return __( 'With Perdita Pro, you can set up the IP block list, country blocking, two-factor login, and the audit log in Security Pro.', 'perdita-core' );
+		}
+		// wporg-strip:end
+		return '';
 	}
 
 	/* ---------- the login limit ---------- */
@@ -338,17 +343,33 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 */
 	protected function pro_row( $what, $setting, $found ) {
 		$why = array(
-			'blocklist' => __( 'Perdita Pro keeps an IP block list where you can add these addresses.', 'perdita-core' ),
-			'country'   => __( 'Perdita Pro blocks countries.', 'perdita-core' ),
-			'2fa'       => __( 'Perdita Pro adds two-factor login. Each user sets it up again, because you can\'t copy a second factor safely.', 'perdita-core' ),
-			'rules'     => __( 'Perdita Pro takes custom firewall rules, so you can add this rule in Pro.', 'perdita-core' ),
-			'login_url' => __( 'Perdita Pro can hide the login URL.', 'perdita-core' ),
-			'audit'     => __( 'Perdita Pro keeps an audit log.', 'perdita-core' ),
-			'rate'      => __( 'Perdita Pro limits requests per minute.', 'perdita-core' ),
-			'usernames' => __( 'Perdita Pro blocks login attempts with usernames you list.', 'perdita-core' ),
-			'breach'    => __( 'Perdita Pro checks for breached passwords. You can import that from its own card.', 'perdita-core' ),
-			'alerts'    => __( 'Perdita Pro sends email alerts for the events you pick.', 'perdita-core' ),
+			'blocklist' => __( 'Perdita Core has no IP block list.', 'perdita-core' ),
+			'country'   => __( 'Perdita Core doesn\'t block countries.', 'perdita-core' ),
+			'2fa'       => __( 'Perdita Core has no two-factor login.', 'perdita-core' ),
+			'rules'     => __( 'Perdita Core has no custom firewall rules.', 'perdita-core' ),
+			'login_url' => __( 'Perdita Core doesn\'t hide the login URL.', 'perdita-core' ),
+			'audit'     => __( 'Perdita Core keeps no audit log.', 'perdita-core' ),
+			'rate'      => __( 'Perdita Core doesn\'t limit requests per minute.', 'perdita-core' ),
+			'usernames' => __( 'Perdita Core doesn\'t block usernames you list.', 'perdita-core' ),
+			'breach'    => __( 'Perdita Core doesn\'t check for breached passwords.', 'perdita-core' ),
+			'alerts'    => __( 'Perdita Core sends no security email alerts.', 'perdita-core' ),
 		);
+		// wporg-strip:start
+		if ( self::self_hosted() ) {
+			$why = array(
+				'blocklist' => __( 'Perdita Pro keeps an IP block list where you can add these addresses.', 'perdita-core' ),
+				'country'   => __( 'Perdita Pro blocks countries.', 'perdita-core' ),
+				'2fa'       => __( 'Perdita Pro adds two-factor login. Each user sets it up again, because you can\'t copy a second factor safely.', 'perdita-core' ),
+				'rules'     => __( 'Perdita Pro takes custom firewall rules, so you can add this rule in Pro.', 'perdita-core' ),
+				'login_url' => __( 'Perdita Pro can hide the login URL.', 'perdita-core' ),
+				'audit'     => __( 'Perdita Pro keeps an audit log.', 'perdita-core' ),
+				'rate'      => __( 'Perdita Pro limits requests per minute.', 'perdita-core' ),
+				'usernames' => __( 'Perdita Pro blocks login attempts with usernames you list.', 'perdita-core' ),
+				'breach'    => __( 'Perdita Pro checks for breached passwords. You can import that from its own card.', 'perdita-core' ),
+				'alerts'    => __( 'Perdita Pro sends email alerts for the events you pick.', 'perdita-core' ),
+			);
+		}
+		// wporg-strip:end
 		$this->unsupported( $setting, $found, isset( $why[ $what ] ) ? $why[ $what ] : '' );
 	}
 
@@ -430,16 +451,15 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * The number of rows in one of the other plugin's tables.
 	 *
 	 * @param string $table Full table name from table().
-	 * @param string $where A fixed condition, never user input.
 	 * @return int
 	 */
-	protected static function count_rows( $table, $where = '1=1' ) {
+	protected static function count_rows( $table ) {
 		global $wpdb;
 		if ( '' === $table ) {
 			return 0;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the name came from SHOW TABLES and the condition is a fixed string in this file.
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE {$where}" );
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
 	}
 
 	/**

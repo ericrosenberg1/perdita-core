@@ -707,11 +707,11 @@ class Perdita_Security {
 
 		// Only a raw ?author=<n> query is an enumeration probe. A pretty author
 		// archive URL resolves through the rewrite rules and is left alone.
-		$raw = isset( $_GET['author'] ) ? wp_unslash( $_GET['author'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read of a query var.
+		$raw = isset( $_GET['author'] ) ? sanitize_text_field( wp_unslash( $_GET['author'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read of a query var.
 		if ( '' === $raw ) {
 			return;
 		}
-		if ( is_numeric( $raw ) || preg_match( '/^\s*\d/', (string) $raw ) ) {
+		if ( is_numeric( $raw ) || preg_match( '/^\s*\d/', $raw ) ) {
 			// 302, not 301. A permanent redirect is cached by browsers, CDNs,
 			// and proxies, so turning this module off (or switching back to
 			// plain permalinks) would leave visitors bouncing off a redirect
@@ -815,8 +815,12 @@ class Perdita_Security {
 		if ( $errors->has_errors() || $user_data ) {
 			return;
 		}
-		// The same redirect core sends after a mail goes out.
-		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, and wp_safe_redirect() validates the target.
+		// The same redirect core sends after a mail goes out. Core's wp-login.php
+		// reads redirect_to from $_REQUEST, so this reads the same place. A POST
+		// read alone would send an unknown account to the default screen while a
+		// known one followed a redirect_to in the query string, which tells the
+		// two apart.
+		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, the same read as core's wp-login.php, and wp_safe_redirect() validates the target.
 		/** This filter is documented in wp-login.php */
 		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to );
 		wp_safe_redirect( $redirect_to );
@@ -899,8 +903,8 @@ class Perdita_Security {
 		}
 
 		// phpcs:disable WordPress.Security.NonceVerification -- the one-time key and its HMAC are the credential.
-		$raw = $post ? ( isset( $_POST['perdita_unlock_key'] ) ? $_POST['perdita_unlock_key'] : '' ) : ( isset( $_GET['key'] ) ? $_GET['key'] : '' );
-		$key = is_string( $raw ) ? preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $raw ) ) ) : '';
+		$raw = $post ? ( isset( $_POST['perdita_unlock_key'] ) && is_string( $_POST['perdita_unlock_key'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_key'] ) ) : '' ) : ( isset( $_GET['key'] ) && is_string( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '' );
+		$key = preg_replace( '/[^A-Za-z0-9]/', '', $raw );
 		$sent_nonce = $post && isset( $_POST['perdita_unlock_nonce'] ) && is_string( $_POST['perdita_unlock_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_nonce'] ) ) : '';
 		// phpcs:enable
 		if ( '' === $key || '' === $ip ) {

@@ -176,7 +176,25 @@ class Perdita_SEO_Admin {
 	 * One line about what Perdita Pro adds to SEO.
 	 */
 	private function premium() {
-		echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you also get a per-post SEO editor, a redirect manager, a 404 log, richer schema, and per-post imports.', 'perdita-core' ) . '</p>';
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you also get a per-post SEO editor, a redirect manager, a 404 log, richer schema, and per-post imports.', 'perdita-core' ) . '</p>';
+			return;
+		}
+		// wporg-strip:end
+		// The directory build's one mention of the add-on on this screen,
+		// and none once the add-on runs.
+		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
+			return;
+		}
+		printf(
+			'<p class="description">%s</p>',
+			sprintf(
+				/* translators: %s: link to Perdita Pro. */
+				esc_html__( 'A per-post SEO editor, redirects, and a 404 log are part of %s, a paid add-on.', 'perdita-core' ),
+				'<a href="' . esc_url( 'https://perdita.app' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Perdita Pro', 'perdita-core' ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- href and link text both escaped here.
+			) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped parts above.
+		);
 	}
 
 	/**
@@ -498,6 +516,16 @@ class Perdita_SEO_Admin {
 		echo '</td></tr></table>';
 
 		echo '<h2>llms.txt</h2>';
+		$llms_on = array(
+			'llms.txt'      => (bool) $this->store->get( 'llms_txt', true ),
+			'llms-full.txt' => (bool) $this->store->get( 'llms_full_txt' ),
+		);
+		foreach ( Perdita_SEO_Llms::static_files() as $llms_name => $llms_generator ) {
+			if ( empty( $llms_on[ $llms_name ] ) ) {
+				continue;
+			}
+			echo '<div class="notice notice-warning inline"><p>' . esc_html( self::llms_warning( $llms_name, $llms_generator, Perdita_SEO::other_seo_active() ) ) . '</p></div>';
+		}
 		echo '<p>' . esc_html__( 'An index of your public content for AI crawlers: one line per page with a short summary, plus the sitemap. With the full variant, Perdita adds post bodies inline. It\'s off unless you turn it on.', 'perdita-core' ) . '</p>';
 		echo '<table class="form-table" role="presentation">';
 		$this->checkbox_row( '/llms.txt', 'llms_txt', (bool) $this->store->get( 'llms_txt', true ), __( 'Serve the index', 'perdita-core' ), home_url( '/llms.txt' ) );
@@ -505,6 +533,40 @@ class Perdita_SEO_Admin {
 		echo '</table>';
 		submit_button();
 		echo '</form></div>';
+	}
+
+	/**
+	 * The SEO Tools tab's warning about a physical llms.txt or llms-full.txt
+	 * in the site root. Perdita never deletes a file with no generator mark,
+	 * and the directory build deletes no file at all. The self-hosted build
+	 * deletes a marked file on an admin page load once no other SEO plugin
+	 * is active (Perdita_SEO_Llms::remove_foreign_static_files()), so a
+	 * marked file that still stands there means another SEO plugin is
+	 * active, or Perdita couldn't delete the file (no write access, or a
+	 * failed delete). With no write access, Perdita never will, so that
+	 * case gets the "delete it yourself" wording too.
+	 *
+	 * @param string $name             File name.
+	 * @param string $generator        The SEO plugin that marked the file, or ''.
+	 * @param bool   $other_seo_active Whether another SEO plugin is active.
+	 * @return string Plain text.
+	 */
+	public static function llms_warning( $name, $generator, $other_seo_active ) {
+		if ( '' === $generator ) {
+			/* translators: %s: file name. */
+			return sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $name );
+		}
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return $other_seo_active && wp_is_writable( ABSPATH . $name )
+				/* translators: 1: file name, 2: plugin name. */
+				? sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote, and visitors get that file instead of Perdita\'s. Perdita deletes the file for you once no other SEO plugin is active.', 'perdita-core' ), $name, $generator )
+				/* translators: 1: file name, 2: plugin name. */
+				: sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote, and visitors get that file instead of Perdita\'s. Perdita couldn\'t delete the file, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $name, $generator );
+		}
+		// wporg-strip:end
+		/* translators: 1: file name, 2: plugin name. */
+		return sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete it yourself to let Perdita serve its own.', 'perdita-core' ), $name, $generator );
 	}
 
 	/**
@@ -526,7 +588,13 @@ class Perdita_SEO_Admin {
 		if ( '' !== $per_post ) {
 			echo '<p><strong>' . esc_html__( 'Each page\'s own title and description are a separate import.', 'perdita-core' ) . '</strong> <a href="' . esc_url( $per_post ) . '">' . esc_html__( 'Import per-post SEO', 'perdita-core' ) . '</a></p>';
 		} else {
-			echo '<p>' . esc_html__( 'Perdita doesn\'t import each page\'s own title and description. Perdita Pro does. Without Pro, you lose them when you deactivate the old plugin, and each page uses the templates above.', 'perdita-core' ) . '</p>';
+			$per_post_text = __( 'This import covers your global settings. Each page\'s own title and description stay with the old plugin, so once you deactivate the plugin, each page uses Perdita\'s templates.', 'perdita-core' );
+			// wporg-strip:start
+			if ( ! Perdita_Core::is_directory_build() ) {
+				$per_post_text = __( 'Perdita doesn\'t import each page\'s own title and description. Perdita Pro does. Without Pro, you lose them when you deactivate the old plugin, and each page uses the templates above.', 'perdita-core' );
+			}
+			// wporg-strip:end
+			echo '<p>' . esc_html( $per_post_text ) . '</p>';
 		}
 
 		echo '<h2>' . esc_html__( 'Import from Yoast SEO', 'perdita-core' ) . '</h2>';

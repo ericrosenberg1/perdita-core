@@ -165,6 +165,13 @@ $ok( null === $__bc_search_trail[1]['url'], 'breadcrumbs: the search item is the
 /* 6. Rendering                                                        */
 /* ------------------------------------------------------------------ */
 
+// Earlier fragments in the full suite may have run wp_head, so set that count by hand.
+global $wp_actions;
+$__bc_had_head = isset( $wp_actions['wp_head'] ) ? $wp_actions['wp_head'] : null;
+unset( $wp_actions['wp_head'] );
+wp_dequeue_style( Perdita_Breadcrumbs::STYLE_HANDLE );
+wp_deregister_style( Perdita_Breadcrumbs::STYLE_HANDLE );
+
 $__bc_html = Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id ) );
 $ok( false !== strpos( $__bc_html, '<nav class="perdita-breadcrumbs" aria-label="Breadcrumb">' ), 'breadcrumbs: the markup is a nav labelled Breadcrumb' );
 $ok( false !== strpos( $__bc_html, '<ol>' ) && substr_count( $__bc_html, '<li>' ) === count( $__bc_post_trail ), 'breadcrumbs: it is an ordered list with one item per step' );
@@ -172,7 +179,56 @@ $ok( 1 === substr_count( $__bc_html, 'aria-current="page"' ), 'breadcrumbs: exac
 $ok( false !== strpos( $__bc_html, 'aria-current="page">Perdita BC Smoke Post</span>' ), 'breadcrumbs: the current item is the post, and it is not a link' );
 
 $__bc_html2 = Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id ) );
-$ok( substr_count( $__bc_html . $__bc_html2, 'perdita-breadcrumbs-css' ) <= 1, 'breadcrumbs: the inline CSS is printed at most once per request' );
+$ok( false === strpos( $__bc_html . $__bc_html2, '<style' ), 'breadcrumbs: the markup holds no style tag before wp_head has run, the CSS goes through a style handle' );
+$__bc_styles = wp_styles();
+$__bc_css    = implode( '', (array) $__bc_styles->get_data( Perdita_Breadcrumbs::STYLE_HANDLE, 'after' ) );
+$ok( wp_style_is( Perdita_Breadcrumbs::STYLE_HANDLE, 'enqueued' ), 'breadcrumbs: rendering a trail enqueues the perdita-breadcrumbs style' );
+$ok( 1 === substr_count( $__bc_css, '.perdita-breadcrumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:.35em}' ) && false !== strpos( $__bc_css, '.perdita-breadcrumbs__prefix{opacity:.7;margin-right:.35em}' ), 'breadcrumbs: the handle carries the module CSS once, with the flex list and the prefix rules' );
+
+// After wp_head a plain enqueue would print the style in the footer, so the
+// trail prints the handle in place, once.
+$__bc_reset_style = function () {
+	wp_dequeue_style( Perdita_Breadcrumbs::STYLE_HANDLE );
+	wp_deregister_style( Perdita_Breadcrumbs::STYLE_HANDLE );
+};
+$__bc_reset_style();
+$wp_actions['wp_head'] = 1;
+$__bc_late1 = Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id ) );
+$__bc_late2 = Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id ) );
+if ( null === $__bc_had_head ) {
+	unset( $wp_actions['wp_head'] );
+} else {
+	$wp_actions['wp_head'] = $__bc_had_head;
+}
+$ok( 1 === preg_match( '#^<style id=[\'"]perdita-breadcrumbs-inline-css[\'"]>\s*\.perdita-breadcrumbs ol\{list-style:none#', $__bc_late1 ), 'breadcrumbs: after wp_head the trail prints its style tag right in front of the nav, the first paint is styled' );
+$ok( 0 === strpos( $__bc_late2, '<nav ' ), 'breadcrumbs: a second trail on the same page prints no second style tag' );
+$ok( wp_style_is( Perdita_Breadcrumbs::STYLE_HANDLE, 'done' ), 'breadcrumbs: WordPress marks the style done, so the footer prints nothing more' );
+$__bc_reset_style();
+
+// A front-end page that will print a trail gets the style queued for the head.
+$__bc_early      = ( new ReflectionClass( 'Perdita_Breadcrumbs' ) )->newInstanceWithoutConstructor();
+$__bc_plain_id   = wp_insert_post( array( 'post_title' => 'Perdita BC Plain', 'post_content' => 'No trail here.', 'post_status' => 'publish' ) );
+$__bc_code_id    = wp_insert_post( array( 'post_title' => 'Perdita BC Code', 'post_content' => 'Before [perdita_breadcrumbs] after.', 'post_status' => 'publish' ) );
+$__bc_block_id   = wp_insert_post( array( 'post_title' => 'Perdita BC Block', 'post_content' => '<!-- wp:perdita/breadcrumbs /-->', 'post_status' => 'publish' ) );
+$__bc_early_q    = $GLOBALS['wp_query'];
+$__bc_early_run  = function ( $post_id ) use ( $__bc_early, $__bc_reset_style ) {
+	$__bc_reset_style();
+	$GLOBALS['wp_query'] = new WP_Query( array( 'p' => $post_id, 'post_status' => 'publish' ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- put straight back below.
+	$__bc_early->enqueue_early();
+	return wp_style_is( Perdita_Breadcrumbs::STYLE_HANDLE, 'enqueued' );
+};
+delete_option( Perdita_Breadcrumbs::OPTION );
+$ok( false === $__bc_early_run( $__bc_plain_id ), 'breadcrumbs: a post with no trail in it and no automatic insert queues no style' );
+$ok( true === $__bc_early_run( $__bc_code_id ), 'breadcrumbs: a post whose content holds the shortcode queues the style for the head' );
+$ok( true === $__bc_early_run( $__bc_block_id ), 'breadcrumbs: a post whose content holds the block queues the style for the head' );
+update_option( Perdita_Breadcrumbs::OPTION, array( 'auto_insert' => 'before_content' ) );
+$ok( true === $__bc_early_run( $__bc_plain_id ), 'breadcrumbs: with the automatic insert on, every single post queues the style for the head' );
+delete_option( Perdita_Breadcrumbs::OPTION );
+$GLOBALS['wp_query'] = $__bc_early_q; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- putting the real query straight back.
+$__bc_reset_style();
+wp_delete_post( $__bc_plain_id, true );
+wp_delete_post( $__bc_code_id, true );
+wp_delete_post( $__bc_block_id, true );
 
 $__bc_no_current = Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id, 'show_current' => false ) );
 $ok( false === strpos( $__bc_no_current, 'Perdita BC Smoke Post' ), 'breadcrumbs: show_current false drops the current item from the markup' );

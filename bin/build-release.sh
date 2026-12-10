@@ -14,7 +14,8 @@
 #   bin/build-release.sh --wporg [output-dir]
 #
 # --wporg strips inc/class-perdita-core-updater.php from the staged tree, for
-# the wordpress.org build: a plugin in the directory takes its updates from
+# the wordpress.org build, and deletes every region between wporg-strip
+# markers (bin/wporg-strip.py has the syntax, the same as the theme's): a plugin in the directory takes its updates from
 # the directory, and a second updater bolted on top of that is both redundant
 # and a guidelines violation. That build gets its own filename and no
 # manifest, so it can never be mistaken for the self-hosted artifact or
@@ -55,6 +56,24 @@ EXCLUDE_TOP=(
 	README.md
 )
 EXCLUDE_DIRS=(bin tests dist wporg-assets)
+
+# Words a reviewer of the directory build should never read in a shipped
+# file: a person's name beside internal item numbers, client sites, and the
+# private release infrastructure. --wporg fails on any of them in the stripped
+# tree (PERDITA_ALLOW_INTERNAL_NOTES=1 turns that into a warning). "Eric" is
+# allowed only on the plugin header's Author line, in readme.txt's header and
+# Copyright lines, and in LICENSE.
+INTERNAL_NOTES=(
+	'Eric'
+	'mycancertesting'
+	'hsatracker'
+	'nonprofitmanager'
+	'perdita.ericrosenberg.com'
+	'license server'
+	'license-server'
+	'MASTER-HANDOFF'
+	'handoff'
+)
 
 die() { printf '\033[31merror:\033[0m %s\n' "$1" >&2; exit 1; }
 ok()  { printf '\033[32m  ok\033[0m %s\n' "$1"; }
@@ -204,10 +223,28 @@ git archive HEAD | tar -x -C "$work/$slug"
 for p in "${EXCLUDE_TOP[@]}";  do rm -f  "$work/$slug/$p"; done
 for d in "${EXCLUDE_DIRS[@]}"; do rm -rf "$work/$slug/$d"; done
 
+# readme.txt holds both builds' text. Each build keeps its own passages and
+# loses every marker line (bin/wporg-strip.py has the syntax).
+command -v python3 >/dev/null 2>&1 || die "python3 is needed to write this build's readme.txt"
+readme_variant=selfhosted
+[ "$wporg" = "1" ] && readme_variant=wporg
+readme_log="$(python3 "$repo_root/bin/wporg-strip.py" readme "$readme_variant" "$work/$slug/readme.txt" 2>&1)" \
+	|| { printf '%s\n' "$readme_log" >&2; die "the readme.txt markers are broken (file and line above)"; }
+! grep -q 'wporg-' "$work/$slug/readme.txt" || die "readme.txt still holds marker text"
+ok "$readme_log, $readme_variant variant written"
+
 if [ "$wporg" = "1" ]; then
 	rm -f "$work/$slug/inc/class-perdita-core-updater.php"
 	[ ! -f "$work/$slug/inc/class-perdita-core-updater.php" ] || die "--wporg: the self-hosted updater is still in the staged tree"
 	ok "--wporg: self-hosted updater removed from the staged tree"
+	# Self-hosted-only regions. An unbalanced or nested marker stops the
+	# build with its file and line, and a clean run lists each file it cut.
+	command -v python3 >/dev/null 2>&1 || die "--wporg: python3 is needed for the strip-marker step"
+	strip_log="$(python3 "$repo_root/bin/wporg-strip.py" strip "$work/$slug" 2>&1)" \
+		|| { printf '%s\n' "$strip_log" >&2; die "--wporg: the strip markers are broken (file and line above)"; }
+	printf '%s\n' "$strip_log" | sed 's/^/        /'
+	! grep -rIl 'wporg-strip' "$work/$slug" >/dev/null 2>&1 || die "--wporg: marker text is still in the stripped tree: $(grep -rIl 'wporg-strip' "$work/$slug" | sed "s|^$work/||" | tr '\n' ' ')"
+	ok "--wporg: self-hosted-only regions removed, no marker text left"
 	# The self-hosted header names its own update channel in Update URI, so
 	# wordpress.org never offers the directory build to a self-hosted site.
 	# The directory rejects the header, so the wporg build drops it.
@@ -247,32 +284,60 @@ PY
 	[ "$header_version" = "$declared" ] || die "--wporg: $slug.php declares '$header_version', expected '$declared'"
 	grep -q "define( 'PERDITA_CORE_VERSION', '$version' );" "$work/$slug/$slug.php" || die "--wporg: PERDITA_CORE_VERSION must stay '$version' for the lock-step check"
 	ok "--wporg: Version and Stable tag $declared, PERDITA_CORE_VERSION $version, changelog trimmed to this release"
-	# The readme describes the self-hosted update check (the FAQ's "Does it
-	# phone home?" and the Privacy section). The directory build has no
-	# updater, so it names IndexNow as the one default request.
-	README_FILE="$work/$slug/readme.txt" python3 - <<'PY' || die "--wporg: could not rewrite the readme's update-check passages"
-import os, re, sys
-path = os.environ['README_FILE']
-text = open(path, encoding='utf-8').read()
-swaps = [
-    (r'= Does it phone home\? =\n\n[^\n]*\n', '= Does it phone home? =\n\nOne request is on by default: IndexNow, which you can turn off on the Perdita dashboard. When you publish, update, or remove a public post, you send api.indexnow.org the post\'s address. While your site discourages search engines, you send nothing. You get updates from WordPress.org like any other plugin in the directory.\n'),
-    (r'Two outbound requests are on by default, the update check and IndexNow, both described below\. Every other service', 'One outbound request is on by default, IndexNow, described below. Every other service'),
-    (r'\* \*\*Update check \(always on\)\.\*\*[^\n]*\n\n?', ''),
-]
-for pattern, replacement in swaps:
-    text, n = re.subn(pattern, replacement, text, count=1)
-    if n != 1:
-        sys.exit('readme passage not found: ' + pattern)
-open(path, 'w', encoding='utf-8').write(text)
-PY
-	! grep -q 'perdita.app' "$work/$slug/readme.txt" || die "--wporg: readme.txt still points at the self-hosted update host"
-	ok "--wporg: readme names IndexNow as the directory build's one default request"
-	# Every remaining reference to the class must sit next to a file_exists()
-	# guard, or a directory install would fatal on the first admin page.
-	while IFS= read -r f; do
-		grep -q 'file_exists' "$f" || die "--wporg: $f references Perdita_Core_Updater without a file_exists() guard"
-	done < <(grep -rl 'Perdita_Core_Updater' "$work/$slug" --include='*.php' || true)
-	ok "--wporg: every Perdita_Core_Updater reference is file_exists()-guarded"
+	# The directory readme: no word of the self-hosted update check, a named
+	# service for every outside request, the theme's download page, and a
+	# size under the directory's 10,000 byte guidance.
+	! grep -qE 'perdita\.app/updates|update check|Update URI' "$work/$slug/readme.txt" || die "--wporg: readme.txt still describes the self-hosted update check"
+	grep -q '^== External services ==$' "$work/$slug/readme.txt" || die "--wporg: readme.txt has no External services section"
+	grep -q 'https://perdita.app/download' "$work/$slug/readme.txt" || die "--wporg: readme.txt doesn't say where to get the Perdita theme"
+	readme_bytes="$(wc -c < "$work/$slug/readme.txt" | tr -d ' ')"
+	[ "$readme_bytes" -le 10000 ] || die "--wporg: readme.txt is $readme_bytes bytes, and the directory asks for 10,000 or fewer (shorten bin/wporg-changelog/$version.txt or the readme)"
+	ok "--wporg: readme has no update check, names its services, and is $readme_bytes bytes"
+	# The directory serves this plugin's updates. Nothing in the zip may name
+	# the self-hosted updater, an Update URI, or hook WordPress's update data.
+	hits="$(grep -rnE 'Perdita_Core_Updater|Update URI|add_filter\([[:space:]]*.(pre_set_site_transient_update_plugins|site_transient_update_plugins|pre_site_transient_update_plugins|auto_update_plugin|upgrader_pre_download|plugins_api).' "$work/$slug" --include='*.php' --include='*.js' --include='*.txt' || true)"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree still names the updater or hooks update data"; }
+	ok "--wporg: no Perdita_Core_Updater, no Update URI, and no update filter"
+	# Only the owner changes which plugins are active (wordpress.org's
+	# "Changing Active Plugins"). No call may (de)activate a plugin or write
+	# the active list. The plugin has no self-deactivation, so no exception.
+	hits="$(grep -rnE "\\b(deactivate_plugins|activate_plugins?)[[:space:]]*\\(|update_(site_|network_)?option\\([[:space:]]*'active_(sitewide_)?plugins'" "$work/$slug" --include='*.php' || true)"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree changes another plugin's activation"; }
+	ok "--wporg: no call changes a plugin's activation status"
+	# Every JS file still parses once its regions are gone.
+	if command -v node >/dev/null 2>&1; then
+		n=0
+		while IFS= read -r f; do
+			node --check "$f" >/dev/null 2>&1 || die "--wporg: node --check fails on ${f#$work/}"
+			n=$((n + 1))
+		done < <(find "$work/$slug" -name '*.js')
+		ok "--wporg: node --check clean across $n files"
+	else
+		printf '\033[33m  warn\033[0m no node on PATH -- skipped the JS syntax check\n'
+	fi
+	# Internal names a reviewer should not read (INTERNAL_NOTES above).
+	notes=""
+	for word in "${INTERNAL_NOTES[@]}"; do
+		found="$(grep -rnIF -- "$word" "$work/$slug" || true)"
+		[ -n "$found" ] || continue
+		if [ "$word" = Eric ]; then
+			found="$(printf '%s\n' "$found" | grep -vE "^$work/$slug/LICENSE:|^$work/$slug/$slug\.php:[0-9]+:[[:space:]]*\\*[[:space:]]*Author:|^$work/$slug/readme\.txt:[0-9]+:(Contributors:|Copyright)" || true)"
+			# readme.txt's header runs until its first blank line.
+			hdr_end="$(grep -n '^[[:space:]]*$' "$work/$slug/readme.txt" | head -1 | cut -d: -f1)"
+			found="$(printf '%s\n' "$found" | awk -F: -v r="$work/$slug/readme.txt" -v h="${hdr_end:-0}" '!($1 == r && $2 + 0 < h)' || true)"
+		fi
+		[ -n "$found" ] && notes="$notes$(printf '%s\n' "$found" | sed "s|^$work/|    [$word] |")"$'\n'
+	done
+	if [ -n "$notes" ]; then
+		printf '%s' "$notes" >&2
+		if [ "${PERDITA_ALLOW_INTERNAL_NOTES:-}" = "1" ]; then
+			printf '\033[33m  warn\033[0m --wporg: %s internal-name hits above (PERDITA_ALLOW_INTERNAL_NOTES=1)\n' "$(printf '%s' "$notes" | grep -c .)"
+		else
+			die "--wporg: internal names in the stripped tree (above). Set PERDITA_ALLOW_INTERNAL_NOTES=1 to build anyway."
+		fi
+	else
+		ok "--wporg: no internal names in the stripped tree"
+	fi
 fi
 
 # git archive stamps every file with the commit date, but the directories --

@@ -199,6 +199,18 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 $ok( array() === $mig_heredoc, 'plugin check: no heredoc or nowdoc in shipped PHP' . ( $mig_heredoc ? ' (' . implode( ', ', $mig_heredoc ) . ')' : '' ) );
 unset( $mig_heredoc, $mig_f );
 
+// wordpress.org's reviewers ask for wp_enqueue_script() and
+// wp_add_inline_script() in place of a script tag printed from PHP. A
+// template holder and JSON-LD are data, so those two types may stay.
+$mig_script = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR . 'inc', FilesystemIterator::SKIP_DOTS ) ) as $mig_f ) {
+	if ( 'php' === $mig_f->getExtension() && preg_match( '#<script(?![^>]*type="(?:text/template|application/ld\+json)")#i', (string) file_get_contents( $mig_f->getPathname() ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local source file.
+		$mig_script[] = str_replace( PERDITA_CORE_DIR, '', $mig_f->getPathname() );
+	}
+}
+$ok( array() === $mig_script, 'plugin review: no script tag printed from PHP outside a template holder and JSON-LD' . ( $mig_script ? ' (' . implode( ', ', $mig_script ) . ')' : '' ) );
+unset( $mig_script, $mig_f );
+
 $mig_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
 $mig_dir = trailingslashit( get_temp_dir() ) . 'perdita-dropin-' . wp_generate_password( 6, false ) . '/';
 if ( '' !== $mig_php && wp_mkdir_p( $mig_dir ) ) {

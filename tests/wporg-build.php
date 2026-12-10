@@ -1,0 +1,178 @@
+<?php
+/**
+ * Checks for the wordpress.org build of Perdita Core (bin/build-release.sh
+ * --wporg).
+ *
+ * Not part of tests/smoke.php: the full suite tests the updater, the Pro
+ * catalog, and the Switch deactivation that this build removes. Run it
+ * against a WordPress whose plugins/perdita-core is the EXTRACTED wporg zip,
+ * loaded as an admin request so every module builds its screens:
+ *
+ *   php -r 'define( "WP_ADMIN", true ); require "/path/to/wp-load.php";
+ *           require ABSPATH . "wp-admin/includes/admin.php";
+ *           require "/path/to/perdita-core-repo/tests/wporg-build.php";'
+ *
+ * Turn on every module first (wp eval, or the Modules screen) to render
+ * every module's screen. Exits non-zero on any failure.
+ *
+ * @package Perdita_Core
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$wc_pass = 0;
+$wc_fail = 0;
+$wc_ok   = static function ( $cond, $label ) use ( &$wc_pass, &$wc_fail ) {
+	if ( $cond ) {
+		++$wc_pass;
+		echo 'PASS  ' . $label . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+	} else {
+		++$wc_fail;
+		echo 'FAIL  ' . $label . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+	}
+};
+
+// --- the build itself ------------------------------------------------------------
+$wc_ok( function_exists( 'perdita_core' ) && Perdita_Core::is_booted(), 'Perdita Core boots' );
+$wc_ok( Perdita_Core::is_directory_build(), 'Perdita Core knows it is the directory build' );
+Perdita_Core::force_directory_build( false );
+$wc_forced = Perdita_Core::is_directory_build();
+Perdita_Core::force_directory_build( null );
+$wc_ok( false === $wc_forced && Perdita_Core::is_directory_build(), 'force_directory_build() still overrides the answer, and null returns to true' );
+$wc_method = new ReflectionMethod( 'Perdita_Core', 'is_directory_build' );
+$wc_body   = implode( '', array_slice( (array) file( $wc_method->getFileName() ), $wc_method->getStartLine() - 1, $wc_method->getEndLine() - $wc_method->getStartLine() + 1 ) );
+$wc_ok( false === strpos( $wc_body, 'file_exists' ) && false === strpos( $wc_body, '$directory = false' ) && false !== strpos( $wc_body, '$directory = true' ), 'is_directory_build() answers true from the build itself, with no file check and no self-hosted answer left' );
+$wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' ) && ! class_exists( 'Perdita_Core_Updater' ), 'stripped: the updater file and class' );
+foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
+	$wc_ok( ! file_exists( PERDITA_CORE_DIR . $wc_path ), "stripped: $wc_path is not in the build" );
+}
+$wc_header = get_file_data( PERDITA_CORE_DIR . 'perdita-core.php', array( 'v' => 'Version', 'u' => 'Update URI' ) );
+$wc_ok( 1 === preg_match( '/^\d+\.\d+\.\d+$/', $wc_header['v'] ), 'the plugin header declares a plain X.Y.Z version (' . $wc_header['v'] . ')' );
+$wc_ok( '' === $wc_header['u'], 'the plugin header has no Update URI' );
+$wc_ok( 0 === strpos( PERDITA_CORE_VERSION, $wc_header['v'] ), 'PERDITA_CORE_VERSION keeps the lock-step string (' . PERDITA_CORE_VERSION . ')' );
+
+// Every PHP, JS, and CSS file: no marker text, no updater name, no call that
+// changes a plugin's activation, no Pro-only catalog.
+$wc_hits = array(
+	'marker'     => array(),
+	'updater'    => array(),
+	'activation' => array(),
+	'catalog'    => array(),
+);
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR, FilesystemIterator::SKIP_DOTS ) ) as $wc_file ) {
+	if ( ! $wc_file->isFile() || ! preg_match( '/\.(php|js|css|txt)$/', $wc_file->getFilename() ) ) {
+		continue;
+	}
+	$wc_rel = substr( $wc_file->getPathname(), strlen( PERDITA_CORE_DIR ) );
+	$wc_src = (string) file_get_contents( $wc_file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+	if ( false !== strpos( $wc_src, 'wporg-strip' ) ) {
+		$wc_hits['marker'][] = $wc_rel;
+	}
+	if ( preg_match( '/Perdita_Core_Updater|Update URI|pre_set_site_transient_update_plugins|perdita_core_update_manifest/', $wc_src ) ) {
+		$wc_hits['updater'][] = $wc_rel;
+	}
+	if ( preg_match( '/\b(deactivate_plugins|activate_plugins?)\s*\(/', $wc_src ) ) {
+		$wc_hits['activation'][] = $wc_rel;
+	}
+	if ( preg_match( '/function (pro_sources|render_locked|pro_state)\b|--deactivate/', $wc_src ) ) {
+		$wc_hits['catalog'][] = $wc_rel;
+	}
+}
+$wc_ok( ! $wc_hits['marker'], 'build: no strip marker text left (' . implode( ', ', $wc_hits['marker'] ) . ')' );
+$wc_ok( ! $wc_hits['updater'], 'build: no updater name, Update URI, or update filter (' . implode( ', ', $wc_hits['updater'] ) . ')' );
+$wc_ok( ! $wc_hits['activation'], 'build: no call that changes a plugin\'s activation (' . implode( ', ', $wc_hits['activation'] ) . ')' );
+$wc_ok( ! $wc_hits['catalog'], 'build: no Pro-only catalog, locked card, or --deactivate flag (' . implode( ', ', $wc_hits['catalog'] ) . ')' );
+$wc_ok( ! method_exists( 'Perdita_Switch_Catalog', 'pro_sources' ) || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: Perdita_Switch_Catalog has no pro_sources()' );
+
+// --- IndexNow is opt-in ------------------------------------------------------------
+$wc_state = Perdita_Core::state();
+if ( ! isset( $wc_state['modules']['indexnow'] ) ) {
+	$wc_ok( ! perdita_core()->modules->is_enabled( 'indexnow' ), 'indexnow: off on a site that never chose' );
+} else {
+	echo 'SKIP  indexnow: this site stored a choice (' . ( $wc_state['modules']['indexnow'] ? 'on' : 'off' ) . ")\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+}
+
+// --- MCP: no SEO fields while nothing stores them -----------------------------------
+$wc_mcp = PERDITA_CORE_DIR . 'inc/modules/mcp/class-perdita-mcp.php';
+require_once $wc_mcp;
+if ( ! has_action( 'perdita_seo_update_post_fields' ) ) {
+	$wc_defs = array();
+	foreach ( Perdita_MCP::tool_definitions( perdita_core() ) as $wc_def ) {
+		$wc_defs[ $wc_def['name'] ] = $wc_def;
+	}
+	$wc_ok( ! isset( $wc_defs['create_post']['inputSchema']['properties']['seo_title'] ) && ! isset( $wc_defs['update_post']['inputSchema']['properties']['seo_title'] ), 'mcp: no SEO fields in the schemas while nothing stores them' );
+	$wc_ok( false === strpos( (string) wp_json_encode( $wc_defs ), 'Perdita Pro' ), 'mcp: no tool definition names Perdita Pro' );
+} else {
+	echo "SKIP  mcp: a module on this site stores the SEO fields\n";
+}
+
+// --- every admin screen renders as an administrator, with no PHP notice ---------------
+$wc_admins = get_users(
+	array(
+		'role'   => 'administrator',
+		'number' => 1,
+		'fields' => 'ID',
+	)
+);
+wp_set_current_user( (int) reset( $wc_admins ) );
+if ( ! is_admin() ) {
+	echo "SKIP  screens: load WordPress with WP_ADMIN defined to render the admin screens\n";
+} else {
+	$wc_notices = array();
+	set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- CLI harness.
+		static function ( $errno, $errstr, $errfile, $errline ) use ( &$wc_notices ) {
+			if ( 0 === strpos( (string) realpath( $errfile ), (string) realpath( PERDITA_CORE_DIR ) ) ) {
+				$wc_notices[] = basename( $errfile ) . ':' . $errline . ' ' . $errstr;
+			}
+			return false;
+		}
+	);
+	do_action( 'admin_menu' );
+	$wc_pages = array( array( 'perdita', 'perdita' ) );
+	foreach ( (array) $GLOBALS['submenu'] as $wc_parent => $wc_items ) {
+		foreach ( (array) $wc_items as $wc_item ) {
+			if ( false !== strpos( (string) $wc_item[2], 'perdita' ) && false === strpos( (string) $wc_item[2], '.php' ) ) {
+				$wc_pages[] = array( $wc_parent, $wc_item[2] );
+			}
+		}
+	}
+	$wc_pro_by_screen = array();
+	$wc_rendered = array();
+	$wc_all_html = '';
+	foreach ( $wc_pages as $wc_page ) {
+		$wc_hook = get_plugin_page_hookname( $wc_page[1], $wc_page[0] );
+		if ( isset( $wc_rendered[ $wc_page[1] ] ) || ! has_action( $wc_hook ) ) {
+			continue;
+		}
+		$wc_rendered[ $wc_page[1] ] = true;
+		set_current_screen( $wc_hook );
+		$wc_before = count( $wc_notices );
+		ob_start();
+		try {
+			do_action( $wc_hook );
+			$wc_err = '';
+		} catch ( Throwable $wc_e ) {
+			$wc_err = get_class( $wc_e ) . ': ' . $wc_e->getMessage();
+		}
+		$wc_html      = (string) ob_get_clean();
+		$wc_all_html .= $wc_html;
+		if ( substr_count( $wc_html, 'Perdita Pro' ) ) {
+			$wc_pro_by_screen[] = $wc_page[1] . ' (' . substr_count( $wc_html, 'Perdita Pro' ) . ')';
+		}
+		$wc_ok( '' === $wc_err && '' !== trim( $wc_html ) && count( $wc_notices ) === $wc_before, "screens: admin.php?page={$wc_page[1]} renders with no PHP notice" . ( $wc_err ? " ($wc_err)" : '' ) . ( count( $wc_notices ) > $wc_before ? ' (' . implode( '; ', array_slice( $wc_notices, $wc_before, 3 ) ) . ')' : '' ) );
+	}
+	restore_error_handler();
+	echo 'INFO  screens rendered: ' . implode( ', ', array_keys( $wc_rendered ) ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+	$wc_ok( count( $wc_rendered ) >= 2, 'screens: the Perdita menu has its screens' );
+	$wc_ok( false === strpos( $wc_all_html, 'pds-locked' ), 'screens: no locked card anywhere' );
+	$wc_ok( false === strpos( $wc_all_html, 'value="deactivate"' ) && false === strpos( $wc_all_html, 'value="reactivate"' ), 'screens: no Deactivate or Reactivate form anywhere' );
+	$wc_ok( false === strpos( $wc_all_html, 'Everything on this page is free' ), 'screens: no "Everything on this page is free" line' );
+	$wc_ok( false === strpos( $wc_all_html, 'Cloudflare without Pro' ), 'screens: no "Cloudflare without Pro" label' );
+	preg_match_all( '/Perdita Pro/', $wc_all_html, $wc_pro );
+	echo 'INFO  "Perdita Pro" appears ' . count( $wc_pro[0] ) . ' times across the rendered screens: ' . implode( ', ', $wc_pro_by_screen ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+}
+
+echo "\n$wc_pass passed, $wc_fail failed\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI harness.
+if ( $wc_fail > 0 ) {
+	exit( 1 );
+}

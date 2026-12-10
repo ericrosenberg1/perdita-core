@@ -62,6 +62,9 @@ class Perdita_IndexNow_CLI {
 	 */
 	public function submit( $args, $assoc_args ) {
 		unset( $assoc_args );
+		if ( Perdita_IndexNow::search_engines_discouraged() ) {
+			WP_CLI::error( Perdita_IndexNow::discouraged_message() );
+		}
 		$results = Perdita_IndexNow::submit( (array) $args );
 		if ( empty( $results ) ) {
 			WP_CLI::error( __( 'Perdita sent nothing: you gave no valid URLs on this site.', 'perdita-core' ) );

@@ -38,11 +38,10 @@ class Perdita_Breadcrumbs {
 	const EDITOR_HANDLE = 'perdita-breadcrumbs-editor';
 
 	/**
-	 * Whether the inline CSS has been printed this request.
-	 *
-	 * @var bool
+	 * Handle of the style the module registers. It carries the module's CSS
+	 * as an inline style, so there is no stylesheet file to fetch.
 	 */
-	private static $css_printed = false;
+	const STYLE_HANDLE = 'perdita-breadcrumbs';
 
 	/**
 	 * Whether auto_insert has already fired on this request, so a theme that
@@ -70,6 +69,8 @@ class Perdita_Breadcrumbs {
 
 		add_shortcode( 'perdita_breadcrumbs', array( $this, 'shortcode' ) );
 		add_action( 'init', array( $this, 'register_block' ), 20 );
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_early' ) );
+		add_action( 'enqueue_block_assets', array( $this, 'enqueue_editor' ) );
 
 		$s = self::settings();
 		if ( 'before_content' === $s['auto_insert'] ) {
@@ -558,17 +559,73 @@ class Perdita_Breadcrumbs {
 	}
 
 	/**
-	 * The module's inline CSS, once per request. Small enough that a separate
-	 * stylesheet request would cost more than the bytes it saves.
+	 * The module's CSS, as the markup to print in front of the trail.
 	 *
-	 * @return string
+	 * The CSS rides on a registered style handle (wp_add_inline_style), so
+	 * WordPress prints it once per request. Before wp_head has run (block
+	 * themes render the template first), enqueueing is enough and the style
+	 * lands in the head. After wp_head, a plain enqueue would print the style
+	 * in the footer and the trail would flash unstyled, so this prints the
+	 * handle at the spot of the trail and WordPress marks it done.
+	 *
+	 * @return string The style tag, or '' when the style is already printed or queued for the head.
 	 */
 	private static function css() {
-		if ( self::$css_printed ) {
+		self::register_style();
+		wp_enqueue_style( self::STYLE_HANDLE );
+
+		if ( ! did_action( 'wp_head' ) || is_admin() || is_feed() || wp_is_json_request() || wp_style_is( self::STYLE_HANDLE, 'done' ) ) {
 			return '';
 		}
-		self::$css_printed = true;
-		return '<style id="perdita-breadcrumbs-css">.perdita-breadcrumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:.35em}.perdita-breadcrumbs li{display:flex;align-items:center;gap:.35em}.perdita-breadcrumbs__sep{opacity:.6}.perdita-breadcrumbs__prefix{opacity:.7;margin-right:.35em}</style>';
+		ob_start();
+		wp_print_styles( self::STYLE_HANDLE );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Register the style handle once, with the module's CSS attached.
+	 */
+	private static function register_style() {
+		if ( wp_style_is( self::STYLE_HANDLE, 'registered' ) ) {
+			return;
+		}
+		wp_register_style( self::STYLE_HANDLE, false, array(), PERDITA_CORE_VERSION );
+		wp_add_inline_style(
+			self::STYLE_HANDLE,
+			'.perdita-breadcrumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:.35em}.perdita-breadcrumbs li{display:flex;align-items:center;gap:.35em}.perdita-breadcrumbs__sep{opacity:.6}.perdita-breadcrumbs__prefix{opacity:.7;margin-right:.35em}'
+		);
+	}
+
+	/**
+	 * Queue the style in the head on a front-end page that will print a
+	 * trail: the automatic insert is on, or the post's content holds the
+	 * shortcode or the block. A trail printed some other way (the template
+	 * tag in a classic theme's template) prints the style at its own spot.
+	 */
+	public function enqueue_early() {
+		if ( ! is_singular() ) {
+			return;
+		}
+		$post = get_queried_object();
+		$will = 'before_content' === self::settings()['auto_insert'] && ! is_front_page();
+		if ( ! $will && $post instanceof WP_Post ) {
+			$will = has_shortcode( (string) $post->post_content, 'perdita_breadcrumbs' ) || has_block( self::BLOCK, $post );
+		}
+		if ( $will ) {
+			self::register_style();
+			wp_enqueue_style( self::STYLE_HANDLE );
+		}
+	}
+
+	/**
+	 * Give the block editor the same CSS, so the server-rendered preview of
+	 * the block looks like the front end.
+	 */
+	public function enqueue_editor() {
+		if ( is_admin() ) {
+			self::register_style();
+			wp_enqueue_style( self::STYLE_HANDLE );
+		}
 	}
 
 	/**

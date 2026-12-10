@@ -287,6 +287,16 @@ abstract class Perdita_Switch_Source {
 	}
 
 	/**
+	 * Whether this runs as the self-hosted build, where a card may name what
+	 * Perdita Pro adds. The directory build names only what it does itself.
+	 *
+	 * @return bool
+	 */
+	protected static function self_hosted() {
+		return ! ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() );
+	}
+
+	/**
 	 * Files this plugin leaves behind, once it's inactive.
 	 *
 	 * @return array[] From Perdita_Switch_Leftovers::find().

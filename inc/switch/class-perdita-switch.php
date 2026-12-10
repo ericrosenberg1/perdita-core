@@ -5,9 +5,10 @@
  *
  * Sources register through the `perdita_switch_sources` filter (see
  * class-perdita-switch-source.php for the contract). Everything here is
- * read-only toward the other plugin: Perdita reads its settings, and the
- * only things it ever does to the plugin itself are deactivate_plugins()
- * and activate_plugin(), each on an owner's confirmed click.
+ * read-only toward the other plugin: Perdita reads its settings. The
+ * self-hosted build can also turn the plugin off and back on, each on an
+ * owner's confirmed click. The directory build never changes which plugins
+ * are active, and sends the owner to the Plugins screen instead.
  *
  * Stored state:
  *   option perdita_switch_state      id => imported, skipped, deactivated,
@@ -505,13 +506,105 @@ class Perdita_Switch {
 	}
 
 	/**
+	 * Deactivate the source plugin, in the self-hosted build. The directory
+	 * build changes no plugin's activation, and answers with where the owner
+	 * deactivates it instead.
+	 *
+	 * @param string $id Source id.
+	 * @return array ok, message.
+	 */
+	public static function deactivate( $id ) {
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return self::deactivate_now( $id );
+		}
+		// wporg-strip:end
+		return self::plugins_screen_answer( $id );
+	}
+
+	/**
+	 * Reactivate a plugin this screen deactivated, in the self-hosted build.
+	 * The directory build answers with where the owner activates it instead.
+	 *
+	 * @param string $id Source id.
+	 * @return array ok, message.
+	 */
+	public static function reactivate( $id ) {
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			return self::reactivate_now( $id );
+		}
+		// wporg-strip:end
+		return self::plugins_screen_answer( $id );
+	}
+
+	/**
+	 * The directory build's answer to a deactivate or reactivate request:
+	 * Perdita changes no plugin's activation, so the owner does it on the
+	 * Plugins screen.
+	 *
+	 * @param string $id Source id.
+	 * @return array ok (always false), message.
+	 */
+	private static function plugins_screen_answer( $id ) {
+		$source = self::get( $id );
+		return array(
+			'ok'      => false,
+			'message' => $source
+				/* translators: %s: plugin name. */
+				? sprintf( __( 'Perdita Core doesn\'t turn other plugins on or off. Use the Plugins screen to deactivate or activate %s.', 'perdita-core' ), $source->label() )
+				: __( 'You can\'t switch from that plugin.', 'perdita-core' ),
+		);
+	}
+
+	/**
+	 * The Plugins screen, searched for the source plugin, so the owner finds
+	 * its Deactivate or Activate link at once. On a network, a plugin that is
+	 * network-active (or was) goes to the Network Admin's Plugins screen.
+	 *
+	 * @param Perdita_Switch_Source $source Source.
+	 * @return string URL.
+	 */
+	public static function plugins_screen_url( Perdita_Switch_Source $source ) {
+		$det     = $source->detect();
+		$state   = self::state( $source->id() );
+		$network = false;
+		if ( is_multisite() && '' !== $det['plugin'] ) {
+			if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			}
+			$network = is_plugin_active_for_network( $det['plugin'] ) || ! empty( $state['network'] );
+		}
+		$all  = Perdita_Switch_Source::installed_plugins();
+		$name = ( '' !== $det['plugin'] && ! empty( $all[ $det['plugin'] ]['Name'] ) ) ? (string) $all[ $det['plugin'] ]['Name'] : $source->plugin_name();
+		$path = 'plugins.php?s=' . rawurlencode( $name );
+		return $network ? network_admin_url( $path ) : admin_url( $path );
+	}
+
+	/**
+	 * The slug `wp plugin deactivate` takes for the source plugin, or ''.
+	 *
+	 * @param Perdita_Switch_Source $source Source.
+	 * @return string
+	 */
+	public static function cli_slug( Perdita_Switch_Source $source ) {
+		$det = $source->detect();
+		if ( '' === $det['plugin'] ) {
+			return '';
+		}
+		$dir = dirname( $det['plugin'] );
+		return '.' === $dir ? basename( $det['plugin'], '.php' ) : $dir;
+	}
+
+	// wporg-strip:start
+	/**
 	 * Deactivate the source plugin. Its own deactivation routine runs, as
 	 * it would from the Plugins screen. Nothing is deleted.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
-	public static function deactivate( $id ) {
+	private static function deactivate_now( $id ) {
 		$allowed = self::deactivate_allowed( $id );
 		if ( true !== $allowed ) {
 			return array(
@@ -586,7 +679,7 @@ class Perdita_Switch {
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
-	public static function reactivate( $id ) {
+	private static function reactivate_now( $id ) {
 		$source = self::get( $id );
 		if ( ! $source ) {
 			return array(
@@ -640,6 +733,7 @@ class Perdita_Switch {
 			'message' => trim( $message . ' ' . $source->reactivate_note() ),
 		);
 	}
+	// wporg-strip:end
 
 	/* ---------- the meta batch ---------- */
 

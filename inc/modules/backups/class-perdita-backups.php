@@ -434,7 +434,7 @@ class Perdita_Backups {
 		$token = self::random_token();
 		$base  = 'perdita-' . $stamp . '-' . $token;
 
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
 
 		$manifest = array(
 			'created'     => time(),
@@ -554,22 +554,23 @@ class Perdita_Backups {
 			fwrite( $fh, 'DROP TABLE IF EXISTS ' . $table_q . ";\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 
 			// SHOW CREATE TABLE returns [ Table, Create Table ].
-			$create_row = $wpdb->get_row( 'SHOW CREATE TABLE ' . $table_q, ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			$create_row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			if ( is_array( $create_row ) && isset( $create_row[1] ) ) {
 				fwrite( $fh, $create_row[1] . ";\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 			}
 
 			// Row count, then chunked SELECTs.
-			$total = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . $table_q ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+			$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			if ( $total < 1 ) {
 				continue;
 			}
 
 			for ( $offset = 0; $offset < $total; $offset += self::CHUNK ) {
-				// Table name is a backticked identifier from SHOW TABLES, not user
-				// input. LIMIT/OFFSET are prepared.
+				// Table name is from SHOW TABLES, not user input. The table, LIMIT,
+				// and OFFSET are prepared.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- full-table dump, read once.
 				$rows = $wpdb->get_results(
-					$wpdb->prepare( 'SELECT * FROM ' . $table_q . ' LIMIT %d OFFSET %d', self::CHUNK, $offset ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+					$wpdb->prepare( 'SELECT * FROM %i LIMIT %d OFFSET %d', $table, self::CHUNK, $offset ),
 					ARRAY_A
 				);
 				if ( empty( $rows ) ) {
@@ -748,7 +749,7 @@ class Perdita_Backups {
 	 * @return true|WP_Error
 	 */
 	public function restore_set( $base ) {
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
 
 		$sql_real = self::safe_path( $base . '.sql' );
 		$zip_real = self::safe_path( $base . '.zip' );
@@ -876,7 +877,7 @@ class Perdita_Backups {
 				if ( $repair ) {
 					$sql = (string) preg_replace( '/\{[0-9a-f]{64}\}/', '%', $sql );
 				}
-				$result = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
+				$result = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- replays the plugin's own dump file, which restore_set() reads through safe_path() inside the backups folder.
 				if ( false === $result && '' !== (string) $wpdb->last_error ) {
 					$err = $wpdb->last_error;
 					$wpdb->suppress_errors( $suppress );

@@ -89,7 +89,7 @@ class Perdita_Related_Posts_Admin {
 		}
 		$clean = Perdita_Related_Posts::sanitize(
 			array(
-				'count'    => isset( $_POST['count'] ) ? wp_unslash( $_POST['count'] ) : null,
+				'count'    => isset( $_POST['count'] ) ? absint( wp_unslash( $_POST['count'] ) ) : null,
 				'match_by' => isset( $_POST['match_by'] ) ? sanitize_key( wp_unslash( $_POST['match_by'] ) ) : null,
 				'heading'  => isset( $_POST['heading'] ) ? sanitize_text_field( wp_unslash( $_POST['heading'] ) ) : null,
 			)

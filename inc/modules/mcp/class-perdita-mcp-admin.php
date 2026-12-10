@@ -309,10 +309,8 @@ class Perdita_MCP_Admin {
 	 * with no license check. Shows the Authorization Server discovery URL
 	 * for manual troubleshooting (e.g. pasting into a client that asks for it
 	 * directly rather than auto-discovering it), and every OAuth client the CURRENT
-	 * WP user has connected, each with a working Revoke button. This
-	 * replaces what was previously an inert "Coming in Perdita Premium"
-	 * card (see git history / the module's earlier state) now that
-	 * class-perdita-mcp-oauth.php actually implements the flow.
+	 * WP user has connected, each with a working Revoke button.
+	 * class-perdita-mcp-oauth.php implements the flow.
 	 *
 	 * Deliberately scoped to the current user's own connections, not every
 	 * user's site-wide: each WordPress user authorizes an MCP client with
@@ -456,7 +454,7 @@ class Perdita_MCP_Admin {
 
 		// POST from the MCP settings screen, GET (a nonce link) from the
 		// profile screen, which cannot hold a form of its own.
-		$client_id = isset( $_REQUEST['client_id'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified on the next line, the nonce action includes the client id.
+		$client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : ( isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- verified on the next line, the nonce action includes the client id.
 		check_admin_referer( self::ACTION_REVOKE_CONNECTION . '_' . $client_id );
 
 		$user_id = get_current_user_id();

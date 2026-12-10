@@ -1,12 +1,9 @@
-* New: when Perdita sits behind Varnish, nginx, or a load balancer on your server, Perdita warns you on the Security screen if Perdita sees every visitor as one address. Turn on Trust my proxy and Perdita reads each visitor's own address from X-Forwarded-For.
-* Fix: on multisite, Perdita builds the firewall from the main site's settings alone, so Perdita keeps the firewall and its loader on for every site when an owner saves, imports with Switch to Perdita, or deactivates on a sub-site.
-* Fix: on a network deactivation, Perdita removes the uploads block and the core check event from every site, or from the current site alone on a large network.
-* Fix: on multisite, Perdita lets a link to any site in the network through the firewall's remote file rule.
-* Fix: on nginx, Perdita prints a rule on the Security screen to keep visitors out of the firewall folder.
-* Fix: Perdita reads Cloudflare's CF-Connecting-IP header the same way in the early firewall and in WordPress.
-* Fix: Perdita keeps the first page someone views after you switch themes in its page cache.
-* Fix: with a light primary color, Perdita keeps 4.5:1 contrast on the related-post hover and the form's required-field marker.
-* Change: Forms and Security ask visitors to resubmit the form after an anti-spam check.
-* Change: Perdita Core's screens, emails, and notices use plainer words.
-* Change: Perdita Core's readme lists the IndexNow request, Cloudflare Turnstile, and all 26 Switch sources.
+* Added a Trust my proxy setting.
+* Fixed the firewall on multisite.
+* Fixed cleanup on a network deactivation.
+* Added an nginx rule for the firewall folder.
+* Fixed Cloudflare visitor addresses in the early firewall.
+* Fixed the page cache after a theme switch.
+* Fixed contrast with a light primary color.
+* Reworded screens, emails, and notices.
 * Tested up to WordPress 7.2.

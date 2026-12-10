@@ -826,13 +826,21 @@ class Perdita_IndexNow {
 	 * Foreign-host and malformed URLs are dropped first. Safe to call from
 	 * anywhere (the admin page, WP-CLI, another plugin).
 	 *
+	 * Sends nothing while the site discourages search engines (Settings,
+	 * Reading), whoever calls it. A caller that tells a person what happened
+	 * checks search_engines_discouraged() first and says so.
+	 *
 	 * @param array $urls URLs on this site.
 	 * @return array One row per engine and chunk: engine, count, status
 	 *               (HTTP code, 0 on a transport error), error, urls (first 3).
+	 *               Empty when Perdita sent nothing.
 	 */
 	public static function submit( array $urls ) {
-		$urls    = self::normalize_urls( $urls );
 		$results = array();
+		if ( self::search_engines_discouraged() ) {
+			return $results;
+		}
+		$urls = self::normalize_urls( $urls );
 		if ( empty( $urls ) ) {
 			return $results;
 		}
@@ -881,6 +889,26 @@ class Perdita_IndexNow {
 
 		self::log( $results );
 		return $results;
+	}
+
+	/**
+	 * Whether the owner set the site to discourage search engines (Settings,
+	 * Reading). Perdita submits nothing then.
+	 *
+	 * @return bool
+	 */
+	public static function search_engines_discouraged() {
+		return 1 !== (int) get_option( 'blog_public' );
+	}
+
+	/**
+	 * What the manual Submit form and `wp perdita indexnow submit` tell the
+	 * owner when Perdita sent nothing because of that setting.
+	 *
+	 * @return string
+	 */
+	public static function discouraged_message() {
+		return __( 'Perdita sent nothing, because you set this site to discourage search engines (Settings, Reading).', 'perdita-core' );
 	}
 
 	/**
