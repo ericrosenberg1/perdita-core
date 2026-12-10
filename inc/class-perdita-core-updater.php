@@ -505,7 +505,7 @@ class Perdita_Core_Updater {
 			if ( self::package_url_is_pinned( $package ) ) {
 				return new WP_Error(
 					'perdita_core_manifest_unavailable',
-					__( 'The update manifest could not be fetched, so this package could not be verified. Nothing was installed. Try again in a few minutes.', 'perdita-core' )
+					__( 'Perdita couldn\'t fetch the update manifest, so it couldn\'t verify this package. Perdita installed nothing. Try again in a few minutes.', 'perdita-core' )
 				);
 			}
 			return $reply;
@@ -519,7 +519,7 @@ class Perdita_Core_Updater {
 			if ( self::is_our_package( $package ) ) {
 				return new WP_Error(
 					'perdita_core_signature_invalid',
-					__( 'The Perdita Core update is not signed with the Perdita release key, so it was not installed. Please try again later. If it keeps happening, check perdita.app directly before updating.', 'perdita-core' )
+					__( 'Perdita found no valid Perdita release signature on this update and didn\'t install it. Try again later. If you see this again, check perdita.app directly before you update.', 'perdita-core' )
 				);
 			}
 			return $reply;
@@ -534,7 +534,7 @@ class Perdita_Core_Updater {
 			if ( self::is_our_package( $package ) ) {
 				return new WP_Error(
 					'perdita_core_package_superseded',
-					__( 'This Perdita Core update is no longer the one the update server offers, so it could not be verified. Nothing was installed. Check for updates again, then retry.', 'perdita-core' )
+					__( 'The update server no longer offers this Perdita Core update, so Perdita couldn\'t verify it. Perdita installed nothing. Check for updates again, then retry.', 'perdita-core' )
 				);
 			}
 			return $reply;
@@ -546,7 +546,7 @@ class Perdita_Core_Updater {
 		if ( ! static::manifest_is_signed( $m ) ) {
 			return new WP_Error(
 				'perdita_core_signature_invalid',
-				__( 'The Perdita Core update is not signed with the Perdita release key, so it was not installed. Please try again later. If it keeps happening, check perdita.app directly before updating.', 'perdita-core' )
+				__( 'Perdita found no valid Perdita release signature on this update and didn\'t install it. Try again later. If you see this again, check perdita.app directly before you update.', 'perdita-core' )
 			);
 		}
 
@@ -562,7 +562,7 @@ class Perdita_Core_Updater {
 			wp_delete_file( $tmp );
 			return new WP_Error(
 				'perdita_core_checksum_mismatch',
-				__( 'The Perdita Core update package failed checksum verification and was not installed. This can mean the download was corrupted, or that the update server or connection was tampered with. Please try again later. If it keeps happening, check perdita.app directly before updating.', 'perdita-core' )
+				__( 'The Perdita Core update package failed checksum verification, so Perdita didn\'t install it. The download may be corrupt, or someone may have tampered with the update server or your connection. Try again later. If the update fails again, check perdita.app directly before you update.', 'perdita-core' )
 			);
 		}
 		return $tmp;
