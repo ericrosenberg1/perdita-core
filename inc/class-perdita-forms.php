@@ -401,9 +401,9 @@ class Perdita_Forms {
 		// The entries viewer filters by form_id and orders by created, so the
 		// composite key above covers it. Drop the old single-column index a
 		// prior version created; dbDelta adds indexes but never removes them.
-		$has_old = $wpdb->get_results( "SHOW INDEX FROM $table WHERE Key_name = 'form_id'" ); // phpcs:ignore WordPress.DB
+		$has_old = $wpdb->get_results( $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $table, 'form_id' ) ); // phpcs:ignore WordPress.DB
 		if ( $has_old ) {
-			$wpdb->query( "ALTER TABLE $table DROP INDEX form_id" ); // phpcs:ignore WordPress.DB
+			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX form_id', $table ) ); // phpcs:ignore WordPress.DB
 		}
 		update_option( 'perdita_forms_db_version', self::DB_VERSION );
 	}
@@ -1036,7 +1036,7 @@ class Perdita_Forms {
 	public static function entries( $form_id, $limit = 50, $offset = 0 ) {
 		global $wpdb;
 		$table = self::table();
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table WHERE form_id = %d ORDER BY created DESC LIMIT %d OFFSET %d", $form_id, $limit, $offset ) ); // phpcs:ignore WordPress.DB
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE form_id = %d ORDER BY created DESC LIMIT %d OFFSET %d', $table, $form_id, $limit, $offset ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**
@@ -1048,6 +1048,6 @@ class Perdita_Forms {
 	public static function entry_count( $form_id ) {
 		global $wpdb;
 		$table = self::table();
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE form_id = %d", $form_id ) ); // phpcs:ignore WordPress.DB
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE form_id = %d', $table, $form_id ) ); // phpcs:ignore WordPress.DB
 	}
 }

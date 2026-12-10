@@ -320,19 +320,19 @@ class Perdita_SMTP {
 		global $wpdb;
 		$table = self::table();
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is a computed literal, not user input.
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal, not user input.
+		$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
 		if ( $total <= self::LOG_LIMIT ) {
 			return;
 		}
 
 		// Find the id of the newest row we want to keep, then delete anything older.
 		$offset = self::LOG_LIMIT - 1;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is a computed literal.
-		$cutoff = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} ORDER BY id DESC LIMIT 1 OFFSET %d", $offset ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal.
+		$cutoff = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET %d', $table, $offset ) );
 		if ( $cutoff > 0 ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is a computed literal.
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id < %d", $cutoff ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal.
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id < %d', $table, $cutoff ) );
 		}
 	}
 
@@ -346,8 +346,8 @@ class Perdita_SMTP {
 		global $wpdb;
 		$table = self::table();
 		$limit = max( 1, (int) $limit );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is a computed literal.
-		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, recipient, subject, status, error, created FROM {$table} ORDER BY id DESC LIMIT %d", $limit ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal.
+		return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, recipient, subject, status, error, created FROM %i ORDER BY id DESC LIMIT %d', $table, $limit ) );
 	}
 
 	/**
@@ -356,8 +356,8 @@ class Perdita_SMTP {
 	public static function clear_log() {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name is a computed literal, TRUNCATE takes no args.
-		$wpdb->query( "TRUNCATE TABLE {$table}" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal, TRUNCATE takes no args.
+		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $table ) );
 	}
 
 	/**

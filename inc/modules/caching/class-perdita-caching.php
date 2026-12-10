@@ -1707,7 +1707,7 @@ class Perdita_Caching {
 	 * @return bool
 	 */
 	public static function server_is_litespeed() {
-		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? (string) $_SERVER['SERVER_SOFTWARE'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never printed.
+		$software = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
 		return false !== stripos( $software, 'litespeed' );
 	}
 

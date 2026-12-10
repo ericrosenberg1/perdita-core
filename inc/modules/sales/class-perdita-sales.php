@@ -784,7 +784,7 @@ class Perdita_Sales {
 				}
 			}
 		} elseif ( 'update' === $op ) {
-			$items = isset( $_POST['qty'] ) && is_array( $_POST['qty'] ) ? wp_unslash( $_POST['qty'] ) : array();
+			$items = isset( $_POST['qty'] ) && is_array( $_POST['qty'] ) ? array_map( 'intval', wp_unslash( $_POST['qty'] ) ) : array();
 			foreach ( $items as $pid => $qty ) {
 				$pid = (int) $pid;
 				$qty = (int) $qty;

@@ -413,7 +413,7 @@ class Perdita_Subscriptions {
 	private function process_signup( $email ) {
 		global $wpdb;
 		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE email = %s", $email ) ); // phpcs:ignore WordPress.DB
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE email = %s', $table, $email ) ); // phpcs:ignore WordPress.DB
 
 		if ( $row && 'confirmed' === $row->status ) {
 			// Already subscribed. No email, and the caller can't tell this
@@ -706,7 +706,7 @@ class Perdita_Subscriptions {
 
 		global $wpdb;
 		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE confirm_token = %s", $token ) ); // phpcs:ignore WordPress.DB
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE confirm_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
 
 		if ( ! $row ) {
 			wp_die(
@@ -766,7 +766,7 @@ class Perdita_Subscriptions {
 		}
 		global $wpdb;
 		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE unsubscribe_token = %s", $token ) ); // phpcs:ignore WordPress.DB
+		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE unsubscribe_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
 		return $row ? $row : null;
 	}
 
@@ -977,13 +977,12 @@ class Perdita_Subscriptions {
 
 		if ( $exclude_ids ) {
 			$placeholders = implode( ',', array_fill( 0, count( $exclude_ids ), '%d' ) );
-			$sql          = "SELECT * FROM $table WHERE status = 'confirmed' AND id NOT IN ($placeholders) ORDER BY id ASC LIMIT %d";
-			$args         = array_merge( $exclude_ids, array( $limit ) );
+			$sql          = "SELECT * FROM %i WHERE status = 'confirmed' AND id NOT IN ($placeholders) ORDER BY id ASC LIMIT %d";
+			$args         = array_merge( array( $table ), $exclude_ids, array( $limit ) );
 			return $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB
 		}
 
-		$sql = "SELECT * FROM $table WHERE status = 'confirmed' ORDER BY id ASC LIMIT %d";
-		return $wpdb->get_results( $wpdb->prepare( $sql, $limit ) ); // phpcs:ignore WordPress.DB
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'confirmed' ORDER BY id ASC LIMIT %d", $table, $limit ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**
@@ -1047,7 +1046,7 @@ class Perdita_Subscriptions {
 	public static function counts() {
 		global $wpdb;
 		$table = self::table();
-		$rows  = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM $table GROUP BY status", ARRAY_A ); // phpcs:ignore WordPress.DB
+		$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT status, COUNT(*) AS n FROM %i GROUP BY status', $table ), ARRAY_A ); // phpcs:ignore WordPress.DB
 
 		$out = array(
 			'confirmed'    => 0,

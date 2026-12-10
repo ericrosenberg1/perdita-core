@@ -311,7 +311,7 @@ class Perdita_Forms_Admin {
 		if ( ! empty( $_POST['turnstile_secret_clear'] ) ) {
 			unset( $s['turnstile_secret_key'] );
 		} else {
-			$secret = isset( $_POST['turnstile_secret_key'] ) ? trim( (string) wp_unslash( $_POST['turnstile_secret_key'] ) ) : '';
+			$secret = isset( $_POST['turnstile_secret_key'] ) && is_string( $_POST['turnstile_secret_key'] ) ? trim( wp_unslash( $_POST['turnstile_secret_key'] ) ) : '';
 			if ( '' !== $secret ) {
 				$s['turnstile_secret_key'] = Perdita_Crypto::encrypt( $secret );
 			}

@@ -238,9 +238,9 @@ class Perdita_Subscriptions_Admin {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$paged  = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
-		$total  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $table" ); // phpcs:ignore WordPress.DB
+		$total  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB
 		$offset = ( $paged - 1 ) * self::PER_PAGE;
-		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM $table ORDER BY created DESC LIMIT %d OFFSET %d", self::PER_PAGE, $offset ) ); // phpcs:ignore WordPress.DB
+		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY created DESC LIMIT %d OFFSET %d', $table, self::PER_PAGE, $offset ) ); // phpcs:ignore WordPress.DB
 
 		echo '<h2>' . esc_html__( 'Subscriber list', 'perdita-core' ) . '</h2>';
 
