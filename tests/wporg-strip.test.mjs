@@ -60,7 +60,8 @@ for (const [name, files, message] of [
 	['an end with no start', { 'e.css': ".a{}\n/* wporg-strip:end */\n" }, /e\.css:2: end marker with no start marker/],
 	['a marker sharing its line with code', { 'm.php': "<?php\n$a = 1; // wporg-strip:start\n// wporg-strip:end\n" }, /m\.php:2: marker text on a line that is not exactly a marker/],
 	['PHP comment syntax in a JS file', { 'w.js': "// wporg-strip:start\n// wporg-strip:end\n" }, /w\.js:1: marker text on a line/],
-	['a marker in a file with no marker syntax', { 'readme.txt': "wporg-strip:start\n" }, /readme\.txt:1: marker text in a file type/],
+	['a marker in a file with no marker syntax', { 'notes.md': "wporg-strip:start\n" }, /notes\.md:1: marker text in a file type/],
+	['a readme marker that is not the whole line', { 'readme.txt': "wporg-strip:start\n" }, /readme\.txt:1: marker text on a line that is not exactly a marker/],
 ]) {
 	test(`error: ${name} fails with file and line and leaves the tree alone`, () => {
 		const dir = tree(files);
@@ -87,6 +88,9 @@ test('repo: every marker in the shipped code is balanced, and a stripped copy ha
 test('build script: --wporg runs the strip step and its gates', () => {
 	const sh = readFileSync(join(ROOT, 'bin/build-release.sh'), 'utf8');
 	assert.match(sh, /bin\/wporg-strip\.py" strip "\$work\/\$slug"/);
+	assert.match(sh, /bin\/wporg-strip\.py" readme "\$readme_variant" "\$work\/\$slug\/readme\.txt"/);
+	assert.match(sh, /readme\.txt still describes the self-hosted update check/);
+	assert.match(sh, /the directory asks for 10,000 or fewer/);
 	assert.match(sh, /no Perdita_Core_Updater, no Update URI, and no update filter/);
 	assert.match(sh, /no call changes a plugin's activation status/);
 	assert.match(sh, /node --check/);
@@ -94,4 +98,39 @@ test('build script: --wporg runs the strip step and its gates', () => {
 	for (const word of ['mycancertesting', 'hsatracker', 'nonprofitmanager', 'perdita.ericrosenberg.com', 'license server', 'license-server', 'MASTER-HANDOFF', 'handoff']) {
 		assert.ok(sh.includes(`\t'${word}'\n`), word);
 	}
+});
+
+test('readme: each variant keeps its own passages and loses every marker line', () => {
+	const body = "Intro\n<!-- wporg-strip:start -->\nself-hosted only\n<!-- wporg-strip:end -->\n<!-- wporg-only:start\ndirectory only\nwporg-only:end -->\nOutro\n";
+	const dir = tree({ 'readme.txt': body, 'copy.txt': body });
+	let r = spawnSync('python3', [SCRIPT, 'readme', 'wporg', join(dir, 'readme.txt')], { encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(readFileSync(join(dir, 'readme.txt'), 'utf8'), "Intro\ndirectory only\nOutro\n");
+	r = spawnSync('python3', [SCRIPT, 'readme', 'selfhosted', join(dir, 'copy.txt')], { encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(readFileSync(join(dir, 'copy.txt'), 'utf8'), "Intro\nself-hosted only\nOutro\n");
+	rmSync(dir, { recursive: true, force: true });
+});
+
+test('readme: a nested, unclosed, or mismatched marker fails and leaves the file alone', () => {
+	const cases = [
+		"<!-- wporg-strip:start -->\na\n<!-- wporg-only:start\nb\nwporg-only:end -->\n<!-- wporg-strip:end -->\n",
+		"<!-- wporg-only:start\nnever closed\n",
+		"<!-- wporg-strip:start -->\na\nwporg-only:end -->\n",
+		"text <!-- wporg-strip:start --> on a line with other words\n",
+	];
+	for (const body of cases) {
+		const dir = tree({ 'readme.txt': body });
+		const r = spawnSync('python3', [SCRIPT, 'readme', 'wporg', join(dir, 'readme.txt')], { encoding: 'utf8' });
+		assert.equal(r.status, 1, body);
+		assert.equal(readFileSync(join(dir, 'readme.txt'), 'utf8'), body);
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("readme: the repo's own readme.txt has balanced markers", () => {
+	const dir = tree({ 'readme.txt': readFileSync(join(ROOT, 'readme.txt'), 'utf8') });
+	const r = spawnSync('python3', [SCRIPT, 'readme', 'check', join(dir, 'readme.txt')], { encoding: 'utf8' });
+	assert.equal(r.status, 0, r.stderr);
+	rmSync(dir, { recursive: true, force: true });
 });

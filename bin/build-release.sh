@@ -223,6 +223,16 @@ git archive HEAD | tar -x -C "$work/$slug"
 for p in "${EXCLUDE_TOP[@]}";  do rm -f  "$work/$slug/$p"; done
 for d in "${EXCLUDE_DIRS[@]}"; do rm -rf "$work/$slug/$d"; done
 
+# readme.txt holds both builds' text. Each build keeps its own passages and
+# loses every marker line (bin/wporg-strip.py has the syntax).
+command -v python3 >/dev/null 2>&1 || die "python3 is needed to write this build's readme.txt"
+readme_variant=selfhosted
+[ "$wporg" = "1" ] && readme_variant=wporg
+readme_log="$(python3 "$repo_root/bin/wporg-strip.py" readme "$readme_variant" "$work/$slug/readme.txt" 2>&1)" \
+	|| { printf '%s\n' "$readme_log" >&2; die "the readme.txt markers are broken (file and line above)"; }
+! grep -q 'wporg-' "$work/$slug/readme.txt" || die "readme.txt still holds marker text"
+ok "$readme_log, $readme_variant variant written"
+
 if [ "$wporg" = "1" ]; then
 	rm -f "$work/$slug/inc/class-perdita-core-updater.php"
 	[ ! -f "$work/$slug/inc/class-perdita-core-updater.php" ] || die "--wporg: the self-hosted updater is still in the staged tree"
@@ -274,26 +284,15 @@ PY
 	[ "$header_version" = "$declared" ] || die "--wporg: $slug.php declares '$header_version', expected '$declared'"
 	grep -q "define( 'PERDITA_CORE_VERSION', '$version' );" "$work/$slug/$slug.php" || die "--wporg: PERDITA_CORE_VERSION must stay '$version' for the lock-step check"
 	ok "--wporg: Version and Stable tag $declared, PERDITA_CORE_VERSION $version, changelog trimmed to this release"
-	# The readme describes the self-hosted update check (the FAQ's "Does it
-	# phone home?" and the Privacy section). The directory build has no
-	# updater, so it names IndexNow as the one default request.
-	README_FILE="$work/$slug/readme.txt" python3 - <<'PY' || die "--wporg: could not rewrite the readme's update-check passages"
-import os, re, sys
-path = os.environ['README_FILE']
-text = open(path, encoding='utf-8').read()
-swaps = [
-    (r'= Does it phone home\? =\n\n[^\n]*\n', '= Does it phone home? =\n\nOne request is on by default: IndexNow, which you can turn off on the Perdita dashboard. When you publish, update, or remove a public post, you send api.indexnow.org the post\'s address. While your site discourages search engines, you send nothing. You get updates from WordPress.org like any other plugin in the directory.\n'),
-    (r'Two outbound requests are on by default, the update check and IndexNow, both described below\. Every other service', 'One outbound request is on by default, IndexNow, described below. Every other service'),
-    (r'\* \*\*Update check \(always on\)\.\*\*[^\n]*\n\n?', ''),
-]
-for pattern, replacement in swaps:
-    text, n = re.subn(pattern, replacement, text, count=1)
-    if n != 1:
-        sys.exit('readme passage not found: ' + pattern)
-open(path, 'w', encoding='utf-8').write(text)
-PY
-	! grep -q 'perdita.app' "$work/$slug/readme.txt" || die "--wporg: readme.txt still points at the self-hosted update host"
-	ok "--wporg: readme names IndexNow as the directory build's one default request"
+	# The directory readme: no word of the self-hosted update check, a named
+	# service for every outside request, the theme's download page, and a
+	# size under the directory's 10,000 byte guidance.
+	! grep -qE 'perdita\.app/updates|update check|Update URI' "$work/$slug/readme.txt" || die "--wporg: readme.txt still describes the self-hosted update check"
+	grep -q '^== External services ==$' "$work/$slug/readme.txt" || die "--wporg: readme.txt has no External services section"
+	grep -q 'https://perdita.app/download' "$work/$slug/readme.txt" || die "--wporg: readme.txt doesn't say where to get the Perdita theme"
+	readme_bytes="$(wc -c < "$work/$slug/readme.txt" | tr -d ' ')"
+	[ "$readme_bytes" -le 10000 ] || die "--wporg: readme.txt is $readme_bytes bytes, and the directory asks for 10,000 or fewer (shorten bin/wporg-changelog/$version.txt or the readme)"
+	ok "--wporg: readme has no update check, names its services, and is $readme_bytes bytes"
 	# The directory serves this plugin's updates. Nothing in the zip may name
 	# the self-hosted updater, an Update URI, or hook WordPress's update data.
 	hits="$(grep -rnE 'Perdita_Core_Updater|Update URI|add_filter\([[:space:]]*.(pre_set_site_transient_update_plugins|site_transient_update_plugins|pre_site_transient_update_plugins|auto_update_plugin|upgrader_pre_download|plugins_api).' "$work/$slug" --include='*.php' --include='*.js' --include='*.txt' || true)"

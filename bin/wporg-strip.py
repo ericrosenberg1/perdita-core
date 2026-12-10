@@ -12,6 +12,20 @@ indentation:
   PHP code        // wporg-strip:start      // wporg-strip:end
   PHP template    <?php // wporg-strip:start ?>   <?php // wporg-strip:end ?>
   CSS and JS      /* wporg-strip:start */   /* wporg-strip:end */
+  readme.txt      <!-- wporg-strip:start -->   <!-- wporg-strip:end -->
+
+readme.txt also takes directory-only text, written as one HTML comment so the
+self-hosted readme hides it:
+
+  <!-- wporg-only:start
+  text for the directory build
+  wporg-only:end -->
+
+  bin/wporg-strip.py readme wporg <file>        cut the strip regions, keep the only regions
+  bin/wporg-strip.py readme selfhosted <file>   keep the strip regions, cut the only regions
+  bin/wporg-strip.py readme check <file>        validate both kinds and change nothing
+
+Both readme variants lose every marker line.
 
 The theme's build reads the same syntax. Nesting, an unbalanced marker, a
 marker in a file type that has no marker syntax, and the marker text
@@ -36,6 +50,16 @@ MARKERS = {
         'start': ('/* wporg-strip:start */',),
         'end': ('/* wporg-strip:end */',),
     },
+    '.txt': {
+        'start': ('<!-- wporg-strip:start -->',),
+        'end': ('<!-- wporg-strip:end -->',),
+    },
+}
+README_MARKERS = {
+    '<!-- wporg-strip:start -->': ('strip', 'start'),
+    '<!-- wporg-strip:end -->': ('strip', 'end'),
+    '<!-- wporg-only:start': ('only', 'start'),
+    'wporg-only:end -->': ('only', 'end'),
 }
 SKIP_DIRS = {'.git', 'node_modules', 'vendor'}
 
@@ -76,9 +100,51 @@ def scan(path, rel, text, errors):
     return ''.join(out), regions
 
 
+def readme(variant, path):
+    """Write one variant of a readme, or validate its markers. Return an exit code."""
+    with open(path, encoding='utf-8', newline='') as fh:
+        lines = fh.read().splitlines(True)
+    keep_in = {'wporg': 'only', 'selfhosted': 'strip'}.get(variant)
+    out, errors, counts = [], [], {'strip': 0, 'only': 0}
+    region, open_at = None, 0
+    for n, line in enumerate(lines, 1):
+        marker = README_MARKERS.get(line.strip())
+        if marker is None:
+            if 'wporg-strip' in line or 'wporg-only' in line:
+                errors.append('%s:%d: marker text on a line that is not exactly a marker' % (path, n))
+            if region is None or region == keep_in:
+                out.append(line)
+            continue
+        kind, edge = marker
+        if edge == 'start':
+            if region:
+                errors.append('%s:%d: nested start marker (the region opened on line %d is still open)' % (path, n, open_at))
+                continue
+            region, open_at = kind, n
+            continue
+        if region != kind:
+            errors.append('%s:%d: wporg-%s end marker with no matching start marker' % (path, n, kind))
+            continue
+        counts[kind] += 1
+        region = None
+    if region:
+        errors.append('%s:%d: start marker with no end marker' % (path, open_at))
+    if errors:
+        for line in errors:
+            sys.stderr.write(line + '\n')
+        return 1
+    if variant != 'check':
+        with open(path, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(''.join(out))
+    print('readme: %d self-hosted region%s and %d directory region%s' % (counts['strip'], '' if counts['strip'] == 1 else 's', counts['only'], '' if counts['only'] == 1 else 's'))
+    return 0
+
+
 def main(argv):
+    if len(argv) == 4 and argv[1] == 'readme' and argv[2] in ('wporg', 'selfhosted', 'check') and os.path.isfile(argv[3]):
+        return readme(argv[2], argv[3])
     if len(argv) != 3 or argv[1] not in ('strip', 'check') or not os.path.isdir(argv[2]):
-        sys.stderr.write('usage: wporg-strip.py strip|check <dir>\n')
+        sys.stderr.write('usage: wporg-strip.py strip|check <dir>\n       wporg-strip.py readme wporg|selfhosted|check <file>\n')
         return 2
     mode, root = argv[1], argv[2]
     errors = []

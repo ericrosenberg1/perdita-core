@@ -166,7 +166,10 @@ $__wd_vn = (string) ob_get_clean();
 $ok( false !== strpos( $__wd_vn, 'perdita_core_dismiss_version_notice' ) && false !== strpos( $__wd_vn, '_wpnonce' ), 'wporg: the out-of-step notice carries a nonced Dismiss link' );
 delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
 
-// Theme notice: plain text, this site's own theme screens, no off-site link.
+// Theme notice: plain text and this site's own theme screens. With the theme
+// installed (this rig), no off-site link. With no Perdita theme on the site,
+// one link to the theme's download page, since the Add Themes search finds
+// nothing until the directory lists the theme.
 ob_start();
 perdita_core_directory_theme_notice();
 $__wd_tn = (string) ob_get_clean();
@@ -178,7 +181,10 @@ $__wd_offsite = array_filter(
 		return 0 !== strpos( html_entity_decode( $h ), admin_url() );
 	}
 );
-$ok( ! $__wd_offsite, 'wporg: the theme notice has no off-site link' );
+$ok( ! $__wd_offsite, 'wporg: the theme notice has no off-site link while the theme is installed' );
+$__wd_main = (string) file_get_contents( PERDITA_CORE_DIR . 'perdita-core.php' );
+$ok( 1 === substr_count( $__wd_main, "esc_url( 'https://perdita.app/download' )" ) && (bool) preg_match( '/! \$installed && current_user_can\( \'install_themes\' \).*?perdita\.app\/download.*?\} else \{/s', $__wd_main ), 'wporg: the theme notice links to the download page once, only when no Perdita theme is installed' );
+unset( $__wd_main );
 
 if ( $__wd_screen_was ) {
 	$GLOBALS['current_screen'] = $__wd_screen_was;
