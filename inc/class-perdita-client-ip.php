@@ -101,7 +101,9 @@ class Perdita_Client_IP {
 	 */
 	public static function from_cloudflare() {
 		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
-		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) ) : '';
+		// Read the header the way the early firewall reads it, so both pick the
+		// same address. filter_var() below rejects anything but an address.
+		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with FILTER_VALIDATE_IP below.
 		if ( '' === $remote || '' === $header || false === filter_var( $header, FILTER_VALIDATE_IP ) ) {
 			return '';
 		}

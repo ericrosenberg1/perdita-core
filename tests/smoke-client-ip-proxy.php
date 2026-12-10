@@ -319,6 +319,7 @@ $ok( false === strpos( $cip_r['err'], 'behind your proxy' ) && false !== strpos(
 $cip_req( '10.0.0.5' );
 $cip_r = $cip_allow();
 $ok( array( '198.51.100.0/24' ) === $cip_r['list'] && false !== strpos( $cip_r['err'], 'didn\'t add 10.0.0.5' ) && false !== strpos( $cip_r['err'], 'by hand' ), 'add my address: a private REMOTE_ADDR with no proxy header is refused, with the by-hand way out' );
+$ok( false !== strpos( $cip_r['err'], 'where every visitor arrives from that one address' ) && false === strpos( $cip_r['err'], 'that sends every visitor' ), 'add my address: the by-hand refusal gives the balancer no action verb' );
 $cip_req( '127.0.0.1', array( 'HTTP_X_REAL_IP' => '203.0.113.9' ) );
 $cip_r = $cip_allow();
 $ok( false !== strpos( $cip_r['err'], 'Perdita reads only X-Forwarded-For' ), 'add my address: with only X-Real-IP, the refusal says to ask the host for X-Forwarded-For' );
@@ -385,6 +386,9 @@ $cip_matrix = array(
 	array( '127.0.0.1', "\xff, 173.245.48.5", array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
 	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => "198.51.100.77\xff" ) ),
 	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => "\xff198.51.100.77" ) ),
+	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77%20' ) ),
+	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '<b>198.51.100.77</b>' ) ),
+	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77%20' ) ),
 );
 $cip_drift = array();
 foreach ( $cip_matrix as $cip_case ) {

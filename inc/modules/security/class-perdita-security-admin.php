@@ -710,7 +710,7 @@ class Perdita_Security_Admin {
 			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Every visitor behind your proxy shares that address, so you\'d allowlist everyone.', 'perdita-core' ), $ip ) . ' ' . $this->proxy_next_step( Perdita_Security::get_settings() );
 		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) ) {
 			/* translators: %s: the owner's address. */
-			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Perdita can\'t tell a loopback or private address on your own network from a proxy or load balancer that sends every visitor from that address. If you connect from your own network, type the address into the IP allowlist by hand.', 'perdita-core' ), $ip );
+			$msg = sprintf( __( 'Perdita didn\'t add %s to the allowlist. Perdita can\'t tell a loopback or private address on your own network from a proxy or load balancer, where every visitor arrives from that one address. If you connect from your own network, type the address into the IP allowlist by hand.', 'perdita-core' ), $ip );
 		} else {
 			$saved = get_option( Perdita_Security::OPTION, array() );
 			$saved = is_array( $saved ) ? $saved : array();
