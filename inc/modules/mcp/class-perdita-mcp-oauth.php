@@ -709,16 +709,19 @@ class Perdita_MCP_OAuth {
 
 	/**
 	 * The authorize endpoint. GET shows the consent screen (forcing login
-	 * first if needed); POST handles the Allow/Deny form submission. Every
-	 * branch that can fail does so by redirecting back to the client with an
-	 * OAuth error (per RFC 6749 4.1.2.1), except for the failures where doing
-	 * so would itself be unsafe (an unregistered client_id or a redirect_uri
-	 * that doesn't exactly match, see below): those render a plain WordPress
-	 * error page instead of redirecting anywhere, because redirecting is
-	 * exactly the open-redirect vector the security-considerations page
-	 * warns about ("Authorization servers MUST validate exact redirect URIs
-	 * against pre-registered values to prevent redirection attacks" and MUST
-	 * NOT redirect to an untrusted URI).
+	 * first if needed); POST handles the Allow/Deny form submission.
+	 *
+	 * Before a signed-in user who may connect applications presses Allow or
+	 * Deny, this endpoint never sends the browser to a client's address.
+	 * Registration is open to anyone (RFC 7591), so an exact match against a
+	 * registered redirect_uri proves only that someone registered it, maybe
+	 * an attacker. Redirecting on a malformed request turned the site into an
+	 * open redirect: a link on this domain bounced any visitor, signed in or
+	 * not, to the attacker's page. Every failure before consent renders the
+	 * on-site error page instead (RFC 9700 section 4.11 allows exactly this
+	 * when the server can't trust the address). Only the decision itself
+	 * redirects, because by then an authorized user saw where approval sends
+	 * them and chose.
 	 */
 	private function authorize() {
 		// Every path through this dispatcher (the consent screen, the
@@ -782,19 +785,20 @@ class Perdita_MCP_OAuth {
 			return;
 		}
 
-		// From here on, redirect_uri is trusted (exact match against the
-		// client's own registered list), so every further failure reports
-		// back to the client via its own redirect_uri with a standard OAuth
-		// error, per RFC 6749 Section 4.1.2.1, rather than a dead-end page.
+		// An exact match still doesn't make redirect_uri safe to send a
+		// browser to: anyone can register any https address. So a malformed
+		// request ends on this site's own error page, never on a redirect,
+		// and the page names the problem so the client's developer can fix
+		// it. See the comment on authorize().
 		if ( 'code' !== $response_type ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'unsupported_response_type', __( 'Perdita supports only response_type=code.', 'perdita-core' ) );
+			$this->render_request_error( 'unsupported_response_type', __( 'Perdita supports only response_type=code.', 'perdita-core' ) );
 			return;
 		}
 
 		// PKCE is mandatory (OAuth 2.1) and S256-only: 'plain' or a missing
 		// challenge are both rejected outright, never silently downgraded.
 		if ( '' === $code_challenge || 'S256' !== $code_challenge_method ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'invalid_request', __( 'Send a code_challenge with code_challenge_method=S256. Perdita doesn\'t support the plain method or missing PKCE.', 'perdita-core' ) );
+			$this->render_request_error( 'invalid_request', __( 'Send a code_challenge with code_challenge_method=S256. Perdita doesn\'t support the plain method or missing PKCE.', 'perdita-core' ) );
 			return;
 		}
 
@@ -807,7 +811,7 @@ class Perdita_MCP_OAuth {
 		// the token step), but the token endpoint is the strict, unskippable
 		// enforcement point since that's where the actual token is minted.
 		if ( '' !== $resource && self::resource_uri() !== untrailingslashit( $resource ) ) {
-			$this->redirect_with_error( $redirect_uri, $state, 'invalid_target', __( 'Perdita can\'t match the requested resource to this server.', 'perdita-core' ) );
+			$this->render_request_error( 'invalid_target', __( 'Perdita can\'t match the requested resource to this server.', 'perdita-core' ) );
 			return;
 		}
 
@@ -831,21 +835,11 @@ class Perdita_MCP_OAuth {
 		// bearer token. The tools then run as that user, which is a smaller
 		// blast radius than an admin token but still an authenticated API
 		// surface nobody granted. Gate on the capability that marks a user
-		// as someone with any editorial business here at all.
+		// as someone with any editorial business here at all. This user can't
+		// consent, so the answer stays on this site too: an access_denied
+		// redirect here sent any account holder to the client's address.
 		if ( ! self::current_user_can_authorize() ) {
-			if ( '' === $redirect_uri ) {
-				$this->render_fatal_error(
-					__( 'This account cannot connect applications.', 'perdita-core' ),
-					__( 'You don\'t have permission to connect an application to this site. Ask an administrator if you need access.', 'perdita-core' )
-				);
-				return;
-			}
-			$this->redirect_with_error(
-				$redirect_uri,
-				$state,
-				'access_denied',
-				__( 'You don\'t have permission to connect an application to this site.', 'perdita-core' )
-			);
+			$this->render_no_permission();
 			return;
 		}
 
@@ -1031,9 +1025,11 @@ class Perdita_MCP_OAuth {
 		// not just when the consent screen was drawn. The two are separate
 		// requests, and the pending record survives a role change (or a
 		// filter change) in between. This is the last gate before a
-		// credential exists, so it is the one that has to hold.
+		// credential exists, so it is the one that has to hold. A user who
+		// can't consent any more gets the on-site page, not a redirect to
+		// the client, the same as on the GET.
 		if ( ! self::current_user_can_authorize() ) {
-			$this->redirect_with_error( $pending['redirect_uri'], $pending['state'], 'access_denied', __( 'You don\'t have permission to connect an application to this site.', 'perdita-core' ) );
+			$this->render_no_permission();
 			return;
 		}
 
@@ -1082,12 +1078,11 @@ class Perdita_MCP_OAuth {
 		// allows same-site targets (home_url()/allowed_redirect_hosts) and
 		// silently substitutes admin_url() otherwise, which would mean every
 		// successful authorization dead-ends on wp-admin instead of handing
-		// the code back to the AI client. $redirect_uri's safety was already
-		// established above by exact-match validation against the client's
-		// own registered list (see the comment at the top of this method's
-		// caller), a stronger and more specific check than wp_safe_redirect()'s
-		// generic same-site allowlist, so an intentionally cross-origin
-		// wp_redirect() is correct.
+		// the code back to the AI client. This cross-origin wp_redirect() is
+		// correct because the address exactly matches one the client
+		// registered, and a signed-in user who may connect applications saw
+		// its host on the consent screen and pressed Allow (see the comment
+		// on authorize()).
 		wp_redirect( $redirect );
 		exit;
 	}
@@ -1095,6 +1090,9 @@ class Perdita_MCP_OAuth {
 	/**
 	 * Redirect back to the client's (already exact-match-validated)
 	 * redirect_uri with a standard OAuth error per RFC 6749 Section 4.1.2.1.
+	 * Only for the decision handler, after an authorized user pressed Allow
+	 * or Deny. Never call this before consent: see the comment on
+	 * authorize().
 	 *
 	 * @param string $redirect_uri Validated redirect URI.
 	 * @param string $state        The client's original state, echoed back verbatim.
@@ -1125,12 +1123,13 @@ class Perdita_MCP_OAuth {
 	 * other plugins); a minimal, dependency-free page is deliberate here
 	 * since this can be reached before we trust anything about the request.
 	 *
-	 * @param string $title Heading.
+	 * @param string $title  Heading.
 	 * @param string $detail Body text.
+	 * @param int    $status HTTP status: 400 for a request Perdita can't accept, 403 for a user without permission.
 	 */
-	private function render_fatal_error( $title, $detail ) {
+	private function render_fatal_error( $title, $detail, $status = 400 ) {
 		nocache_headers();
-		status_header( 400 );
+		status_header( (int) $status );
 		get_template_part( 'templates/header' );
 		echo '<main id="main" class="site-main" tabindex="-1">';
 		echo '<div style="max-width:640px;margin:48px auto;padding:32px;">';
@@ -1144,6 +1143,38 @@ class Perdita_MCP_OAuth {
 		echo '</main>';
 		get_template_part( 'templates/footer' );
 		exit;
+	}
+
+	/**
+	 * The on-site page for a malformed authorization request, with a 400.
+	 * Names the OAuth error code so the client's developer can find the
+	 * fault, and says the browser stays here.
+	 *
+	 * @param string $error       RFC 6749 error code (e.g. 'invalid_request').
+	 * @param string $description What was wrong with the request.
+	 */
+	private function render_request_error( $error, $description ) {
+		$this->render_fatal_error(
+			__( 'Perdita can\'t accept this authorization request.', 'perdita-core' ),
+			sprintf(
+				/* translators: 1: what was wrong with the request, 2: the OAuth error code, such as invalid_request. */
+				__( '%1$s (OAuth error: %2$s.) Perdita didn\'t send you back to the application. Start the connection again from the application once its developer fixes the request.', 'perdita-core' ),
+				$description,
+				$error
+			)
+		);
+	}
+
+	/**
+	 * The on-site page, with a 403, for a signed-in user who lacks the
+	 * capability to connect an application.
+	 */
+	private function render_no_permission() {
+		$this->render_fatal_error(
+			__( 'This account cannot connect applications.', 'perdita-core' ),
+			__( 'You don\'t have permission to connect an application to this site. Ask an administrator if you need access.', 'perdita-core' ),
+			403
+		);
 	}
 
 	/* ==========================================================
