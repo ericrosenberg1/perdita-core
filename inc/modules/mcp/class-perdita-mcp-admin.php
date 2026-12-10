@@ -456,7 +456,7 @@ class Perdita_MCP_Admin {
 
 		// POST from the MCP settings screen, GET (a nonce link) from the
 		// profile screen, which cannot hold a form of its own.
-		$client_id = isset( $_REQUEST['client_id'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['client_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified on the next line, the nonce action includes the client id.
+		$client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : ( isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- verified on the next line, the nonce action includes the client id.
 		check_admin_referer( self::ACTION_REVOKE_CONNECTION . '_' . $client_id );
 
 		$user_id = get_current_user_id();

@@ -816,7 +816,7 @@ class Perdita_Security {
 			return;
 		}
 		// The same redirect core sends after a mail goes out.
-		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, and wp_safe_redirect() validates the target.
+		$redirect_to = ! empty( $_POST['redirect_to'] ) ? wp_unslash( $_POST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, and wp_safe_redirect() validates the target.
 		/** This filter is documented in wp-login.php */
 		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to );
 		wp_safe_redirect( $redirect_to );
