@@ -2,9 +2,9 @@
 Contributors: eric1985
 Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.38-beta
+Stable tag: 0.19.39-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -77,6 +77,20 @@ Form entries, subscribers, orders, products, form definitions, the SMTP log, you
 Yes, that's what Pro is built on. Pro registers its own modules into this plugin's registry, so they appear on the same Modules screen and behave the same way.
 
 == Changelog ==
+
+= 0.19.39-beta =
+* New: when Perdita sits behind Varnish, nginx, or a load balancer on your server, Perdita warns you on the Security screen if Perdita sees every visitor as one address. Turn on Trust my proxy and Perdita reads each visitor's own address from X-Forwarded-For.
+* Fix: on multisite, Perdita builds the firewall from the main site's settings alone, so Perdita keeps the firewall and its loader on for every site when an owner saves, imports with Switch to Perdita, or deactivates on a sub-site.
+* Fix: on a network deactivation, Perdita removes the uploads block and the core check event from every site, or from the current site alone on a large network.
+* Fix: on multisite, Perdita lets a link to any site in the network through the firewall's remote file rule.
+* Fix: on nginx, Perdita prints a rule on the Security screen to keep visitors out of the firewall folder.
+* Fix: Perdita reads Cloudflare's CF-Connecting-IP header the same way in the early firewall and in WordPress.
+* Fix: Perdita keeps the first page someone views after you switch themes in its page cache.
+* Fix: with a light primary color, Perdita keeps 4.5:1 contrast on the related-post hover and the form's required-field marker.
+* Change: Forms and Security ask visitors to resubmit the form after an anti-spam check.
+* Change: Perdita Core's screens, emails, and notices use plainer words.
+* Change: Perdita Core's readme lists both default outbound requests, Cloudflare Turnstile, and all 26 Switch sources.
+* Tested up to WordPress 7.2.
 
 = 0.19.38-beta =
 * New: Perdita Core's forms, store, and banners follow Perdita's dark mode.
