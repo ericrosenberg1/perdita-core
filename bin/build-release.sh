@@ -249,14 +249,14 @@ PY
 	ok "--wporg: Version and Stable tag $declared, PERDITA_CORE_VERSION $version, changelog trimmed to this release"
 	# The readme describes the self-hosted update check (the FAQ's "Does it
 	# phone home?" and the Privacy section). The directory build has no
-	# updater, so it says what that build does: no outbound request on its own.
+	# updater, so it names IndexNow as the one default request.
 	README_FILE="$work/$slug/readme.txt" python3 - <<'PY' || die "--wporg: could not rewrite the readme's update-check passages"
 import os, re, sys
 path = os.environ['README_FILE']
 text = open(path, encoding='utf-8').read()
 swaps = [
-    (r'= Does it phone home\? =\n\n[^\n]*\n', '= Does it phone home? =\n\nNo. The plugin makes no outbound request on its own, and it takes its updates from WordPress.org like any other plugin in the directory.\n'),
-    (r'This plugin makes no outbound request on its own except the update check described below\. Every other service', 'This plugin makes no outbound request on its own. Every service'),
+    (r'= Does it phone home\? =\n\n[^\n]*\n', '= Does it phone home? =\n\nOne request is on by default: IndexNow, which you can turn off on the Perdita dashboard. When you publish, update, or remove a public post, you send api.indexnow.org the post\'s address. While your site discourages search engines, you send nothing. You get updates from WordPress.org like any other plugin in the directory.\n'),
+    (r'Two outbound requests are on by default, the update check and IndexNow, both described below\. Every other service', 'One outbound request is on by default, IndexNow, described below. Every other service'),
     (r'\* \*\*Update check \(always on\)\.\*\*[^\n]*\n\n?', ''),
 ]
 for pattern, replacement in swaps:
@@ -266,7 +266,7 @@ for pattern, replacement in swaps:
 open(path, 'w', encoding='utf-8').write(text)
 PY
 	! grep -q 'perdita.app' "$work/$slug/readme.txt" || die "--wporg: readme.txt still points at the self-hosted update host"
-	ok "--wporg: readme says the directory build makes no outbound request of its own"
+	ok "--wporg: readme names IndexNow as the directory build's one default request"
 	# Every remaining reference to the class must sit next to a file_exists()
 	# guard, or a directory install would fatal on the first admin page.
 	while IFS= read -r f; do
