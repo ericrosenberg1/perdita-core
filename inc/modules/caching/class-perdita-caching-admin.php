@@ -1008,7 +1008,7 @@ class Perdita_Caching_Admin {
 
 			<div class="card perdita-cache-card perdita-cache-card--note">
 				<h2 class="perdita-cache-card-title"><?php esc_html_e( 'What is and is not here', 'perdita-core' ); ?></h2>
-				<p><?php esc_html_e( 'These settings fit most small WordPress sites. You save each guest page as a static file and serve that file on the next visit, which helps most on modest hosting. You never edit wp-config.php from this screen, and with the optional early-serve drop-in, visitors get only pages already in the cache.', 'perdita-core' ); ?></p>
+				<p><?php esc_html_e( 'These settings fit most small WordPress sites. You save each guest page as a static file and serve that file on the next visit, which helps most on modest hosting. Perdita edits wp-config.php only when you click Add WP_CACHE to wp-config.php, and with the optional early-serve drop-in, visitors get only pages already in the cache.', 'perdita-core' ); ?></p>
 				<p class="description">
 					<?php
 					printf(
