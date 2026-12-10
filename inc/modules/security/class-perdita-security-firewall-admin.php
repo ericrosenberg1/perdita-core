@@ -8,7 +8,9 @@
  *     Prints the firewall fields and the recent-blocks log inside the main
  *     settings form. $settings is Perdita_Security::get_settings(). Each log
  *     row has an Allow link (admin-post.php?action=perdita_firewall_allow,
- *     nonced per entry) that writes one exclusion.
+ *     nonced per entry) that writes one exclusion. On a network's sub-site it
+ *     prints only render_network_notice(), since the main site's settings
+ *     run the network's firewall.
  *
  *   Perdita_Security_Firewall_Admin::sanitize( array $input ): array
  *     Takes the unslashed $_POST of the main save and returns the clean
@@ -66,6 +68,10 @@ class Perdita_Security_Firewall_Admin {
 	 * @param array $settings Security settings.
 	 */
 	public static function render_section( $settings ) {
+		if ( Perdita_Firewall_Config::on_sub_site() ) {
+			self::render_network_notice();
+			return;
+		}
 		$s     = array_merge( Perdita_Firewall_Config::defaults(), is_array( $settings ) ? $settings : array() );
 		$rules = is_array( $s['fw_rules'] ) ? $s['fw_rules'] : array();
 
@@ -77,6 +83,8 @@ class Perdita_Security_Firewall_Admin {
 			'<code>' . esc_html( "define( 'PERDITA_FIREWALL_DISABLE', true );" ) . '</code>',
 			'<code>wp-content/perdita-firewall/</code>'
 		) . '</p>';
+		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config, so visitors can\'t download files from the firewall folder:', 'perdita-core' ) . '</p>';
+		echo '<p><code>' . esc_html( Perdita_Firewall_Config::nginx_rule() ) . '</code></p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Firewall', 'perdita-core' ) . '</th><td><label><input type="checkbox" name="firewall" value="1"' . checked( ! empty( $s['firewall'] ), true, false ) . ' /> ' . esc_html__( 'Turn on the firewall', 'perdita-core' ) . '</label></td></tr>';
@@ -132,6 +140,22 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '</tbody></table>';
 		self::render_log();
+	}
+
+	/**
+	 * A sub-site's firewall section: the main site's settings run the
+	 * network's firewall, so the sub-site gets the state and, for a super
+	 * admin, a link to the main site's screen. No field, so a save here
+	 * keeps every stored firewall key.
+	 */
+	public static function render_network_notice() {
+		echo '<h2>' . esc_html__( 'Firewall', 'perdita-core' ) . '</h2>';
+		echo '<p class="description perdita-security-note">' . esc_html( Perdita_Firewall_Config::network_message() ) . ' ';
+		echo Perdita_Firewall_Config::network_on() ? esc_html__( 'The firewall is on for this site.', 'perdita-core' ) : esc_html__( 'The firewall is off for this site.', 'perdita-core' );
+		echo '</p>';
+		if ( is_super_admin() ) {
+			echo '<p><a class="button" href="' . esc_url( Perdita_Firewall_Config::main_site_screen_url() ) . '">' . esc_html__( 'Open the main site\'s Security screen', 'perdita-core' ) . '</a></p>';
+		}
 	}
 
 	/**

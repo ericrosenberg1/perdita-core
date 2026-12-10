@@ -20,6 +20,12 @@
  *   - Perdita_Firewall_Config::compile() rebuilds the file. Pro calls it after
  *     saving its own settings (the update_option_perdita_security_pro_settings
  *     hook already does).
+ *   - Perdita_Firewall_Config::on_sub_site() says whether this request runs
+ *     on a network's sub-site. The firewall folder, the bootstrap, and the
+ *     loaders serve every site in a network, so on multisite the main site's
+ *     settings alone build them: compile() on a sub-site writes, deletes,
+ *     and changes nothing, and a sub-site's screens send the owner to the
+ *     main site.
  *
  * @package Perdita_Core
  */
@@ -69,6 +75,20 @@ class Perdita_Firewall_Config {
 		add_action( 'add_option_perdita_core', array( __CLASS__, 'on_add' ), 10, 2 );
 		add_action( 'admin_post_perdita_firewall_allow', array( __CLASS__, 'handle_allow' ) );
 
+		if ( self::on_sub_site() ) {
+			// The main site's settings built this network's config, so a
+			// sub-site runs it whatever its own settings say. A sub-site signs
+			// no trust cookie, since the main site's key verifies it on every
+			// site, but a sign-out here still drops the main site's cookie.
+			if ( is_file( self::config_path() ) ) {
+				add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
+				if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) ) {
+					require_once __DIR__ . '/class-perdita-firewall.php';
+					Perdita_Firewall::boot( self::config_path(), 'plugin' );
+				}
+			}
+			return;
+		}
 		if ( ! self::active() ) {
 			return;
 		}
@@ -97,6 +117,62 @@ class Perdita_Firewall_Config {
 		}
 		$settings = get_option( 'perdita_security_settings', array() );
 		return is_array( $settings ) && ! empty( $settings['firewall'] );
+	}
+
+	/**
+	 * The site whose settings build the firewall on multisite: the main site
+	 * of the main network, since every network in an install shares one
+	 * wp-content folder.
+	 *
+	 * @return int Site id, or 0 outside multisite.
+	 */
+	public static function main_site_id() {
+		if ( ! is_multisite() ) {
+			return 0;
+		}
+		$network = get_main_network_id();
+		// The current network is already loaded, so asking for it by null
+		// costs no query.
+		return (int) get_main_site_id( get_current_network_id() === $network ? null : $network );
+	}
+
+	/**
+	 * Whether this request runs on a sub-site of a network. A sub-site never
+	 * builds, changes, or removes the firewall's files and loaders.
+	 *
+	 * @return bool
+	 */
+	public static function on_sub_site() {
+		return is_multisite() && get_current_blog_id() !== self::main_site_id();
+	}
+
+	/**
+	 * Whether the network's firewall is on: compile() keeps the config file
+	 * only while the main site has the module and the firewall on.
+	 *
+	 * @return bool
+	 */
+	public static function network_on() {
+		return is_file( self::config_path() );
+	}
+
+	/**
+	 * The main site's Security screen, for the link a sub-site shows to a
+	 * super admin.
+	 *
+	 * @return string
+	 */
+	public static function main_site_screen_url() {
+		return get_admin_url( self::main_site_id(), 'admin.php?page=perdita-security' );
+	}
+
+	/**
+	 * What a sub-site's screens say about the firewall.
+	 *
+	 * @return string
+	 */
+	public static function network_message() {
+		return __( 'Perdita runs one firewall for every site in this network. You manage the firewall on the main site\'s Security screen.', 'perdita-core' );
 	}
 
 	/**
@@ -189,6 +265,24 @@ class Perdita_Firewall_Config {
 		 * @param string $dir Absolute path with a trailing slash.
 		 */
 		return trailingslashit( (string) apply_filters( 'perdita_firewall_dir', trailingslashit( WP_CONTENT_DIR ) . 'perdita-firewall/' ) );
+	}
+
+	/**
+	 * The nginx rule that keeps visitors out of the firewall folder. nginx
+	 * reads neither the folder's .htaccess nor its web.config, and Perdita Pro
+	 * keeps its country database there. No file in the folder needs a browser
+	 * request: PHP includes the config, the auto-block list, and the Geo
+	 * class, and reads the log and the database from disk.
+	 *
+	 * @return string One nginx location block.
+	 */
+	public static function nginx_rule() {
+		$content = (string) wp_parse_url( content_url( '/' ), PHP_URL_PATH );
+		$content = '/' . trim( $content, '/' ) . '/';
+		$base    = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
+		$dir     = wp_normalize_path( self::dir() );
+		$rel     = 0 === strpos( $dir, $base ) ? substr( $dir, strlen( $base ) ) : 'perdita-firewall/';
+		return 'location ^~ ' . str_replace( '//', '/', $content . $rel ) . ' { deny all; }';
 	}
 
 	/**
@@ -334,9 +428,22 @@ class Perdita_Firewall_Config {
 	 * chosen loader in line. With the firewall or the module off, the config
 	 * file goes away and so do the mu-plugin and the prepend block.
 	 *
-	 * @return array Loader state, see Perdita_Firewall_Loader::sync().
+	 * On a network's sub-site this writes, deletes, and changes nothing: the
+	 * main site's settings alone build the network's firewall.
+	 *
+	 * @return array Loader state, see Perdita_Firewall_Loader::sync(). On a
+	 *               sub-site, result 'network' and nothing else.
 	 */
 	public static function compile() {
+		if ( self::on_sub_site() ) {
+			return array(
+				'mode'   => 'network',
+				'result' => 'network',
+				'file'   => '',
+				'detail' => '',
+				'time'   => time(),
+			);
+		}
 		$settings = self::settings();
 		$core     = get_option( 'perdita_core', array() );
 		$module   = is_array( $core ) && ! empty( $core['modules']['security'] );
@@ -777,8 +884,15 @@ class Perdita_Firewall_Config {
 		}
 		$ref = isset( $_GET['ref'] ) ? preg_replace( '/[^a-f0-9]/', '', sanitize_text_field( wp_unslash( $_GET['ref'] ) ) ) : '';
 		check_admin_referer( 'perdita_firewall_allow_' . $ref );
-		$msg = __( 'We couldn\'t find that log entry.', 'perdita-core' );
-		foreach ( self::recent( 500 ) as $entry ) {
+		$msg     = __( 'We couldn\'t find that log entry.', 'perdita-core' );
+		$entries = array();
+		if ( self::on_sub_site() ) {
+			// The network's log and exclusions belong to the main site.
+			$msg = self::network_message();
+		} else {
+			$entries = self::recent( 500 );
+		}
+		foreach ( $entries as $entry ) {
 			if ( $entry['ref'] !== $ref ) {
 				continue;
 			}
@@ -816,8 +930,19 @@ class Perdita_Firewall_Config {
 	 * Core deactivation: take out the mu-plugin, the prepend block, and the
 	 * config, so nothing runs the engine while the plugin is off. Options and
 	 * the log stay, so reactivating is lossless.
+	 *
+	 * On multisite, a network deactivation does that once for the network
+	 * and runs every site's own teardown, and a sub-site's own deactivation
+	 * runs only that site's teardown, since the firewall stays with the main
+	 * site.
+	 *
+	 * @param bool $network_wide Whether the plugin went off network-wide.
 	 */
-	public static function on_deactivate() {
+	public static function on_deactivate( $network_wide = false ) {
+		if ( is_multisite() && ( $network_wide || self::on_sub_site() ) ) {
+			self::deactivate_on_network( (bool) $network_wide );
+			return;
+		}
 		require_once __DIR__ . '/class-perdita-firewall-loader.php';
 		$state = self::retire_bootstrap( Perdita_Firewall_Loader::sync( 'off', false ) );
 		if ( ! empty( $state['bootstrap_until'] ) ) {
@@ -828,11 +953,53 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
+	 * Deactivation on multisite. Network-wide: the main site's deactivation
+	 * (loaders, config, and its own teardown), then every other site's
+	 * teardown. One sub-site: that site's teardown only.
+	 *
+	 * @param bool $network_wide Whether the plugin went off network-wide.
+	 */
+	private static function deactivate_on_network( $network_wide ) {
+		if ( ! $network_wide ) {
+			self::teardown_security();
+			return;
+		}
+		$main = self::main_site_id();
+		$away = get_current_blog_id() !== $main;
+		if ( $away ) {
+			switch_to_blog( $main );
+		}
+		self::on_deactivate( false );
+		if ( $away ) {
+			restore_current_blog();
+		}
+		foreach ( get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		) as $site_id ) {
+			if ( (int) $site_id === $main ) {
+				continue;
+			}
+			switch_to_blog( (int) $site_id );
+			self::teardown_security();
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Uninstall: everything on_deactivate() does, plus the firewall folder
 	 * (only the files this class writes), the bootstrap, and the options.
 	 */
 	public static function uninstall() {
 		self::on_deactivate();
+		if ( self::on_sub_site() ) {
+			// The main site's pass removes the network's folder and bootstrap.
+			delete_option( self::KEY_OPTION );
+			delete_option( self::STATE_OPTION );
+			return;
+		}
 		$dir = self::dir();
 		foreach ( (array) glob( self::log_dir() . '*.log.php' ) as $file ) {
 			wp_delete_file( (string) $file );
