@@ -52,7 +52,7 @@
 				.then( function ( res ) {
 					var blocks = toBlocks( ( res && res.markup ) || '' );
 					if ( ! blocks.length ) {
-						setErr( __( 'No blocks came back. Try a richer description.', 'perdita' ) );
+						setErr( __( 'Perdita got no blocks back. Try a richer description.', 'perdita' ) );
 						return;
 					}
 					wp.data.dispatch( 'core/block-editor' ).insertBlocks( blocks );

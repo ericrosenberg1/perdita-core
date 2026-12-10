@@ -87,7 +87,7 @@ class Perdita_Analytics_Admin {
 			?>
 			<div class="notice notice-info">
 				<p>
-					<?php esc_html_e( 'Perdita Core now handles cookie consent, so the Simple Consent Manager banner and consent defaults are switched off. You can deactivate Simple Consent Manager. Visitors who already made a choice keep it.', 'perdita-core' ); ?>
+					<?php esc_html_e( 'Perdita Core now handles cookie consent, so Perdita turned off the Simple Consent Manager banner and consent defaults. You can deactivate Simple Consent Manager. Visitors keep any choice they already made.', 'perdita-core' ); ?>
 					<?php if ( ! $ours ) : ?>
 						<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Consent settings', 'perdita-core' ); ?></a>
 					<?php endif; ?>
@@ -174,14 +174,14 @@ class Perdita_Analytics_Admin {
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Settings saved.', 'perdita-core' ); ?></p></div>
 			<?php endif; ?>
 			<?php if ( $bad_id ) : ?>
-				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Settings saved, but the measurement ID was not in the expected G-XXXXXXX shape, so it was cleared. Tracking stays off until you enter a valid ID.', 'perdita-core' ); ?></p></div>
+				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Settings saved, but the measurement ID wasn\'t in the expected G-XXXXXXX shape, so Perdita cleared it. Tracking stays off until you enter a valid ID.', 'perdita-core' ); ?></p></div>
 			<?php endif; ?>
 			<?php if ( $bad_color ) : ?>
-				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Settings saved, but the accent color was not a hex color like #2e6b29, so it was cleared.', 'perdita-core' ); ?></p></div>
+				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Settings saved, but the accent color wasn\'t a hex color like #2e6b29, so Perdita cleared the color.', 'perdita-core' ); ?></p></div>
 			<?php endif; ?>
 
 			<p class="description" style="max-width:720px;">
-				<?php esc_html_e( 'Add Google Analytics 4 and a cookie banner that sets Google Consent Mode v2. Opt-in measures nothing until a visitor agrees. Opt-out measures until a visitor opts out. Global Privacy Control always turns measurement off. The banner helps you comply with privacy laws like GDPR and CCPA. It does not by itself make your site compliant, so review your own legal obligations.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner. With opt-in, Perdita measures nothing until a visitor agrees. With opt-out, Perdita measures until a visitor opts out. Perdita always turns measurement off for a Global Privacy Control signal. The banner is one step toward complying with privacy laws like GDPR and CCPA. Review your own legal obligations, since a banner alone isn\'t compliance.', 'perdita-core' ); ?>
 			</p>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -244,7 +244,7 @@ class Perdita_Analytics_Admin {
 								<input type="checkbox" name="perdita_analytics[ad_signals]" value="1" <?php checked( ! empty( $s['ad_signals'] ) ); ?> />
 								<?php esc_html_e( 'Grant ad signals along with analytics', 'perdita-core' ); ?>
 							</label>
-							<p class="description"><?php esc_html_e( 'Turns on ad_storage, ad_user_data and ad_personalization whenever analytics is on. Leave this off unless the site runs Google Ads or AdSense and your banner message says so.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Turns on ad_storage, ad_user_data, and ad_personalization whenever analytics is on. Leave this off unless the site runs Google Ads or AdSense and you say so in your banner message.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 
@@ -277,7 +277,7 @@ class Perdita_Analytics_Admin {
 									printf( esc_html__( 'A Privacy Policy link to %s follows the message.', 'perdita-core' ), '<a href="' . esc_url( $privacy ) . '">' . esc_html( $privacy ) . '</a>' );
 									?>
 								<?php else : ?>
-									<?php esc_html_e( 'Set a privacy policy page under Settings, Privacy and the banner links to it.', 'perdita-core' ); ?>
+									<?php esc_html_e( 'Set a privacy policy page under Settings > Privacy, and Perdita links to it from the banner.', 'perdita-core' ); ?>
 								<?php endif; ?>
 							</p>
 						</td>
@@ -360,7 +360,7 @@ class Perdita_Analytics_Admin {
 								<input type="checkbox" name="perdita_analytics[respect_dnt]" value="1" <?php checked( ! empty( $s['respect_dnt'] ) ); ?> />
 								<?php esc_html_e( 'Respect Do Not Track', 'perdita-core' ); ?>
 							</label>
-							<p class="description"><?php esc_html_e( 'When a browser sends a Do Not Track signal, keep tracking off and do not show the banner. A Global Privacy Control signal always does both.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'When a browser sends a Do Not Track signal, keep tracking off and do not show the banner. Perdita always does both for a Global Privacy Control signal.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 				</table>

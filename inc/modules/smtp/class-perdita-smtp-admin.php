@@ -80,7 +80,7 @@ class Perdita_SMTP_Admin {
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Email delivery (SMTP)', 'perdita-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Send your site email through an SMTP server so it lands in the inbox instead of the spam folder (or nowhere). Fill in the details from your email host, then send a test.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Send your site email through an SMTP server so people get it in the inbox instead of the spam folder (or nowhere). Fill in the details from your email host, then send a test.', 'perdita-core' ) . '</p>';
 
 		$this->render_notices();
 
@@ -93,13 +93,13 @@ class Perdita_SMTP_Admin {
 		// From email.
 		echo '<tr><th scope="row"><label for="perdita-smtp-from-email">' . esc_html__( 'From email', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="email" id="perdita-smtp-from-email" class="regular-text" name="from_email" value="' . esc_attr( $s['from_email'] ) . '" placeholder="you@yourdomain.com" />';
-		echo '<p class="description">' . esc_html__( 'The address your email is sent from. Leave blank to keep WordPress defaults.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The sender address for your email. Leave blank to keep WordPress defaults.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		// From name.
 		echo '<tr><th scope="row"><label for="perdita-smtp-from-name">' . esc_html__( 'From name', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="text" id="perdita-smtp-from-name" class="regular-text" name="from_name" value="' . esc_attr( $s['from_name'] ) . '" placeholder="' . esc_attr( get_bloginfo( 'name' ) ) . '" />';
-		echo '<p class="description">' . esc_html__( 'The name your email is sent from. Leave blank to keep WordPress defaults.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The sender name for your email. Leave blank to keep WordPress defaults.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		// Host.
@@ -144,7 +144,7 @@ class Perdita_SMTP_Admin {
 		if ( $has_pass ) {
 			echo '<label style="margin-left:8px;"><input type="checkbox" name="remove_password" value="1" /> ' . esc_html__( 'Remove password', 'perdita-core' ) . '</label>';
 		}
-		echo '<p class="description">' . esc_html__( 'The password is encrypted before it is saved, so a database backup alone does not reveal it. Type a new value only when you want to change it.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Perdita encrypts the password before saving it, so you can\'t read it from a database backup alone. To change it, type a new value.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '</table>';
@@ -203,7 +203,7 @@ class Perdita_SMTP_Admin {
 		echo '<h2>' . esc_html__( 'Recent email log', 'perdita-core' ) . '</h2>';
 
 		if ( empty( $rows ) ) {
-			echo '<p>' . esc_html__( 'No email has been logged yet.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'Perdita hasn\'t logged any email yet.', 'perdita-core' ) . '</p>';
 			return;
 		}
 

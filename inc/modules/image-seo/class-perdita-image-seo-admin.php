@@ -97,14 +97,14 @@ class Perdita_Image_SEO_Admin {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same flash message.
 			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
-		echo '<p>' . esc_html__( 'Generated alt text is a floor, not a ceiling. It beats an empty alt attribute for a screen reader and for image search, and a written description beats both.', 'perdita-core' ) . '</p>';
+		echo '<p>' . esc_html__( 'Generated alt text is a floor, not a ceiling. It\'s better than an empty alt attribute for screen readers and image search, and a description you write is best.', 'perdita-core' ) . '</p>';
 
 		// Settings.
 		$this->form_open( 'perdita_image_seo_save' );
 		echo '<table class="form-table" role="presentation">';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Alt text', 'perdita-core' ) . '</th><td>';
-		echo '<label><input type="checkbox" name="auto_alt" value="1" ' . checked( ! empty( $s['auto_alt'] ), true, false ) . ' /> ' . esc_html__( 'Fill in alt text when an image is uploaded without any', 'perdita-core' ) . '</label>';
+		echo '<label><input type="checkbox" name="auto_alt" value="1" ' . checked( ! empty( $s['auto_alt'] ), true, false ) . ' /> ' . esc_html__( 'Fill in alt text when you upload an image without any', 'perdita-core' ) . '</label>';
 		echo '<p><label for="perdita-image-seo-alt-format">' . esc_html__( 'Alt text pattern', 'perdita-core' ) . '</label><br /><input type="text" id="perdita-image-seo-alt-format" name="alt_format" class="regular-text code" value="' . esc_attr( (string) $s['alt_format'] ) . '" /></p>';
 		echo '</td></tr>';
 
@@ -117,7 +117,7 @@ class Perdita_Image_SEO_Admin {
 		echo esc_html(
 			sprintf(
 				/* translators: 1: the filename variable, 2: the post title variable, 3: the site name variable. Keep them as they are. */
-				__( '%1$s is the file name with the dashes and underscores turned back into spaces, the extension dropped, and digit-only segments removed. %2$s is the post the image is attached to. %3$s is the site title.', 'perdita-core' ),
+				__( '%1$s is the file name with spaces in place of dashes and underscores, no extension, and no digit-only segments. %2$s is the parent post of the image. %3$s is the site title.', 'perdita-core' ),
 				'%filename%',
 				'%post_title%',
 				'%sitename%'
@@ -139,7 +139,7 @@ class Perdita_Image_SEO_Admin {
 		if ( $missing > 0 ) {
 			echo '<p>' . esc_html( sprintf(
 				/* translators: 1: number of images with no alt text, 2: batch size. */
-				_n( '%1$d image in the library has no alt text. Each round fills up to %2$d.', '%1$d images in the library have no alt text. Each round fills up to %2$d.', $missing, 'perdita-core' ),
+				_n( '%1$d image in the library has no alt text. Perdita fills up to %2$d in each round.', '%1$d images in the library have no alt text. Perdita fills up to %2$d in each round.', $missing, 'perdita-core' ),
 				$missing,
 				Perdita_Image_SEO::BATCH_SIZE
 			) ) . '</p>';
@@ -155,7 +155,7 @@ class Perdita_Image_SEO_Admin {
 		echo '<p><a href="' . esc_url( Perdita_Image_SEO::sitemap_url() ) . '" target="_blank" rel="noopener">' . esc_html( Perdita_Image_SEO::sitemap_url() ) . '</a></p>';
 		echo '<p class="description">' . esc_html( sprintf(
 			/* translators: %d: maximum number of pages listed. */
-			__( 'Lists the featured image and every in-content image for the %d most recently updated published items, and is announced in robots.txt. Cached for 12 hours and rebuilt whenever a post is saved.', 'perdita-core' ),
+			__( 'Lists the featured image and every in-content image for the %d most recently updated published items. Perdita announces it in robots.txt, caches it for 12 hours, and rebuilds it whenever you save a post.', 'perdita-core' ),
 			Perdita_Image_SEO::SITEMAP_MAX_URLS
 		) ) . '</p>';
 
@@ -193,7 +193,7 @@ class Perdita_Image_SEO_Admin {
 		if ( 0 === $result['filled'] && $result['skipped'] > 0 ) {
 			$this->redirect( sprintf(
 				/* translators: %d: number of images. */
-				__( 'Nothing was filled. %d image(s) produced no text from the template, so they need alt text written by hand.', 'perdita-core' ),
+				__( 'Perdita filled nothing. The template produced no text for %d image(s), so you need to write their alt text by hand.', 'perdita-core' ),
 				$result['skipped']
 			) );
 		}

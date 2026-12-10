@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'related_posts',
 	'label'       => __( 'Related posts', 'perdita-core' ),
-	'description' => __( 'Show related posts after each article, matched by shared categories and tags. No external service, no data leaves the site.', 'perdita-core' ),
+	'description' => __( 'Show related posts after each article, based on shared categories and tags. Perdita uses no external service and sends no data off the site.', 'perdita-core' ),
 	'group'       => 'content',
 	'default'     => false,
 	'contexts'    => array( 'front', 'admin' ),
