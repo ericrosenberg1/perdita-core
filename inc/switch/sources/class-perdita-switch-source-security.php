@@ -451,10 +451,9 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * The number of rows in one of the other plugin's tables.
 	 *
 	 * @param string $table Full table name from table().
-	 * @param string $where A fixed condition, never user input.
 	 * @return int
 	 */
-	protected static function count_rows( $table, $where = '1=1' ) {
+	protected static function count_rows( $table ) {
 		global $wpdb;
 		if ( '' === $table ) {
 			return 0;
