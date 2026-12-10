@@ -33,7 +33,7 @@ Everything is a module, and a module that's off costs you one option read. Its c
 * **Search Console.** Clicks, impressions, and top queries in wp-admin, using your own Google Cloud OAuth app.
 * **PageSpeed Insights.** Core Web Vitals for your homepage, straight from Google, so you can see what a setting actually did.
 * **MCP server.** Let Claude, ChatGPT, or any MCP client manage posts and pages over a secure API instead of only through wp-admin.
-* **Switch to Perdita.** Bring your settings over from WP Super Cache, W3 Total Cache, WP Fastest Cache, LiteSpeed Cache, Cache Enabler, Yoast SEO, All in One SEO, Rank Math, SEOPress, WP Mail SMTP, FluentSMTP, Post SMTP, Site Kit, MonsterInsights, GA Google Analytics, Simple Consent Manager, Limit Login Attempts Reloaded, Loginizer, or Contact Form 7. You can preview every setting first, undo an import, and deactivate the old plugin when you're ready. For a caching plugin, you can also clear out what it leaves behind, its drop-in and its .htaccess rules, and you get a backup copy of each file in a protected folder first. `wp perdita switch` gives you the same tools on the command line. On the same screen, you can see the plugins you can switch from with Perdita Pro.
+* **Switch to Perdita.** Bring your settings over from 26 plugins: WP Super Cache, W3 Total Cache, WP Fastest Cache, LiteSpeed Cache, Cache Enabler, Yoast SEO, All in One SEO, Rank Math, SEOPress, WP Mail SMTP, FluentSMTP, Post SMTP, Site Kit, MonsterInsights, GA Google Analytics, Simple Consent Manager, Limit Login Attempts Reloaded, Loginizer, Contact Form 7, Wordfence, Sucuri Security, Solid Security, All In One WP Security, Shield Security, Defender Security, and Patchstack. You can preview every setting first, undo an import, and deactivate the old plugin when you're ready. For a caching plugin, you can also clear out what it leaves behind, its drop-in and its .htaccess rules, and you get a backup copy of each file in a protected folder first. `wp perdita switch` gives you the same tools on the command line. On the same screen, you can see the plugins you can switch from with Perdita Pro.
 
 **Defaults**
 
@@ -41,7 +41,7 @@ SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. IndexNow sends t
 
 **Perdita Pro**
 
-Perdita Pro is a separate paid plugin that adds more modules on top of these: redirects and a 404 monitor, a malware scanner and two-factor login, differential backups, multi-route SMTP with bounce handling, coupons and subscriptions for the store, and more. This free plugin is complete without it. Nothing here is a trial, a teaser, or crippled until you pay.
+Perdita Pro is a separate paid plugin that adds more modules on top of these: redirects and a 404 monitor, file-change monitoring by checksum and two-factor login, differential backups, multi-route SMTP with bounce handling, coupons and subscriptions for the store, and more. This free plugin is complete without Pro. Nothing here is a trial, a teaser, or crippled until you pay.
 
 == Installation ==
 
@@ -60,7 +60,7 @@ Yes. The plugin reads the theme's design token document, its encryption helper, 
 
 = Does it phone home? =
 
-Only for update checks, and only from wp-admin, cron, or WP-CLI. The plugin asks perdita.app for a small JSON file listing the current version, and verifies the sha256 checksum of any package before WordPress installs it. That check is the only outbound request the plugin makes on its own.
+Two requests are on by default. The first is the update check: a request to perdita.app for a small JSON file listing the current version, from wp-admin, cron, or WP-CLI only, and a sha256 checksum check of any package before WordPress installs the package. The second is IndexNow, on when you activate: a request to api.indexnow.org with the address of each post you publish, update, or remove. While your site discourages search engines, nothing goes out. You can turn IndexNow off on the Perdita dashboard.
 
 Everything else that touches an outside service is a module you have to turn on and configure with your own credentials: Google Analytics, Google PageSpeed Insights, Google Search Console, your SMTP server, Stripe, and the AI provider you connected in the theme. None of them run until you set them up. See the Privacy section for the full list.
 
@@ -311,9 +311,10 @@ Yes, that's what Pro is built on. Pro registers its own modules into this plugin
 
 == Privacy ==
 
-This plugin makes no outbound request on its own except the update check described below. Every other service listed here belongs to a module that's off until you turn it on and enter your own credentials.
+Two outbound requests are on by default, the update check and IndexNow, both described below. Every other service listed here belongs to a module that's off until you turn it on and enter your own credentials.
 
 * **Update check (always on).** A request to perdita.app for a JSON manifest, from wp-admin, cron, or WP-CLI only. It sends no site data, no domain, and no identifier. Remove `inc/class-perdita-core-updater.php` to switch it off entirely.
+* **IndexNow (indexnow module, on by default).** When you publish, update, or remove a public post, you send api.indexnow.org your site's hostname, your IndexNow key, the location of your key file, and the post's address. No visitor data goes with the request, and nothing goes out while your site discourages search engines. Turn it off on the Perdita dashboard.
 * **Google Analytics (analytics module).** Loads Google's gtag script with Google Consent Mode, only when you enter a measurement ID. In opt-in mode (the default), analytics cookies stay off until a visitor accepts the consent banner, and before that Google receives only cookieless pings. In opt-out mode they're on until a visitor opts out. Global Privacy Control, and Do Not Track when the site respects it, keep them off in both modes. Ad signals stay off unless you turn them on. The visitor's choice is stored in a first-party `perdita_consent` cookie for a year. Off by default.
 * **Google PageSpeed Insights (pagespeed module).** Sends your own public page URLs to Google's API from wp-admin, using your API key. No visitor data.
 * **Google Search Console (search-console module).** Connects to Google with an OAuth app you create in your own Google Cloud account, and reads your own site's search performance. No shared credentials, and nothing is sent to us.
