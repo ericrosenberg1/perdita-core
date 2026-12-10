@@ -604,7 +604,64 @@ class Perdita_Sales {
 				}
 			}
 		}
+
+		// Never from a private folder at any depth either. On a network's
+		// main site, uploads also holds each sub-site's uploads/sites/<id>/,
+		// so sites/2/perdita-backups/ is a sub-site's backups folder that the
+		// compare above never sees. Every folder of the real path below
+		// uploads counts.
+		$folders = explode( '/', substr( $real_cmp, strlen( strtolower( wp_normalize_path( $base_slash ) ) ) ) );
+		array_pop( $folders );
+		$count = count( $folders );
+		foreach ( self::private_dir_names( $base ) as $run ) {
+			$len = count( $run );
+			for ( $i = 0; $i + $len <= $count; $i++ ) {
+				if ( array_slice( $folders, $i, $len ) === $run ) {
+					return '';
+				}
+			}
+		}
 		return $real;
+	}
+
+	/**
+	 * Every private_upload_dirs() folder that sits under uploads, as its
+	 * folder names below uploads, in lower case: array( 'perdita-backups' )
+	 * for uploads/perdita-backups/. A folder the filter names two levels down
+	 * gives two names, and both have to match in a row. Each folder counts by
+	 * its plain path and by its resolved one.
+	 *
+	 * @param string $real_base The uploads folder's resolved path.
+	 * @return array<int, string[]>
+	 */
+	private static function private_dir_names( $real_base ) {
+		$uploads = wp_get_upload_dir();
+		$bases   = array_unique(
+			array(
+				strtolower( trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) ),
+				strtolower( trailingslashit( wp_normalize_path( (string) $real_base ) ) ),
+			)
+		);
+		$runs = array();
+		foreach ( self::private_upload_dirs() as $dir ) {
+			$dir_real = realpath( $dir );
+			foreach ( array( $dir, false === $dir_real ? '' : $dir_real ) as $check ) {
+				if ( '' === $check ) {
+					continue;
+				}
+				$check = strtolower( trailingslashit( wp_normalize_path( $check ) ) );
+				foreach ( $bases as $base ) {
+					if ( 0 !== strpos( $check, $base ) ) {
+						continue;
+					}
+					$rel = trim( substr( $check, strlen( $base ) ), '/' );
+					if ( '' !== $rel ) {
+						$runs[ $rel ] = explode( '/', $rel );
+					}
+				}
+			}
+		}
+		return array_values( $runs );
 	}
 
 	/* ------------------------------------------------------------------ */

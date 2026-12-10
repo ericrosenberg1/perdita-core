@@ -113,6 +113,33 @@ $ok( '' === $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file 
 remove_filter( 'perdita_sales_private_upload_dirs', $sfg_extra );
 $ok( '' !== $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file gate: (control) without the filter that folder is an ordinary one' );
 
+// A private folder at any depth below uploads. On a network's main site,
+// uploads/sites/<id>/ holds each sub-site's uploads, backups included.
+foreach ( array( 'perdita-smoke-nest/sites/2/' . Perdita_Backups::DIR_NAME . '/x.zip', 'perdita-smoke-nest/some/deep/perdita-cache/page.html', 'perdita-smoke-nest/sites/3/' . Perdita_Switch_Backups::DIR . '/htaccess.bak', 'perdita-smoke-nest/sites/4/perdita-forms-pro-uploads/cv.pdf', 'perdita-smoke-nest/sites/2/' . strtoupper( Perdita_Backups::DIR_NAME ) . '/y.zip' ) as $sfg_rel ) {
+	$sfg_write( $sfg_rel );
+	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses ' . $sfg_rel . ', a private folder below the top of uploads' );
+}
+$sfg_rel = 'sites/2/' . Perdita_Backups::DIR_NAME . '/perdita-smoke-set.zip';
+$sfg_write( $sfg_rel );
+$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses ' . $sfg_rel . ', a sub-site\'s backup typed from the main site' );
+foreach ( array( 'perdita-smoke-nest/some/' . Perdita_Backups::DIR_NAME . '-public/x.zip', 'perdita-smoke-nest/some/' . Perdita_Backups::DIR_NAME . '.zip' ) as $sfg_rel ) {
+	$sfg_write( $sfg_rel );
+	$ok( realpath( $sfg_base . $sfg_rel ) === $sfg_path( $sfg_rel ), 'sales file gate: (control) delivers ' . $sfg_rel . ', since only a whole folder name counts' );
+}
+$sfg_write( 'perdita-smoke-nest/a/perdita-smoke-owner-private/payroll.pdf' );
+$sfg_write( 'perdita-smoke-nest/x/owner/vault/a.pdf' );
+$sfg_write( 'perdita-smoke-nest/x/owner/a.pdf' );
+$sfg_extra2 = function ( $dirs ) {
+	$dirs[] = 'perdita-smoke-owner-private';
+	$dirs[] = 'owner/vault';
+	return $dirs;
+};
+add_filter( 'perdita_sales_private_upload_dirs', $sfg_extra2 );
+$ok( '' === $sfg_path( 'perdita-smoke-nest/a/perdita-smoke-owner-private/payroll.pdf' ), 'sales file gate: a folder the filter adds counts at any depth' );
+$ok( '' === $sfg_path( 'perdita-smoke-nest/x/owner/vault/a.pdf' ), 'sales file gate: a two-level folder the filter adds counts at any depth' );
+$ok( '' !== $sfg_path( 'perdita-smoke-nest/x/owner/a.pdf' ), 'sales file gate: (control) half of a two-level folder name is an ordinary folder' );
+remove_filter( 'perdita_sales_private_upload_dirs', $sfg_extra2 );
+
 // File types that are never a product and are dangerous to hand out: PHP
 // or SQL anywhere after the first dot, a log or server config as the last
 // extension, and any dotfile.
