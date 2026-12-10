@@ -749,7 +749,7 @@ class Perdita_Forms {
 		}
 		$token = (string) $req->get_param( 'cf-turnstile-response' );
 		if ( '' === $token ) {
-			return __( 'Please complete the anti-spam check and try again.', 'perdita-core' );
+			return __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
 		$resp = wp_remote_post(
 			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
@@ -792,7 +792,7 @@ class Perdita_Forms {
 			}
 			return __( 'The anti-spam check is not working right now, so this form cannot accept messages. Please contact the site owner.', 'perdita-core' );
 		}
-		return __( 'You didn\'t pass the anti-spam check. Please try again.', 'perdita-core' );
+		return __( 'You didn\'t pass the anti-spam check. Please resubmit the form.', 'perdita-core' );
 	}
 
 	/**
@@ -875,8 +875,8 @@ class Perdita_Forms {
 	 * @return bool
 	 */
 	public static function behind_forwarding_proxy() {
-		// A verified Cloudflare request already has the real address.
-		if ( '' !== Perdita_Client_IP::from_cloudflare() ) {
+		// A verified Cloudflare request, or a trusted proxy's report, already has the real address.
+		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
 		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.

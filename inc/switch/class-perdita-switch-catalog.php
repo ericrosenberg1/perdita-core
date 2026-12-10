@@ -124,7 +124,7 @@ class Perdita_Switch_Catalog {
 			'llar-pro'                  => array( 'Limit Login Attempts Reloaded, Pro settings', 'security-pro', array( 'limit-login-attempts-reloaded/limit-login-attempts-reloaded.php' ), $secure, 'Limit Login Attempts Reloaded' ),
 			'updraftplus'               => array( 'UpdraftPlus', 'backups-pro', array( 'updraftplus/updraftplus.php' ), $backup ),
 			'backwpup'                  => array( 'BackWPup', 'backups-pro', array( 'backwpup/backwpup.php', 'backwpup-pro/backwpup.php' ), $backup ),
-			'contact-form-7-pro'        => array( 'Contact Form 7, uploads and autoresponder', 'forms-pro', array( 'contact-form-7/wp-contact-form-7.php' ), __( 'With Perdita Pro, you can bring over file upload fields and the second mail, Contact Form 7\'s autoresponder.', 'perdita-core' ), 'Contact Form 7' ),
+			'contact-form-7-pro'        => array( 'Contact Form 7, uploads, and autoresponder', 'forms-pro', array( 'contact-form-7/wp-contact-form-7.php' ), __( 'With Perdita Pro, you can bring over file upload fields and the second mail, Contact Form 7\'s autoresponder.', 'perdita-core' ), 'Contact Form 7' ),
 		);
 		$out = array();
 		foreach ( $list as $id => $row ) {

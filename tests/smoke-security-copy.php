@@ -82,3 +82,13 @@ foreach ( array(
 ) as $psc_want ) {
 	$ok( false !== strpos( $psc_all, $psc_want ), 'security copy: the rewritten string "' . $psc_want . '" is in place' );
 }
+
+// One wording per message: Core's contact form says what the Security module says about the anti-spam check.
+$psc_forms_src = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/class-perdita-forms.php' );
+foreach ( array(
+	'Please complete the anti-spam check and resubmit the form.',
+	'You didn\'t pass the anti-spam check. Please resubmit the form.',
+) as $psc_want ) {
+	$ok( false !== strpos( $psc_all, $psc_want ) && false !== strpos( $psc_forms_src, "'" . addcslashes( $psc_want, "'" ) . "'" ), 'security copy: Forms and Security use the same anti-spam message "' . $psc_want . '"' );
+}
+$ok( false === strpos( $psc_forms_src, 'anti-spam check and try again' ) && false === strpos( $psc_forms_src, 'anti-spam check. Please try again' ), 'security copy: Forms keeps no "try again" version of the anti-spam message' );

@@ -104,6 +104,14 @@ test('related-post title hover reads the link token, then the preset primary (A2
 	assert.doesNotMatch(hover[0], /color:\s*var\(--perdita-color-primary/);
 });
 
+test('the required-field marker reads the link token, then the preset primary', () => {
+	const css = read('assets/css/forms.css');
+	const req = blocks(css, '.perdita-form__req');
+	assert.equal(req.length, 1);
+	assert.match(req[0], /color:\s*var\(--perdita-color-link,\s*var\(--perdita-color-primary,\s*#3f6b5e\)\);/);
+	assert.doesNotMatch(req[0], /color:\s*var\(--perdita-color-primary/);
+});
+
 test('form, subscribe, and related-post controls use the muted control border', () => {
 	for (const rel of ['assets/css/forms.css', 'inc/modules/subscriptions/assets/subscriptions.css']) {
 		const css = read(rel);

@@ -1410,8 +1410,9 @@ class Perdita_Firewall {
 
 	/**
 	 * The visitor address: CF-Connecting-IP when the connection came from a
-	 * Cloudflare range in the config, else REMOTE_ADDR. The same logic as
-	 * Perdita_Client_IP::get().
+	 * Cloudflare range in the config, then (with trust_proxy on) the
+	 * X-Forwarded-For entry a trusted proxy reported, else REMOTE_ADDR. The
+	 * same logic as Perdita_Client_IP::get().
 	 *
 	 * @param array $config Config.
 	 * @param array $server $_SERVER.
@@ -1425,7 +1426,51 @@ class Perdita_Firewall {
 				return $header;
 			}
 		}
+		if ( '' !== $remote && ! empty( $config['trust_proxy'] ) && ! empty( $config['proxy_ranges'] ) ) {
+			$proxied = self::forwarded_for( $remote, $config, $server );
+			if ( '' !== $proxied ) {
+				return $proxied;
+			}
+		}
 		return $remote;
+	}
+
+	/**
+	 * The X-Forwarded-For walk from Perdita_Client_IP::forwarded_for(), on
+	 * parsed ranges: REMOTE_ADDR has to be a trusted proxy, entries go from
+	 * the right, trusted proxies are skipped, and the first other entry wins
+	 * (CF-Connecting-IP when that entry is a Cloudflare edge). An unreadable
+	 * entry or a list of nothing but proxies gives ''.
+	 *
+	 * @param string $remote REMOTE_ADDR.
+	 * @param array  $config Config with parsed proxy_ranges and cf_ranges.
+	 * @param array  $server $_SERVER.
+	 * @return string
+	 */
+	private static function forwarded_for( $remote, array $config, array $server ) {
+		$header = isset( $server['HTTP_X_FORWARDED_FOR'] ) ? (string) $server['HTTP_X_FORWARDED_FOR'] : '';
+		if ( '' === trim( $header ) || ! self::ip_in( $remote, $config['proxy_ranges'] ) ) {
+			return '';
+		}
+		$hops = array_slice( explode( ',', $header ), -32 );
+		for ( $i = count( $hops ) - 1; $i >= 0; $i-- ) {
+			$hop = trim( $hops[ $i ] );
+			if ( preg_match( '/^\[([0-9A-Fa-f:.]+)\](?::\d{1,5})?$/', $hop, $m ) || preg_match( '/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/', $hop, $m ) ) {
+				$hop = $m[1];
+			}
+			if ( false === filter_var( $hop, FILTER_VALIDATE_IP ) ) {
+				return '';
+			}
+			if ( self::ip_in( $hop, $config['proxy_ranges'] ) ) {
+				continue;
+			}
+			$visitor = isset( $server['HTTP_CF_CONNECTING_IP'] ) ? trim( (string) $server['HTTP_CF_CONNECTING_IP'] ) : '';
+			if ( '' !== $visitor && false !== filter_var( $visitor, FILTER_VALIDATE_IP ) && ! empty( $config['cf_ranges'] ) && self::ip_in( $hop, $config['cf_ranges'] ) ) {
+				return $visitor;
+			}
+			return $hop;
+		}
+		return '';
 	}
 
 	/**

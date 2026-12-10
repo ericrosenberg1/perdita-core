@@ -50,6 +50,7 @@ update_host="perdita.app"
 # Paths that are development-only and must not reach a user's site.
 EXCLUDE_TOP=(
 	.gitignore
+	.infra-leak-allow
 	CLAUDE.md
 	README.md
 )
@@ -133,7 +134,7 @@ fi
 # repo) moves all of them at once; this refuses to package anything else.
 for sibling in perdita perdita-core perdita-pro; do
 	sibling_dir="$(cd "$repo_root/../$sibling" 2>/dev/null && pwd || true)"
-	if [ -z "$sibling_dir" ] || [ "$sibling_dir" = "$repo_root" ] || [ ! -d "$sibling_dir/.git" ]; then
+	if [ -z "$sibling_dir" ] || [ "$sibling_dir" = "$repo_root" ] || [ ! -e "$sibling_dir/.git" ]; then
 		continue
 	fi
 	if [ "$sibling" = perdita ]; then
