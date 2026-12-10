@@ -823,6 +823,7 @@ class Perdita_Firewall {
 				'rfi'        => in_array( 'rfi', $cats, true ),
 				'trav'       => in_array( 'traversal', $cats, true ),
 				'host'       => isset( $config['host'] ) ? (string) $config['host'] : '',
+				'hosts'      => isset( $config['hosts'] ) && is_array( $config['hosts'] ) ? $config['hosts'] : array(),
 			);
 			if ( '/' !== $path ) {
 				$r = self::scan_value( $ctx, 'uri', '', $path, false );
@@ -1095,7 +1096,8 @@ class Perdita_Firewall {
 		$norm = self::normalize( $value );
 		if ( $ctx['rfi'] && $is_param && '' !== $param && preg_match( self::INCLUDE_PARAMS, strtolower( $param ) ) && preg_match( '~^\s*(?:(?:https?|ftps?)://([^/\s?#:]+)|\\\\\\\\[^\\\\]+)~', $norm, $m ) ) {
 			$host = isset( $m[1] ) ? $m[1] : '';
-			if ( ( '' === $host || $host !== $ctx['host'] ) && ! self::excluded( $ctx['exclusions'], 'rfi-002', 'rfi', $param ) ) {
+			// On a network, a URL to any of its sites (config hosts) is local too.
+			if ( ( '' === $host || ( $host !== $ctx['host'] && ! isset( $ctx['hosts'][ strtolower( $host ) ] ) ) ) && ! self::excluded( $ctx['exclusions'], 'rfi-002', 'rfi', $param ) ) {
 				return array( 'rfi-002', 'rfi', $m[0] );
 			}
 		}
