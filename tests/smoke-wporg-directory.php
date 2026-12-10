@@ -231,6 +231,112 @@ if ( ! file_exists( $__wd_llms ) && wp_is_writable( ABSPATH ) ) {
 }
 
 /* ------------------------------------------------------------------ */
+/* MCP: the SEO fields appear only while something stores them          */
+/* ------------------------------------------------------------------ */
+
+require_once PERDITA_CORE_DIR . 'inc/modules/mcp/class-perdita-mcp.php';
+$__wd_seo_listeners = isset( $GLOBALS['wp_filter']['perdita_seo_update_post_fields'] ) ? $GLOBALS['wp_filter']['perdita_seo_update_post_fields'] : null;
+unset( $GLOBALS['wp_filter']['perdita_seo_update_post_fields'] );
+$__wd_tools = function () {
+	$out = array();
+	foreach ( Perdita_MCP::tool_definitions( perdita_core() ) as $def ) {
+		$out[ $def['name'] ] = $def;
+	}
+	return $out;
+};
+$__wd_defs = $__wd_tools();
+$__wd_all  = wp_json_encode( $__wd_defs );
+$ok( ! isset( $__wd_defs['create_post']['inputSchema']['properties']['seo_title'] ) && ! isset( $__wd_defs['update_post']['inputSchema']['properties']['focus_keyphrase'] ), 'wporg: with nothing storing them, the MCP schemas list no SEO fields' );
+$ok( false === strpos( (string) $__wd_all, 'Perdita Pro' ), 'wporg: no MCP tool definition names Perdita Pro' );
+$__wd_mcp    = ( new ReflectionClass( 'Perdita_MCP' ) )->newInstanceWithoutConstructor();
+$__wd_update = ( new ReflectionClass( 'Perdita_MCP' ) )->getMethod( 'tool_update_post' );
+$__wd_create = ( new ReflectionClass( 'Perdita_MCP' ) )->getMethod( 'tool_create_post' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$__wd_update->setAccessible( true );
+	$__wd_create->setAccessible( true );
+}
+$__wd_user2 = get_current_user_id();
+wp_set_current_user( 1 );
+$__wd_post = wp_insert_post( array( 'post_title' => 'Perdita wporg MCP', 'post_content' => 'x', 'post_status' => 'draft' ) );
+$__wd_res  = $__wd_update->invoke( $__wd_mcp, array( 'id' => $__wd_post, 'seo_title' => 'x' ) );
+$ok( ! empty( $__wd_res['isError'] ) && false !== strpos( (string) wp_json_encode( $__wd_res ), 'seo_title' ), 'wporg: update_post refuses SEO fields nothing stores, and names them' );
+$__wd_count = (int) wp_count_posts()->draft;
+$__wd_res   = $__wd_create->invoke( $__wd_mcp, array( 'title' => 'Perdita wporg MCP 2', 'content' => 'x', 'seo_description' => 'y' ) );
+$ok( ! empty( $__wd_res['isError'] ) && (int) wp_count_posts()->draft === $__wd_count, 'wporg: create_post refuses SEO fields nothing stores, before it makes a post' );
+$__wd_listener = function () {};
+add_action( 'perdita_seo_update_post_fields', $__wd_listener, 10, 2 );
+$__wd_defs = $__wd_tools();
+$ok( isset( $__wd_defs['create_post']['inputSchema']['properties']['seo_title'] ) && 8 === count( array_intersect( array( 'seo_title', 'seo_description', 'focus_keyphrase', 'canonical', 'noindex', 'og_title', 'og_description', 'schema_type' ), array_keys( $__wd_defs['update_post']['inputSchema']['properties'] ) ) ), 'wporg: with a module storing them, the MCP schemas list all eight SEO fields' );
+$__wd_res = $__wd_update->invoke( $__wd_mcp, array( 'id' => $__wd_post, 'seo_title' => 'x' ) );
+$ok( empty( $__wd_res['isError'] ), 'wporg: update_post accepts SEO fields once a module stores them' );
+remove_action( 'perdita_seo_update_post_fields', $__wd_listener, 10 );
+wp_delete_post( $__wd_post, true );
+if ( null !== $__wd_seo_listeners ) {
+	$GLOBALS['wp_filter']['perdita_seo_update_post_fields'] = $__wd_seo_listeners;
+}
+wp_set_current_user( $__wd_user2 );
+
+/* ------------------------------------------------------------------ */
+/* Switch: no plugin's activation changes                               */
+/* ------------------------------------------------------------------ */
+
+foreach ( array( 'source', 'target', 'php-config', 'backups', 'leftovers', '', 'admin', 'catalog' ) as $__wd_part ) {
+	$__wd_file = PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch' . ( '' === $__wd_part ? '' : '-' . $__wd_part ) . '.php';
+	if ( is_readable( $__wd_file ) ) {
+		require_once $__wd_file;
+	}
+}
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
+$__wd_stub_dir = WP_PLUGIN_DIR . '/wp-super-cache';
+if ( ! file_exists( $__wd_stub_dir ) ) {
+	wp_mkdir_p( $__wd_stub_dir );
+	file_put_contents( $__wd_stub_dir . '/wp-cache.php', "<?php\n/**\n * Plugin Name: WP Super Cache\n */\n" );
+	wp_clean_plugins_cache( false );
+	activate_plugin( 'wp-super-cache/wp-cache.php' );
+	$__wd_state_was = get_option( Perdita_Switch::STATE, null );
+	update_option( Perdita_Switch::STATE, array( 'wp-super-cache' => array( 'skipped' => time() ) ), false );
+	wp_set_current_user( 1 );
+
+	$__wd_ans = Perdita_Switch::deactivate( 'wp-super-cache' );
+	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && empty( $__wd_ans['ok'] ) && false !== strpos( (string) $__wd_ans['message'], 'Plugins screen' ), 'wporg: Switch deactivate leaves the plugin active and points to the Plugins screen' );
+
+	$__wd_ui = new Perdita_Switch_Admin();
+	ob_start();
+	$__wd_ui->page();
+	$__wd_html = (string) ob_get_clean();
+	$ok( false !== strpos( $__wd_html, 'WP Super Cache is still active' ) && false !== strpos( $__wd_html, 'plugins.php?s=WP' ), 'wporg: the Switch card says the old plugin is still active and links to the Plugins screen searched for it' );
+	$ok( false === strpos( $__wd_html, 'value="deactivate"' ) && false === strpos( $__wd_html, 'pds-locked' ) && false === strpos( $__wd_html, 'Perdita Pro' ), 'wporg: the Switch screen has no Deactivate form, no locked card, and no Perdita Pro line' );
+
+	deactivate_plugins( 'wp-super-cache/wp-cache.php', true );
+	unlink( $__wd_stub_dir . '/wp-cache.php' );
+	rmdir( $__wd_stub_dir );
+	wp_clean_plugins_cache( false );
+	if ( null === $__wd_state_was ) {
+		delete_option( Perdita_Switch::STATE );
+	} else {
+		update_option( Perdita_Switch::STATE, $__wd_state_was, false );
+	}
+	wp_set_current_user( $__wd_user2 );
+} else {
+	echo "SKIP  wporg: a wp-super-cache folder already exists, leaving it alone\n";
+}
+
+/* ------------------------------------------------------------------ */
+/* The strip step                                                       */
+/* ------------------------------------------------------------------ */
+
+$__wd_node   = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+$__wd_python = trim( (string) shell_exec( 'command -v python3 2>/dev/null' ) );
+if ( '' !== $__wd_node && '' !== $__wd_python ) {
+	$__wd_out  = array();
+	$__wd_code = 1;
+	exec( escapeshellarg( $__wd_node ) . ' --test ' . escapeshellarg( PERDITA_CORE_DIR . 'tests/wporg-strip.test.mjs' ) . ' 2>&1', $__wd_out, $__wd_code );
+	$ok( 0 === $__wd_code, 'wporg: node strip-step tests pass (tests/wporg-strip.test.mjs)' . ( 0 === $__wd_code ? '' : "\n" . implode( "\n", array_slice( $__wd_out, -30 ) ) ) );
+} else {
+	echo "SKIP  wporg strip-step tests (node or python3 not on PATH)\n";
+}
+
+/* ------------------------------------------------------------------ */
 /* Done                                                                 */
 /* ------------------------------------------------------------------ */
 
