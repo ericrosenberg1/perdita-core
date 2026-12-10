@@ -92,6 +92,30 @@ remove_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_ht_filter, 999 
 delete_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED );
 
 /* ------------------------------------------------------------------ */
+/* IndexNow is opt-in in the directory build                            */
+/* ------------------------------------------------------------------ */
+
+$__wd_state_before = get_option( Perdita_Core::OPTION );
+$__wd_state        = is_array( $__wd_state_before ) ? $__wd_state_before : array();
+unset( $__wd_state['modules']['indexnow'] );
+update_option( Perdita_Core::OPTION, $__wd_state, true );
+$ok( false === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: on a fresh install the directory build leaves IndexNow off' );
+Perdita_Core::force_directory_build( false );
+$ok( true === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: on a fresh install the self-hosted build keeps IndexNow on' );
+Perdita_Core::force_directory_build( true );
+$__wd_state['modules']['indexnow'] = true;
+update_option( Perdita_Core::OPTION, $__wd_state, true );
+$ok( true === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: a stored "on" from a self-hosted site stays on in the directory build' );
+$__wd_state['modules']['indexnow'] = false;
+update_option( Perdita_Core::OPTION, $__wd_state, true );
+$ok( false === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: a stored "off" stays off' );
+update_option( Perdita_Core::OPTION, $__wd_state_before, true );
+
+$__wd_desc = include PERDITA_CORE_DIR . 'inc/modules/indexnow/module.php';
+$ok( isset( $__wd_desc['directory_default'] ) && false === $__wd_desc['directory_default'], 'wporg: the IndexNow descriptor sets directory_default to false' );
+$ok( isset( $__wd_desc['disclosure']['link'] ) && 'https://www.indexnow.org/' === $__wd_desc['disclosure']['link'] && false !== strpos( $__wd_desc['disclosure']['text'], 'URL of each post you publish or update' ), 'wporg: the Modules screen says what IndexNow sends and to whom, with a link to indexnow.org' );
+
+/* ------------------------------------------------------------------ */
 /* Done                                                                 */
 /* ------------------------------------------------------------------ */
 
