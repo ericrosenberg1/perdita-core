@@ -12,69 +12,101 @@ The free companion plugin for the Perdita theme. SEO, forms, caching, security, 
 
 == Description ==
 
-Perdita Core adds the site features the Perdita theme can't ship on its own. WordPress theme rules keep things like SEO output, contact forms, page caching, and custom post types out of a theme, so they live here instead. The theme handles design. This plugin handles what your site does.
+Perdita Core adds the site features the Perdita theme leaves out. WordPress theme rules keep SEO output, contact forms, page caching, and custom post types out of a theme, so they live in this plugin. You set your site's design in the theme and your site's features in Perdita Core.
 
-It needs the Perdita theme. Activate Perdita, or a child theme of it, and this plugin wires itself in. Without it, the plugin registers nothing and tells you why.
+**Perdita Core needs the Perdita theme.** Perdita is free and GPL. Download the theme at https://perdita.app/download, then activate Perdita or a child theme of Perdita. With any other theme active, Perdita Core registers nothing and tells you why in a notice.
 
-Everything is a module, and a module that's off costs you one option read. Its code isn't loaded, its admin menu isn't registered, and its tables are never touched. Turn modules on and off under Perdita in the admin menu.
+Perdita Core is in public beta. Report a bug in the plugin's support forum on WordPress.org.
 
-**What you get**
+Every feature is a module. For a module you turned off, Perdita Core loads no code, adds no admin menu, and touches no tables. Turn modules on and off under Perdita in the admin menu.
 
-* **SEO.** Titles, meta descriptions, Open Graph and Twitter cards, schema, canonical URLs, and a one-click import from Yoast or All in One SEO.
-* **Forms.** Build a contact form, store the entries in your own database, and keep the spam out with a honeypot and rate limiting.
-* **Caching and performance.** Page caching plus browser cache headers. You can serve cached pages before WordPress loads, through a drop-in like WP Super Cache's, and choose whether a post save clears the whole cache or only the pages that show that post. You can also preload the cache in the background, store gzip copies, serve the old copy while a page rebuilds, keep a separate cache for phones, cache your feeds, cap the cache's size on disk, and point static files at a CDN. You get a searchable list of cached pages, a scheduled cleanup, a debug log, and `wp perdita cache` commands. Carts, logged-in visitors, pages that set a cookie, and pages a plugin marks as private never get a cached copy.
-* **Security hardening.** Login rate limiting, security headers, a locked-down file editor, and blocks for XML-RPC and author enumeration.
-* **Email delivery (SMTP).** Send site mail through your own SMTP server so it reaches the inbox. Credentials are encrypted at rest.
-* **Email subscriptions.** Let readers subscribe and get a note when you publish. Double opt-in, one-click unsubscribe.
-* **Analytics and consent.** Google Analytics 4 and a cookie banner that sets Google Consent Mode v2, opt-in or opt-out. It can manage consent for Google tags other plugins add, with no measurement ID of its own, and replaces the Simple Consent Manager plugin.
+**Modules**
+
+* **SEO.** Titles, meta descriptions, Open Graph and Twitter cards, schema, canonical URLs, and an import of your settings from another SEO plugin.
+* **Breadcrumbs.** A trail for posts, pages, archives, and search, as a block, a shortcode, or a template tag.
+* **Image SEO.** Alt text from the filename for new and old images, and an image sitemap.
+* **IndexNow.** Tell Bing, Yandex, and other IndexNow search engines when you publish, update, or remove a post.
+* **Forms.** Build a contact form, store entries in your own database, and stop spam with a honeypot, rate limiting, and optional Cloudflare Turnstile.
+* **Caching and performance.** Page caching, browser cache headers, cache preloading, gzip copies, and a drop-in that serves cached pages before WordPress loads.
+* **Security.** A firewall, login rate limiting, security headers, a locked file editor, and blocks for XML-RPC and author enumeration.
+* **Email delivery (SMTP).** Send site mail through your own SMTP server.
+* **Email subscriptions.** Readers subscribe and get a note when you publish, with double opt-in and one-click unsubscribe.
+* **Analytics and consent.** Google Analytics 4 and a cookie banner that sets Google Consent Mode v2.
 * **Backups.** On-demand and scheduled backups of your database and files, with restore.
-* **Related posts.** Matched by shared categories and tags. Nothing leaves your site.
-* **Sales.** A small store for digital downloads and simple physical products, with Stripe checkout.
-* **Search Console.** Clicks, impressions, and top queries in wp-admin, using your own Google Cloud OAuth app.
-* **PageSpeed Insights.** Core Web Vitals for your homepage, straight from Google, so you can see what a setting actually did.
-* **MCP server.** Let Claude, ChatGPT, or any MCP client manage posts and pages over a secure API instead of only through wp-admin.
-* **Switch to Perdita.** Bring your settings over from 26 plugins: WP Super Cache, W3 Total Cache, WP Fastest Cache, LiteSpeed Cache, Cache Enabler, Yoast SEO, All in One SEO, Rank Math, SEOPress, WP Mail SMTP, FluentSMTP, Post SMTP, Site Kit, MonsterInsights, GA Google Analytics, Simple Consent Manager, Limit Login Attempts Reloaded, Loginizer, Contact Form 7, Wordfence, Sucuri Security, Solid Security, All In One WP Security, Shield Security, Defender Security, and Patchstack. You can preview every setting first, undo an import, and deactivate the old plugin when you're ready. For a caching plugin, you can also clear out what it leaves behind, its drop-in and its .htaccess rules, and you get a backup copy of each file in a protected folder first. `wp perdita switch` gives you the same tools on the command line. On the same screen, you can see the plugins you can switch from with Perdita Pro.
+* **Related posts.** Matched by shared categories and tags on your own server.
+* **Sales.** A small store for digital downloads and simple physical products, with Stripe Checkout.
+* **Search Console and PageSpeed Insights.** Search clicks, impressions, top queries, and Core Web Vitals in wp-admin, with your own Google credentials.
+* **MCP server.** Let an AI client you approve manage posts and pages through an authenticated API.
+* **Switch to Perdita.** Bring your settings over from other caching, SEO, email, analytics, consent, security, and forms plugins. The Switch screen lists each plugin Perdita Core can read.
 
+<!-- wporg-strip:start -->
 **Defaults**
 
-SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. IndexNow sends the address of each post you publish, update, or remove to api.indexnow.org, and you can turn IndexNow off on the Perdita dashboard. Every other module is off, including every other one that talks to an outside service. You turn on what you want, when you want it.
+SEO, Forms, Breadcrumbs, and IndexNow are on when you activate. With IndexNow on, you send api.indexnow.org the address of each post you publish, update, or remove. Every other module is off, including every other module that contacts an outside service.
+<!-- wporg-strip:end -->
+<!-- wporg-only:start
+**Defaults**
+
+SEO, Forms, and Breadcrumbs are on when you activate. Every other module is off, including every module that contacts an outside service.
+wporg-only:end -->
 
 **Perdita Pro**
 
-Perdita Pro is a separate paid plugin that adds more modules on top of these: redirects and a 404 monitor, file-change monitoring by checksum and two-factor login, differential backups, multi-route SMTP with bounce handling, coupons and subscriptions for the store, and more. This free plugin is complete without Pro. Nothing here is a trial, a teaser, or crippled until you pay.
+Perdita Pro is a separate paid plugin with more modules. Perdita Core is complete without Pro. See https://perdita.app/pricing.
 
 == Installation ==
 
-1. Install and activate the Perdita theme first. You can run a child theme of Perdita instead, that works the same way.
-2. Upload the `perdita-core` folder to `/wp-content/plugins/`, or install the zip from Plugins > Add New > Upload Plugin.
-3. Activate Perdita Core from the Plugins screen.
-4. Go to **Perdita** in the admin menu and switch on the modules you want.
-
-If you already ran these features inside the Perdita theme, your settings come across on the first load. Every module you had on stays on.
+1. Download the Perdita theme at https://perdita.app/download and activate the theme, or a child theme of Perdita.
+2. Install and activate Perdita Core from the Plugins screen.
+3. Open **Perdita** in the admin menu and turn on the modules you want.
 
 == Frequently Asked Questions ==
 
 = Do I need the Perdita theme? =
 
-Yes. The plugin reads the theme's design token document, its encryption helper, and its AI provider connection, so it can't run without them. If Perdita isn't the active theme (or the parent of the active theme), the plugin registers nothing and shows an admin notice saying so. Your settings and your data stay where they are, and everything switches back on when you activate the theme again.
+Yes. Perdita Core builds on the theme's settings and design tokens, so your forms, banners, and store match your site. If Perdita isn't the active theme or its parent, Perdita Core registers nothing and shows a notice. You keep your settings and data, and you get your modules back when you activate Perdita.
 
-= Does it phone home? =
+= Does Perdita Core contact outside services? =
 
-Two requests are on by default. The first is the update check: a request to perdita.app for a small JSON file listing the current version, from wp-admin, cron, or WP-CLI only, and a sha256 checksum check of any package before WordPress installs the package. The second is IndexNow, on when you activate: a request to api.indexnow.org with the address of each post you publish, update, or remove. While your site discourages search engines, nothing goes out. You can turn IndexNow off on the Perdita dashboard.
-
-Everything else that touches an outside service is a module you have to turn on and configure with your own credentials: Google Analytics, Google PageSpeed Insights, Google Search Console, your SMTP server, Stripe, and the AI provider you connected in the theme. None of them run until you set them up. See the Privacy section for the full list.
-
-= Will it slow my site down? =
-
-A module that's off never loads. A module that's on only loads on the requests it needs: an admin-only module like Search Console never touches a front-end page view, and a REST-only module like the MCP server never loads on the front end either. That's the whole design of the module registry.
+<!-- wporg-strip:start -->
+Two requests are on by default: the update check and IndexNow. The External services section names each service, what Perdita Core sends, and when.
+<!-- wporg-strip:end -->
+<!-- wporg-only:start
+Only after you turn on a module that uses one. The External services section names each service, what Perdita Core sends, and when.
+wporg-only:end -->
 
 = What happens to my data if I delete the plugin? =
 
-Form entries, subscribers, orders, products, form definitions, the SMTP log, your SEO settings, and your backup archives all stay. Module settings, caches, rate limiters, MCP OAuth clients and tokens, and the module toggles are removed. The reasoning for each is written out at the top of `uninstall.php`.
+Perdita Core keeps form entries, form definitions, subscribers, orders, products, the SMTP log, SEO settings, and backup archives. Perdita Core removes module settings, caches, rate limit records, MCP clients and tokens, and the module toggles.
 
-= Can I use it with Perdita Pro? =
+= Where do I get help? =
 
-Yes, that's what Pro is built on. Pro registers its own modules into this plugin's registry, so they appear on the same Modules screen and behave the same way.
+Ask in the plugin's support forum on WordPress.org. We answer questions about Perdita Core's own modules. We don't support custom code or other plugins. For Perdita Pro, write to support@perdita.app.
+
+== External services ==
+
+<!-- wporg-strip:start -->
+Perdita Core contacts an outside service only for a module you turned on, plus the update check. IndexNow and the update check are on by default.
+
+* **Perdita update check** (always on in the copy from perdita.app). From wp-admin, cron, or WP-CLI, your site asks perdita.app for a JSON file that lists the current version. Your site sends no site data, no domain, and no identifier with the request. Remove `inc/class-perdita-core-updater.php` to turn the check off. Terms: https://perdita.app/terms Privacy: https://perdita.app/privacy
+<!-- wporg-strip:end -->
+<!-- wporg-only:start
+Perdita Core contacts an outside service only for a module you turned on. No module that contacts a service is on by default.
+
+wporg-only:end -->
+* **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org your site's hostname, your IndexNow key, the address of your key file, and the post's address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms: https://www.indexnow.org/terms
+* **Cloudflare Turnstile** (Forms and Security modules, after you enter your own Turnstile keys). Visitors' browsers load the Turnstile script from challenges.cloudflare.com on your contact form and on the login, registration, and lost password forms. Your site sends challenges.cloudflare.com each visitor's Turnstile token and IP address to check the answer. Service: https://www.cloudflare.com/products/turnstile/ Terms: https://www.cloudflare.com/website-terms/ Privacy: https://www.cloudflare.com/turnstile-privacy-policy/
+* **Google Analytics** (Analytics module, after you enter a measurement ID). Visitors' browsers load gtag.js from www.googletagmanager.com, and Google receives data about each visit. In opt-in mode, the default, Perdita Core keeps analytics cookies off until a visitor accepts the banner. Before a visitor accepts, Google receives cookieless pings. Service: https://developers.google.com/analytics Terms: https://policies.google.com/terms Privacy: https://policies.google.com/privacy
+* **Google PageSpeed Insights** (PageSpeed module). When you run a test, your site sends www.googleapis.com the page's address and your API key. Service: https://developers.google.com/speed/docs/insights/v5/about Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy
+* **Google Search Console** (Search Console module). You approve an OAuth app from your own Google Cloud account at accounts.google.com. Your site sends oauth2.googleapis.com and www.googleapis.com your client ID, client secret, tokens, and site address, and reads your search data. Service: https://developers.google.com/webmaster-tools Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy
+* **Stripe** (Sales module, with your own Stripe keys). At checkout, your site sends api.stripe.com the customer's email, the items, and the order number. The customer pays on Stripe's page, and Stripe keeps the card details. Service: https://stripe.com/ Terms: https://stripe.com/legal/ssa Privacy: https://stripe.com/privacy
+* **WordPress.org** (Security module's core file check, off until you turn the check on). Once a day, and when you press Check now, your site asks api.wordpress.org for the official file checksums and sends your WordPress version and language. Privacy: https://wordpress.org/about/privacy/
+* **Your SMTP server** (SMTP module). Perdita Core hands your site's email to the server you enter.
+* **OpenRouter, Anthropic, or OpenAI** (the editor's Describe a section tool). You see the tool only when your copy of the Perdita theme has an AI provider connected. When you use the tool, your site sends your description to that provider. Terms: https://openrouter.ai/terms, https://www.anthropic.com/legal/commercial-terms, and https://openai.com/policies/terms-of-use/
+
+With the MCP module, you open an authenticated API on your own site to an AI client you approve. Perdita Core contacts no outside service for MCP.
+
+Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
 
@@ -322,20 +354,3 @@ Yes, that's what Pro is built on. Pro registers its own modules into this plugin
 * Carries the module registry, SEO, Forms, the footer shortcodes, the AI section builder, and all eleven folder modules (analytics, backups, caching, MCP, PageSpeed, related posts, sales, Search Console, security, SMTP, subscriptions).
 * Module enable state moves from the theme's `perdita_settings` option to this plugin's own `perdita_core` option. Existing choices are copied across on first load, including the older `features.seo` and `features.forms` flags.
 * The top-level Perdita admin menu now belongs to this plugin.
-
-== Privacy ==
-
-Two outbound requests are on by default, the update check and IndexNow, both described below. Every other service listed here belongs to a module that's off until you turn it on and enter your own credentials.
-
-* **Update check (always on).** A request to perdita.app for a JSON manifest, from wp-admin, cron, or WP-CLI only. It sends no site data, no domain, and no identifier. Remove `inc/class-perdita-core-updater.php` to switch it off entirely.
-* **IndexNow (indexnow module, on by default).** When you publish, update, or remove a public post, you send api.indexnow.org your site's hostname, your IndexNow key, the location of your key file, and the post's address. No visitor data goes with the request, and nothing goes out while your site discourages search engines. Turn it off on the Perdita dashboard.
-* **Cloudflare Turnstile (forms and security modules).** Only after you add your own Turnstile site key and secret key. Visitors' browsers load Cloudflare's Turnstile script on your contact form and on the login, registration, and lost password forms, and your site sends challenges.cloudflare.com each visitor's Turnstile token and IP address to check the answer. Off by default.
-* **Google Analytics (analytics module).** Loads Google's gtag script with Google Consent Mode, only when you enter a measurement ID. In opt-in mode (the default), analytics cookies stay off until a visitor accepts the consent banner, and before that Google receives only cookieless pings. In opt-out mode they're on until a visitor opts out. Global Privacy Control, and Do Not Track when the site respects it, keep them off in both modes. Ad signals stay off unless you turn them on. The visitor's choice is stored in a first-party `perdita_consent` cookie for a year. Off by default.
-* **Google PageSpeed Insights (pagespeed module).** Sends your own public page URLs to Google's API from wp-admin, using your API key. No visitor data.
-* **Google Search Console (search-console module).** Connects to Google with an OAuth app you create in your own Google Cloud account, and reads your own site's search performance. No shared credentials, and nothing is sent to us.
-* **Your SMTP provider (smtp module).** Site email is handed to the SMTP server you configure instead of PHP mail. Recipients and subjects are written to a log table on your own site.
-* **Stripe (sales module).** Checkout sessions and webhook verification, using your own Stripe keys. Customer payment details go to Stripe, never to your database.
-* **Your AI provider (the section builder).** The block-editor "describe a section" tool sends your description to whichever provider you connected in the Perdita theme (OpenRouter, Anthropic, or OpenAI). Nothing is sent until you use the tool.
-* **MCP clients (mcp module).** Opens an authenticated API on your site that an AI client you authorize can call. It's off by default, needs a bearer token or an OAuth approval, and every connection is listed and revocable in wp-admin.
-
-Every stored credential is encrypted at rest with the Perdita theme's encryption helper, which derives its key from your WordPress salts.
