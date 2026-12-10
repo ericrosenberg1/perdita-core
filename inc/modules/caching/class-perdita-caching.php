@@ -4341,10 +4341,23 @@ class Perdita_Caching {
 		if ( ! self::server_is_apache() ) {
 			return false;
 		}
+		return self::put_htaccess_rules( self::htaccess_path() );
+	}
+
+	/**
+	 * Write the Perdita Cache block into the .htaccess at $path. The settings
+	 * save (write_htaccess_rules()) and the directory build's activation
+	 * (Perdita_Core::restore_browser_cache_block()) both write through here,
+	 * so both write the same block the same way.
+	 *
+	 * @param string $path Absolute path to the .htaccess.
+	 * @return bool Whether the rules were written.
+	 */
+	public static function put_htaccess_rules( $path ) {
 		if ( ! function_exists( 'insert_with_markers' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/misc.php';
 		}
-		$path = self::htaccess_path();
+		$path = (string) $path;
 		// insert_with_markers creates the file if missing, but only in a writable
 		// dir. Guard so we never fatal on a locked-down host.
 		if ( ( file_exists( $path ) && ! wp_is_writable( $path ) ) || ( ! file_exists( $path ) && ! wp_is_writable( dirname( $path ) ) ) ) {

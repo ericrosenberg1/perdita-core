@@ -84,6 +84,132 @@ file_put_contents( $__wd_cfg, $__wd_twice );
 Perdita_Core::undo_config_writes();
 $ok( file_get_contents( $__wd_cfg ) === $__wd_twice, 'wporg: deactivation leaves wp-config.php alone when Perdita\'s line shows up twice' );
 
+/* ------------------------------------------------------------------ */
+/* Activation puts the browser cache block back, once                  */
+/* ------------------------------------------------------------------ */
+
+require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+$__wd_server_was = isset( $_SERVER['SERVER_SOFTWARE'] ) ? $_SERVER['SERVER_SOFTWARE'] : null; // phpcs:ignore
+$_SERVER['SERVER_SOFTWARE'] = 'Apache/2.4';
+$__wd_core_was  = get_option( Perdita_Core::OPTION, null );
+$__wd_cache_was = get_option( Perdita_Caching::OPTION, null );
+$__wd_set_cache = function ( $browser_cache ) {
+	$state = get_option( Perdita_Core::OPTION, array() );
+	$state = is_array( $state ) ? $state : array();
+	$state['modules']['caching'] = true;
+	update_option( Perdita_Core::OPTION, $state, true );
+	$cache = get_option( Perdita_Caching::OPTION, array() );
+	$cache = is_array( $cache ) ? $cache : array();
+	$cache['browser_cache'] = (bool) $browser_cache;
+	update_option( Perdita_Caching::OPTION, $cache );
+};
+$__wd_put_back = function ( $core, $cache ) {
+	if ( null === $core ) {
+		delete_option( Perdita_Core::OPTION );
+	} else {
+		update_option( Perdita_Core::OPTION, $core, true );
+	}
+	if ( null === $cache ) {
+		delete_option( Perdita_Caching::OPTION );
+	} else {
+		update_option( Perdita_Caching::OPTION, $cache );
+	}
+};
+$__wd_writes = 0;
+$__wd_count  = function ( $path ) use ( &$__wd_writes ) {
+	++$__wd_writes;
+	return $path;
+};
+// What the settings save's writer puts in the same file.
+$__wd_expect_file = $__wd_tmp . 'expected.htaccess';
+file_put_contents( $__wd_expect_file, $__wd_ht_wp );
+Perdita_Caching::put_htaccess_rules( $__wd_expect_file );
+$__wd_expect = (string) file_get_contents( $__wd_expect_file );
+unlink( $__wd_expect_file );
+$ok( 1 === substr_count( $__wd_expect, '# BEGIN Perdita Cache' ), 'wporg: put_htaccess_rules() writes one Perdita Cache block into the file it gets' );
+
+if ( ! is_multisite() ) {
+	$__wd_set_cache( true );
+	file_put_contents( $__wd_ht, $__wd_ht_wp );
+	Perdita_Core::on_activate( false );
+	$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: a single site\'s activation puts back the block the settings save writes' );
+	Perdita_Core::restore_network_browser_cache_block();
+	$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: a second restore leaves one block, byte for byte' );
+
+	$__wd_set_cache( false );
+	file_put_contents( $__wd_ht, $__wd_ht_wp );
+	Perdita_Core::on_activate( false );
+	$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: activation writes no block while the browser cache setting is off' );
+
+	$__wd_set_cache( true );
+	Perdita_Core::force_directory_build( false );
+	Perdita_Core::on_activate( false );
+	Perdita_Core::force_directory_build( true );
+	$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: the self-hosted build\'s activation leaves .htaccess alone' );
+	$__wd_put_back( $__wd_core_was, $__wd_cache_was );
+	// A single site can't run the network branch, so read its source.
+	$__wd_m    = new ReflectionMethod( 'Perdita_Core', 'on_activate' );
+	$__wd_body = implode( '', array_slice( (array) file( $__wd_m->getFileName() ), $__wd_m->getStartLine() - 1, $__wd_m->getEndLine() - $__wd_m->getStartLine() + 1 ) );
+	$ok( (bool) preg_match( '/restore_current_blog\(\);\s*\}.*?if \( self::is_directory_build\(\) \) \{\s*self::restore_network_browser_cache_block\(\);\s*\}\s*return;/s', $__wd_body ) && false !== strpos( $__wd_body, 'self::is_directory_build() && ! is_multisite()' ), 'wporg: on_activate() restores the block once after the network loop, and a per-site pass on a network never writes it' );
+	echo "SKIP  wporg: network activation checks (single site)\n";
+} else {
+	$__wd_main = (int) get_main_site_id();
+	$__wd_sub  = 0;
+	foreach ( array_map( 'intval', get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) ) ) as $__wd_id ) {
+		if ( $__wd_id !== $__wd_main ) {
+			$__wd_sub = $__wd_id;
+			break;
+		}
+	}
+	if ( ! $__wd_sub || get_current_blog_id() !== $__wd_main ) {
+		echo "SKIP  wporg: network activation checks (run against the main site of a network with a sub-site)\n";
+	} else {
+		switch_to_blog( $__wd_sub );
+		$__wd_sub_core  = get_option( Perdita_Core::OPTION, null );
+		$__wd_sub_cache = get_option( Perdita_Caching::OPTION, null );
+		$__wd_set_cache( true );
+		file_put_contents( $__wd_ht, $__wd_ht_wp );
+		Perdita_Core::on_activate( false );
+		restore_current_blog();
+		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: a sub-site\'s own activation leaves the shared .htaccess alone' );
+
+		$__wd_set_cache( true );
+		Perdita_Core::on_activate( false );
+		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the main site\'s per-site activation leaves the shared .htaccess alone' );
+
+		// The round trip: the network deactivation's undo, then a network activation.
+		file_put_contents( $__wd_ht, $__wd_expect );
+		Perdita_Core::undo_config_writes();
+		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the network deactivation\'s undo takes the block out' );
+		add_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_count, 1000 );
+		$__wd_writes = 0;
+		Perdita_Core::on_activate( true );
+		remove_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_count, 1000 );
+		$ok( file_get_contents( $__wd_ht ) === $__wd_expect && 1 === $__wd_writes, 'wporg multisite: a network activation puts the block back once, from the main site (' . $__wd_writes . ' write)' );
+
+		$__wd_set_cache( false );
+		file_put_contents( $__wd_ht, $__wd_ht_wp );
+		Perdita_Core::on_activate( true );
+		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: with the main site\'s browser cache off, a network activation writes no block though a sub-site has it on' );
+
+		$__wd_set_cache( true );
+		Perdita_Core::force_directory_build( false );
+		Perdita_Core::on_activate( true );
+		Perdita_Core::force_directory_build( true );
+		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the self-hosted build\'s network activation leaves .htaccess alone' );
+
+		switch_to_blog( $__wd_sub );
+		$__wd_put_back( $__wd_sub_core, $__wd_sub_cache );
+		restore_current_blog();
+	}
+	$__wd_put_back( $__wd_core_was, $__wd_cache_was );
+}
+if ( null === $__wd_server_was ) {
+	unset( $_SERVER['SERVER_SOFTWARE'] );
+} else {
+	$_SERVER['SERVER_SOFTWARE'] = $__wd_server_was;
+}
+
 if ( null !== $__wd_dropin_before ) {
 	rename( $__wd_dropin . '.wd-hold', $__wd_dropin );
 }

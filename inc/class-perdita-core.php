@@ -507,6 +507,12 @@ final class Perdita_Core {
 				self::on_activate( false );
 				restore_current_blog();
 			}
+			// The root .htaccess serves every site, so a network
+			// activation puts the browser cache block back once, from the
+			// main site's settings, and no per-site pass writes it.
+			if ( self::is_directory_build() ) {
+				self::restore_network_browser_cache_block();
+			}
 			return;
 		}
 		self::migrate_module_state();
@@ -683,17 +689,35 @@ final class Perdita_Core {
 		if ( empty( $settings['browser_cache'] ) || ! Perdita_Caching::server_is_apache() || ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) ) {
 			return false;
 		}
-		if ( ! function_exists( 'insert_with_markers' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-		}
 		if ( ! function_exists( 'get_home_path' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
-		$path = self::browser_cache_htaccess_path();
-		if ( ( file_exists( $path ) && ! wp_is_writable( $path ) ) || ( ! file_exists( $path ) && ! wp_is_writable( dirname( $path ) ) ) ) {
-			return false;
+		return Perdita_Caching::put_htaccess_rules( self::browser_cache_htaccess_path() );
+	}
+
+	/**
+	 * Put the browser cache block back after a network activation in the
+	 * directory build. The root .htaccess serves every site on the network,
+	 * so the main site's caching settings decide, and the block goes in once
+	 * through restore_browser_cache_block(), the same writer a settings
+	 * save uses. A single site goes straight to restore_browser_cache_block().
+	 *
+	 * @return bool Whether Perdita wrote the block.
+	 */
+	public static function restore_network_browser_cache_block() {
+		if ( ! is_multisite() ) {
+			return self::restore_browser_cache_block();
 		}
-		return (bool) insert_with_markers( $path, Perdita_Caching::HTACCESS_MARKER, Perdita_Caching::htaccess_rules() );
+		$main   = (int) get_main_site_id();
+		$switch = get_current_blog_id() !== $main;
+		if ( $switch ) {
+			switch_to_blog( $main );
+		}
+		$out = self::restore_browser_cache_block();
+		if ( $switch ) {
+			restore_current_blog();
+		}
+		return $out;
 	}
 
 	/**
