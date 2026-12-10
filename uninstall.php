@@ -243,3 +243,8 @@ delete_site_option( 'perdita_core_auto_updates_defaulted' );
 // Plugin notices each person dismissed on the Switch to Perdita screen.
 // User meta is network-wide, so this runs once.
 delete_metadata( 'user', 0, 'perdita_switch_dismissed', '', true );
+
+// The out-of-step versions notice and the Simple Consent Manager note, each
+// person's dismissal.
+delete_metadata( 'user', 0, 'perdita_core_version_notice_dismissed', '', true );
+delete_metadata( 'user', 0, 'perdita_analytics_scm_dismissed', '', true );

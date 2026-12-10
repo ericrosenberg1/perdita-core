@@ -121,11 +121,63 @@ function perdita_core_version_notice() {
 	if ( ! current_user_can( 'update_plugins' ) ) {
 		return;
 	}
+	if ( ! Perdita_Core::notice_screen_ok( array( 'perdita', 'update-core', 'themes' ) ) ) {
+		return;
+	}
 	$drift = Perdita_Core::version_drift();
-	if ( $drift ) {
+	if ( $drift && ! perdita_core_version_notice_dismissed( $drift ) ) {
 		perdita_core_render_version_notice( $drift );
 	}
 }
+
+/**
+ * User meta that holds the version set an owner dismissed the out-of-step
+ * notice for, in the directory build. A new mix of versions shows the notice
+ * again.
+ */
+const PERDITA_CORE_VERSION_NOTICE_META = 'perdita_core_version_notice_dismissed';
+
+/**
+ * A key for one mix of versions.
+ *
+ * @param array $drift slug => version.
+ * @return string
+ */
+function perdita_core_version_notice_key( array $drift ) {
+	ksort( $drift );
+	return md5( (string) wp_json_encode( $drift ) );
+}
+
+/**
+ * Whether the current user dismissed the notice for this mix of versions.
+ * Only the directory build offers the Dismiss link.
+ *
+ * @param array $drift slug => version.
+ * @return bool
+ */
+function perdita_core_version_notice_dismissed( array $drift ) {
+	if ( ! Perdita_Core::is_directory_build() ) {
+		return false;
+	}
+	return perdita_core_version_notice_key( $drift ) === (string) get_user_meta( get_current_user_id(), PERDITA_CORE_VERSION_NOTICE_META, true );
+}
+
+/**
+ * Store a dismissal from the out-of-step notice's Dismiss link.
+ */
+function perdita_core_dismiss_version_notice() {
+	if ( ! current_user_can( 'update_plugins' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'perdita-core' ), 403 );
+	}
+	check_admin_referer( 'perdita_core_dismiss_version_notice' );
+	$key = isset( $_GET['key'] ) ? sanitize_key( wp_unslash( $_GET['key'] ) ) : '';
+	if ( '' !== $key ) {
+		update_user_meta( get_current_user_id(), PERDITA_CORE_VERSION_NOTICE_META, $key );
+	}
+	wp_safe_redirect( wp_get_referer() ? wp_get_referer() : self_admin_url() );
+	exit;
+}
+add_action( 'admin_post_perdita_core_dismiss_version_notice', 'perdita_core_dismiss_version_notice' );
 
 /**
  * The out-of-step notice for a version_drift() result: which versions differ,
@@ -152,7 +204,21 @@ function perdita_core_render_version_notice( array $drift ) {
 			implode( ', ', $parts )
 		)
 	);
-	echo '</p><p>' . perdita_core_version_actions_html( $drift ) . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_url() and esc_html() in perdita_core_version_actions_html().
+	echo '</p><p>' . perdita_core_version_actions_html( $drift ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_url() and esc_html() in perdita_core_version_actions_html().
+	if ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() ) {
+		$dismiss = wp_nonce_url(
+			add_query_arg(
+				array(
+					'action' => 'perdita_core_dismiss_version_notice',
+					'key'    => perdita_core_version_notice_key( $drift ),
+				),
+				admin_url( 'admin-post.php' )
+			),
+			'perdita_core_dismiss_version_notice'
+		);
+		printf( ' <a href="%1$s">%2$s</a>', esc_url( $dismiss ), esc_html__( 'Dismiss until the versions change', 'perdita-core' ) );
+	}
+	echo '</p></div>';
 }
 
 /**
@@ -255,6 +321,9 @@ function perdita_core_theme_notice() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
+	if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'themes', 'theme-install' ) ) ) {
+		return;
+	}
 	if ( class_exists( 'Perdita_Core' ) && 'old' === Perdita_Core::theme_status() ) {
 		echo '<div class="notice notice-warning is-dismissible"><p>';
 		printf(
@@ -265,8 +334,40 @@ function perdita_core_theme_notice() {
 		echo '</p></div>';
 		return;
 	}
+	if ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() ) {
+		perdita_core_directory_theme_notice();
+		return;
+	}
 	echo '<div class="notice notice-warning is-dismissible"><p>';
 	echo esc_html__( 'Perdita Core needs the Perdita theme. Activate Perdita (or a child theme of it) and this plugin\'s modules will switch back on with their settings intact.', 'perdita-core' );
+	echo '</p></div>';
+}
+
+/**
+ * The directory build's missing-theme notice: plain text and a link to this
+ * site's own theme screens, only on the screens where an owner sets up a
+ * theme. The notice goes away by itself once Perdita or a child theme is
+ * active.
+ */
+function perdita_core_directory_theme_notice() {
+	$installed = false;
+	foreach ( wp_get_themes() as $theme ) {
+		if ( 'perdita' === $theme->get_template() ) {
+			$installed = true;
+			break;
+		}
+	}
+	echo '<div class="notice notice-warning"><p>';
+	echo esc_html__( 'Perdita Core works with the Perdita theme. Once you activate Perdita or a child theme of it, Perdita Core\'s modules switch on with their settings intact.', 'perdita-core' );
+	echo '</p><p>';
+	if ( $installed && current_user_can( 'switch_themes' ) ) {
+		printf( '<a href="%1$s">%2$s</a>', esc_url( admin_url( 'themes.php?search=perdita' ) ), esc_html__( 'Activate Perdita on the Themes screen', 'perdita-core' ) );
+	} elseif ( ! $installed && current_user_can( 'install_themes' ) ) {
+		printf( '<a href="%1$s">%2$s</a>', esc_url( admin_url( 'theme-install.php?search=perdita' ) ), esc_html__( 'Search for Perdita on the Add Themes screen', 'perdita-core' ) );
+		echo ' ' . esc_html__( 'If you have the Perdita theme as a zip file, upload it with Upload Theme on the same screen.', 'perdita-core' );
+	} else {
+		echo esc_html__( 'Ask a site administrator to install and activate the Perdita theme.', 'perdita-core' );
+	}
 	echo '</p></div>';
 }
 

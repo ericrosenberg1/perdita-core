@@ -116,6 +116,78 @@ $ok( isset( $__wd_desc['directory_default'] ) && false === $__wd_desc['directory
 $ok( isset( $__wd_desc['disclosure']['link'] ) && 'https://www.indexnow.org/' === $__wd_desc['disclosure']['link'] && false !== strpos( $__wd_desc['disclosure']['text'], 'URL of each post you publish or update' ), 'wporg: the Modules screen says what IndexNow sends and to whom, with a link to indexnow.org' );
 
 /* ------------------------------------------------------------------ */
+/* Notices: screens, dismissal, and the theme notice                    */
+/* ------------------------------------------------------------------ */
+
+require_once ABSPATH . 'wp-admin/includes/screen.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+$__wd_user = get_current_user_id();
+wp_set_current_user( 1 );
+$__wd_screen_was = isset( $GLOBALS['current_screen'] ) ? $GLOBALS['current_screen'] : null;
+
+set_current_screen( 'dashboard' );
+$ok( Perdita_Core::notice_screen_ok(), 'wporg: a site-wide notice may show on the Dashboard' );
+set_current_screen( 'edit-post' );
+$ok( ! Perdita_Core::notice_screen_ok( array( 'perdita' ) ), 'wporg: a site-wide notice stays off the Posts screen' );
+set_current_screen( 'toplevel_page_perdita' );
+$ok( Perdita_Core::notice_screen_ok( array( 'perdita' ) ), 'wporg: a notice may show on its own Perdita screen' );
+Perdita_Core::force_directory_build( false );
+set_current_screen( 'edit-post' );
+$ok( Perdita_Core::notice_screen_ok(), 'wporg: the self-hosted build keeps notices on every screen' );
+Perdita_Core::force_directory_build( true );
+
+// Turnstile key error: the Dashboard and its own screens only.
+$__wd_ts_before = get_option( Perdita_Forms::TURNSTILE_KEY_ERROR_OPTION, null );
+update_option( Perdita_Forms::TURNSTILE_KEY_ERROR_OPTION, 1, false );
+set_current_screen( 'edit-post' );
+ob_start();
+Perdita_Forms::turnstile_key_error_notice();
+$ok( '' === trim( (string) ob_get_clean() ), 'wporg: the Turnstile key notice stays off the Posts screen' );
+set_current_screen( 'dashboard' );
+ob_start();
+Perdita_Forms::turnstile_key_error_notice();
+$ok( false !== strpos( (string) ob_get_clean(), 'Spam Protection' ), 'wporg: the Turnstile key notice shows on the Dashboard with the screen that fixes it' );
+if ( null === $__wd_ts_before ) {
+	delete_option( Perdita_Forms::TURNSTILE_KEY_ERROR_OPTION );
+} else {
+	update_option( Perdita_Forms::TURNSTILE_KEY_ERROR_OPTION, $__wd_ts_before, false );
+}
+
+// Version notice: a dismissal holds for one mix of versions.
+$__wd_drift = array( 'theme' => '9.9.9', 'core' => '9.9.8' );
+delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
+$ok( ! perdita_core_version_notice_dismissed( $__wd_drift ), 'wporg: the out-of-step notice shows before a dismissal' );
+update_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META, perdita_core_version_notice_key( $__wd_drift ) );
+$ok( perdita_core_version_notice_dismissed( $__wd_drift ), 'wporg: a dismissal hides the out-of-step notice for the same versions' );
+$ok( ! perdita_core_version_notice_dismissed( array( 'theme' => '9.9.9', 'core' => '9.9.7' ) ), 'wporg: the out-of-step notice comes back for a new mix of versions' );
+ob_start();
+perdita_core_render_version_notice( $__wd_drift );
+$__wd_vn = (string) ob_get_clean();
+$ok( false !== strpos( $__wd_vn, 'perdita_core_dismiss_version_notice' ) && false !== strpos( $__wd_vn, '_wpnonce' ), 'wporg: the out-of-step notice carries a nonced Dismiss link' );
+delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
+
+// Theme notice: plain text, this site's own theme screens, no off-site link.
+ob_start();
+perdita_core_directory_theme_notice();
+$__wd_tn = (string) ob_get_clean();
+$ok( false !== strpos( $__wd_tn, 'themes.php?search=perdita' ) || false !== strpos( $__wd_tn, 'theme-install.php?search=perdita' ), 'wporg: the theme notice links to this site\'s theme screens' );
+preg_match_all( '/href="([^"]+)"/', $__wd_tn, $__wd_hrefs );
+$__wd_offsite = array_filter(
+	$__wd_hrefs[1],
+	function ( $h ) {
+		return 0 !== strpos( html_entity_decode( $h ), admin_url() );
+	}
+);
+$ok( ! $__wd_offsite, 'wporg: the theme notice has no off-site link' );
+
+if ( $__wd_screen_was ) {
+	$GLOBALS['current_screen'] = $__wd_screen_was;
+} else {
+	unset( $GLOBALS['current_screen'] );
+}
+wp_set_current_user( $__wd_user );
+
+/* ------------------------------------------------------------------ */
 /* Done                                                                 */
 /* ------------------------------------------------------------------ */
 

@@ -837,6 +837,9 @@ class Perdita_Forms {
 		if ( ! current_user_can( 'manage_options' ) || 1 !== (int) get_option( self::TURNSTILE_KEY_ERROR_OPTION ) ) {
 			return;
 		}
+		if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'perdita', self::CPT ) ) ) {
+			return;
+		}
 		$screen = admin_url( 'edit.php?post_type=' . self::CPT . '&page=perdita-forms-settings' );
 		echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Perdita Forms: Cloudflare rejected your Turnstile secret key.', 'perdita-core' ) . '</strong> ' . wp_kses(
 			sprintf(
