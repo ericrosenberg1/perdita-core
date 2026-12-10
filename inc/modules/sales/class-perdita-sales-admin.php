@@ -91,8 +91,8 @@ class Perdita_Sales_Admin {
 
 		// Each row starts in the right state for the saved type, and the
 		// script queued below follows the radio buttons.
-		$hide_digital  = ( 'physical' === $type ) ? ' style="display:none"' : '';
-		$hide_physical = ( 'physical' === $type ) ? '' : ' style="display:none"';
+		$digital_style  = ( 'physical' === $type ) ? 'display:none' : '';
+		$physical_style = ( 'physical' === $type ) ? '' : 'display:none';
 
 		echo '<table class="form-table" role="presentation">';
 
@@ -109,7 +109,7 @@ class Perdita_Sales_Admin {
 		echo '</td></tr>';
 
 		// Digital file.
-		echo '<tr class="perdita-sales-digital"' . $hide_digital . '><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-digital" style="' . esc_attr( $digital_style ) . '"><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-file-id" name="perdita_sales_file_id" value="' . esc_attr( (string) $file_id ) . '" class="small-text" /> ';
 		echo '<span class="description">' . esc_html__( 'Media library attachment ID of the file to deliver.', 'perdita-core' ) . '</span>';
 		// Only an administrator may name a file on the server. Anyone else sees
@@ -125,12 +125,12 @@ class Perdita_Sales_Admin {
 		echo '</td></tr>';
 
 		// Stock (physical).
-		echo '<tr class="perdita-sales-physical"' . $hide_physical . '><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical" style="' . esc_attr( $physical_style ) . '"><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-stock" name="perdita_sales_stock" value="' . esc_attr( (string) $stock ) . '" class="small-text" />';
 		echo '</td></tr>';
 
 		// Shipping (physical).
-		echo '<tr class="perdita-sales-physical"' . $hide_physical . '><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical" style="' . esc_attr( $physical_style ) . '"><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" step="0.01" min="0" id="perdita-sales-shipping" name="perdita_sales_shipping" value="' . esc_attr( (string) $shipping ) . '" class="regular-text" />';
 		echo ' <span class="description">' . esc_html( Perdita_Sales::currency() ) . '</span>';
 		echo '</td></tr>';

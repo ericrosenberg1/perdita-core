@@ -245,12 +245,12 @@ $sfg_box = (string) ob_get_clean();
 $ok( false !== strpos( $sfg_box, 'name="perdita_sales_file_path"' ), 'sales file gate: an administrator gets the server path field' );
 $sfg_script = wp_scripts()->get_data( 'perdita-sales-product', 'after' );
 $ok( false === stripos( $sfg_box, '<script' ) && is_array( $sfg_script ) && false !== strpos( implode( '', $sfg_script ), 'perdita_sales_type' ) && wp_script_is( 'perdita-sales-product', 'enqueued' ), 'sales admin: the product box prints no script tag, and its type toggle goes through the script API' );
-$ok( false !== strpos( $sfg_box, '<tr class="perdita-sales-physical" style="display:none">' ) && false !== strpos( $sfg_box, '<tr class="perdita-sales-digital">' ), 'sales admin: a digital product starts with the physical rows hidden' );
+$ok( false !== strpos( $sfg_box, '<tr class="perdita-sales-physical" style="display:none">' ) && false !== strpos( $sfg_box, '<tr class="perdita-sales-digital" style="">' ), 'sales admin: a digital product starts with the physical rows hidden' );
 update_post_meta( $sfg_aprod, '_perdita_sales_type', 'physical' );
 ob_start();
 $sfg_admin_ui->render_product_meta_box( get_post( $sfg_aprod ) );
 $sfg_box = (string) ob_get_clean();
-$ok( false !== strpos( $sfg_box, '<tr class="perdita-sales-digital" style="display:none">' ) && false !== strpos( $sfg_box, '<tr class="perdita-sales-physical">' ), 'sales admin: a physical product starts with the digital row hidden' );
+$ok( false !== strpos( $sfg_box, '<tr class="perdita-sales-digital" style="display:none">' ) && false !== strpos( $sfg_box, '<tr class="perdita-sales-physical" style="">' ), 'sales admin: a physical product starts with the digital row hidden' );
 
 // Cleanup.
 wp_set_current_user( $sfg_orig_user );
