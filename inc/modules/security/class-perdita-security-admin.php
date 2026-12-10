@@ -25,6 +25,11 @@ class Perdita_Security_Admin {
 	const CHECK_ACTION = 'perdita_security_core_check_now';
 
 	/**
+	 * The admin-post action for the Add my address button.
+	 */
+	const ALLOW_ACTION = 'perdita_security_allow_me';
+
+	/**
 	 * The settings-page slug.
 	 */
 	const PAGE = 'perdita-security';
@@ -55,6 +60,7 @@ class Perdita_Security_Admin {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_post_' . self::SAVE_ACTION, array( $this, 'save' ) );
 		add_action( 'admin_post_' . self::CHECK_ACTION, array( $this, 'check_now' ) );
+		add_action( 'admin_post_' . self::ALLOW_ACTION, array( $this, 'allow_me' ) );
 	}
 
 	/**
@@ -109,6 +115,7 @@ class Perdita_Security_Admin {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_err' ) ) . '</p></div>';
 		}
 
+		$this->address_notices( $s );
 		$this->status_panel( $s );
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
@@ -117,6 +124,7 @@ class Perdita_Security_Admin {
 
 		// The firewall screen draws its own section. It runs whether or not
 		// that file is present.
+		$this->section_addresses( $s );
 		if ( class_exists( 'Perdita_Security_Firewall_Admin' ) && method_exists( 'Perdita_Security_Firewall_Admin', 'render_section' ) ) {
 			Perdita_Security_Firewall_Admin::render_section( $s );
 		}
@@ -130,7 +138,105 @@ class Perdita_Security_Admin {
 		submit_button( __( 'Save security settings', 'perdita-core' ) );
 		echo '</form>';
 		$this->core_check_form();
+		$this->allow_me_form();
 		echo '</div>';
+	}
+
+	/* ---------- visitor addresses ---------- */
+
+	/**
+	 * The proxy warning, and the offer to add the owner's address once a
+	 * protection that locks people out is on.
+	 *
+	 * @param array $s Settings.
+	 */
+	private function address_notices( $s ) {
+		$my_ip  = $this->main->client_ip();
+		$shared = Perdita_Client_IP::shared_address( $my_ip );
+		if ( '' !== $shared ) {
+			echo '<div class="notice notice-warning inline perdita-proxy-warning"><p><strong>' . esc_html(
+				sprintf(
+					/* translators: %s: the proxy's address. */
+					__( 'Perdita sees every visitor as %s.', 'perdita-core' ),
+					$shared
+				)
+			) . '</strong></p>';
+			echo '<p>' . esc_html__( 'You have a proxy or load balancer in front of WordPress, so Perdita gets that proxy\'s address for every request. Perdita would count every visitor as one for login limits and rate limits. After a few failed logins from anyone, Perdita would lock everyone out, you included.', 'perdita-core' ) . '</p>';
+			if ( ! Perdita_Client_IP::has_forwarded_for() ) {
+				$next = __( 'With Trust my proxy on, Perdita reads only X-Forwarded-For, and Perdita found none on your request. Ask your host to add the header to your proxy, then turn on Trust my proxy.', 'perdita-core' );
+			} elseif ( ! empty( $s['trust_proxy'] ) ) {
+				$next = __( 'You turned on Trust my proxy, but Perdita found only private and loopback addresses in X-Forwarded-For. Ask your host to put each visitor\'s address in that header.', 'perdita-core' );
+			} else {
+				$next = __( 'Perdita found X-Forwarded-For on your request, so you can turn on Trust my proxy under Visitor addresses.', 'perdita-core' );
+			}
+			echo '<p>' . esc_html( $next ) . '</p></div>';
+			return;
+		}
+		$locks = ! empty( $s['login_limit'] ) || ( ! empty( $s['firewall'] ) && 'block' === $s['firewall_mode'] );
+		if ( ! $locks || ! $this->can_offer( $my_ip, $s ) ) {
+			return;
+		}
+		echo '<div class="notice notice-info inline perdita-allow-offer"><p>' . esc_html(
+			sprintf(
+				/* translators: %s: the owner's address. */
+				__( 'Add your address, %s, to the allowlist so Perdita never locks you out.', 'perdita-core' ),
+				$my_ip
+			)
+		) . ' <button type="submit" class="button button-primary" form="perdita-allow-me-form">' . esc_html__( 'Add my address', 'perdita-core' ) . '</button></p></div>';
+	}
+
+	/**
+	 * Whether the Add my address button may offer this address: one Perdita
+	 * can read, not a loopback or shared proxy address, and not on the
+	 * allowlist yet.
+	 *
+	 * @param string $ip Address.
+	 * @param array  $s  Settings.
+	 * @return bool
+	 */
+	private function can_offer( $ip, $s ) {
+		return '' !== $ip && false !== filter_var( $ip, FILTER_VALIDATE_IP ) && ! Perdita_Client_IP::unsafe_to_allow( $ip ) && ! Perdita_Security::ip_in_list( $ip, isset( $s['ip_allowlist'] ) ? (array) $s['ip_allowlist'] : array() );
+	}
+
+	/**
+	 * The address Perdita sees for the owner, and the Trust my proxy box.
+	 *
+	 * @param array $s Settings.
+	 */
+	private function section_addresses( $s ) {
+		$my_ip = $this->main->client_ip();
+		echo '<hr /><h2 id="perdita-visitor-addresses">' . esc_html__( 'Visitor addresses', 'perdita-core' ) . '</h2>';
+		echo '<table class="form-table" role="presentation">';
+		echo '<tr><th scope="row">' . esc_html__( 'Your address', 'perdita-core' ) . '</th><td>';
+		if ( '' !== $my_ip ) {
+			echo esc_html(
+				sprintf(
+					/* translators: %s: the owner's address. */
+					__( 'Perdita sees your address as %s.', 'perdita-core' ),
+					$my_ip
+				)
+			);
+		}
+		if ( $this->can_offer( $my_ip, $s ) ) {
+			echo ' <button type="submit" class="button" form="perdita-allow-me-form">' . esc_html__( 'Add my address', 'perdita-core' ) . '</button>';
+		}
+		echo '</td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Proxy', 'perdita-core' ) . '</th><td>';
+		echo '<label><input type="checkbox" name="trust_proxy" value="1" ' . checked( ! empty( $s['trust_proxy'] ), true, false ) . ' /> ' . esc_html__( 'Trust X-Forwarded-For from a proxy on my server or network', 'perdita-core' ) . '</label>';
+		echo '<p class="description">' . esc_html__( 'Turn this on when you run Varnish, nginx, or a load balancer in front of WordPress on a private or loopback address. Perdita then takes each visitor\'s address from the right end of X-Forwarded-For and skips the private and loopback addresses of your own proxies. Perdita never takes the left end, since a visitor can fake that entry. Perdita uses that address for login limits, the firewall, forms, and signups. Leave this off when you run no proxy.', 'perdita-core' ) . '</p>';
+		echo '</td></tr>';
+		echo '</table>';
+	}
+
+	/**
+	 * The Add my address form. The buttons sit in the settings form and
+	 * point here with form="", since forms can't nest.
+	 */
+	private function allow_me_form() {
+		echo '<form id="perdita-allow-me-form" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ALLOW_ACTION ) . '" />';
+		wp_nonce_field( self::ALLOW_ACTION );
+		echo '</form>';
 	}
 
 	/**
@@ -172,7 +278,7 @@ class Perdita_Security_Admin {
 		// only ever lives in an escaped data-* attribute, read via the DOM, so
 		// it's never concatenated into inline JS source.
 		$my_ip = $this->main->client_ip();
-		if ( '' !== $my_ip ) {
+		if ( '' !== $my_ip && ! Perdita_Client_IP::unsafe_to_allow( $my_ip ) ) {
 			echo '<p><button type="button" class="button" id="perdita-add-my-ip" data-ip="' . esc_attr( $my_ip ) . '">' . esc_html__( 'Add my current IP address', 'perdita-core' ) . '</button></p>';
 			echo '<script>document.getElementById("perdita-add-my-ip").addEventListener("click",function(){var t=document.getElementById("ps-allowlist"),ip=this.getAttribute("data-ip"),v=t.value.trim();t.value=v?v+"\n"+ip:ip;});</script>';
 		}
@@ -568,6 +674,51 @@ class Perdita_Security_Admin {
 		exit;
 	}
 
+	/**
+	 * Stop unless the user may manage options and the nonce matches.
+	 *
+	 * @param string $action Nonce action.
+	 */
+	private function guard( $action ) {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( $action ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+	}
+
+	/**
+	 * Add the owner's current address to the allowlist. Refuses a loopback
+	 * address and the shared proxy address, since an allowlist entry for
+	 * either one lets every visitor past the login limit and the firewall.
+	 */
+	public function allow_me() {
+		$this->guard( self::ALLOW_ACTION );
+		$ip  = $this->main->client_ip();
+		$key = 'perdita_err';
+		if ( '' === $ip || false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			$msg = __( 'We couldn\'t read your address, so we added nothing.', 'perdita-core' );
+		} elseif ( Perdita_Client_IP::unsafe_to_allow( $ip ) ) {
+			/* translators: %s: the proxy's address. */
+			$msg = sprintf( __( 'We didn\'t add %s to the allowlist. Every visitor behind your proxy shares that loopback or proxy address, so you\'d allowlist everyone. Turn on Trust my proxy under Visitor addresses first.', 'perdita-core' ), $ip );
+		} else {
+			$saved = get_option( Perdita_Security::OPTION, array() );
+			$saved = is_array( $saved ) ? $saved : array();
+			$list  = isset( $saved['ip_allowlist'] ) ? array_values( (array) $saved['ip_allowlist'] ) : array();
+			$key   = 'perdita_msg';
+			if ( Perdita_Security::ip_in_list( $ip, $list ) ) {
+				/* translators: %s: the owner's address. */
+				$msg = sprintf( __( 'You already have %s on the allowlist.', 'perdita-core' ), $ip );
+			} else {
+				$list[]                = $ip;
+				$saved['ip_allowlist'] = $list;
+				update_option( Perdita_Security::OPTION, $saved );
+				/* translators: %s: the owner's address. */
+				$msg = sprintf( __( 'You added %s to the allowlist.', 'perdita-core' ), $ip );
+			}
+		}
+		wp_safe_redirect( add_query_arg( $key, rawurlencode( $msg ), admin_url( 'admin.php?page=' . self::PAGE ) ) );
+		exit;
+	}
+
 	/* ---------- save ---------- */
 
 	/**
@@ -601,6 +752,7 @@ class Perdita_Security_Admin {
 		$out['headers']           = ! empty( $_POST['headers'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
 		$out['disable_file_edit'] = ! empty( $_POST['disable_file_edit'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
 		$out['disable_xmlrpc']    = ! empty( $_POST['disable_xmlrpc'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
+		$out['trust_proxy']       = ! empty( $_POST['trust_proxy'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
 		$out                      = array_merge( $out, Perdita_Security::sanitize_protections( $post ) );
 
 		// The login limits and the allowlist go through the same check the
