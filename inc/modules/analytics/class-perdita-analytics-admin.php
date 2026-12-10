@@ -181,7 +181,7 @@ class Perdita_Analytics_Admin {
 			<?php endif; ?>
 
 			<p class="description" style="max-width:720px;">
-				<?php esc_html_e( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner. With opt-in, Perdita measures nothing until a visitor agrees. With opt-out, Perdita measures until a visitor opts out. Perdita always turns measurement off for a Global Privacy Control signal. The banner is one step toward complying with privacy laws like GDPR and CCPA. Review your own legal obligations, since a banner alone isn\'t compliance.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner. With opt-in, Perdita measures nothing until a visitor agrees. With opt-out, Perdita measures until a visitor opts out. Perdita always turns measurement off for a Global Privacy Control signal. Perdita can\'t make your site comply with a privacy law, so check your own legal obligations.', 'perdita-core' ); ?>
 			</p>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -233,7 +233,7 @@ class Perdita_Analytics_Admin {
 									<?php esc_html_e( 'Opt-out: measure until a visitor opts out', 'perdita-core' ); ?>
 								</label>
 							</fieldset>
-							<p class="description"><?php esc_html_e( 'Opt-in is what the GDPR expects for visitors in the EU and UK. Opt-out matches US state laws like the CCPA. Either way, Global Privacy Control turns measurement off.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Opt-in is the common choice for visitors in the EU and UK, and opt-out for visitors in the US. Perdita turns measurement off for a Global Privacy Control signal with either one. Perdita can\'t tell you which choice the law asks of your site, so check your own obligations.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 

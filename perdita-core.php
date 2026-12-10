@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       Perdita Core
- * Plugin URI:        https://perdita.app
+ * Plugin URI:        https://perdita.app/features#core
  * Description:       The free companion plugin for the Perdita theme. Adds SEO, forms, caching, security, analytics, email, and more as modules you turn on one at a time.
  * Version:           0.19.39-beta
  * Requires at least: 6.4
