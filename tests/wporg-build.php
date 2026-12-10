@@ -35,6 +35,13 @@ $wc_ok   = static function ( $cond, $label ) use ( &$wc_pass, &$wc_fail ) {
 // --- the build itself ------------------------------------------------------------
 $wc_ok( function_exists( 'perdita_core' ) && Perdita_Core::is_booted(), 'Perdita Core boots' );
 $wc_ok( Perdita_Core::is_directory_build(), 'Perdita Core knows it is the directory build' );
+Perdita_Core::force_directory_build( false );
+$wc_forced = Perdita_Core::is_directory_build();
+Perdita_Core::force_directory_build( null );
+$wc_ok( false === $wc_forced && Perdita_Core::is_directory_build(), 'force_directory_build() still overrides the answer, and null returns to true' );
+$wc_method = new ReflectionMethod( 'Perdita_Core', 'is_directory_build' );
+$wc_body   = implode( '', array_slice( (array) file( $wc_method->getFileName() ), $wc_method->getStartLine() - 1, $wc_method->getEndLine() - $wc_method->getStartLine() + 1 ) );
+$wc_ok( false === strpos( $wc_body, 'file_exists' ) && false === strpos( $wc_body, '$directory = false' ) && false !== strpos( $wc_body, '$directory = true' ), 'is_directory_build() answers true from the build itself, with no file check and no self-hosted answer left' );
 $wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' ) && ! class_exists( 'Perdita_Core_Updater' ), 'stripped: the updater file and class' );
 foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
 	$wc_ok( ! file_exists( PERDITA_CORE_DIR . $wc_path ), "stripped: $wc_path is not in the build" );

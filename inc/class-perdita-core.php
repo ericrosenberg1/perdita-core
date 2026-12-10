@@ -207,10 +207,12 @@ final class Perdita_Core {
 	private static $directory_build_override = null;
 
 	/**
-	 * Whether this is the wordpress.org directory build. bin/build-release.sh
-	 * --wporg removes the self-hosted updater and every region between
-	 * its strip markers, so the missing updater file is the signal, the
-	 * same one the theme's Perdita::is_directory_build() reads.
+	 * Whether this is the wordpress.org directory build. The build decides
+	 * it: the self-hosted source sets the answer to false between strip
+	 * markers, and bin/build-release.sh --wporg deletes that region, which
+	 * leaves true. No file on disk changes the answer, so an owner who
+	 * deletes the self-hosted updater to stop the update check keeps the
+	 * self-hosted behavior.
 	 *
 	 * Code that behaves differently in the directory build branches on this,
 	 * and only the self-hosted branch sits between strip markers, so the
@@ -222,7 +224,11 @@ final class Perdita_Core {
 		if ( null !== self::$directory_build_override ) {
 			return self::$directory_build_override;
 		}
-		return ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' );
+		$directory = true;
+		// wporg-strip:start
+		$directory = false;
+		// wporg-strip:end
+		return $directory;
 	}
 
 	/**

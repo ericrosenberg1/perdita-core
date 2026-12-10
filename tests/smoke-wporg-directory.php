@@ -343,11 +343,53 @@ if ( '' !== $__wd_node && '' !== $__wd_python ) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The build, never a file on disk, decides is_directory_build()        */
+/* ------------------------------------------------------------------ */
+
+// Each copy of the class loads in a child PHP process from a folder with no
+// updater file. The self-hosted source still answers false there, and the
+// copy the strip step cut answers true. force_directory_build() flips both.
+$__wd_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
+if ( '' !== $__wd_php && '' !== $__wd_python ) {
+	$__wd_runner = "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ndefine( 'PERDITA_CORE_DIR', __DIR__ . '/' );\nrequire __DIR__ . '/inc/class-perdita-core.php';\n\$a = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( ! \$a );\n\$b = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( null );\necho var_export( \$a, true ) . ' ' . var_export( \$b, true ) . ' ' . var_export( Perdita_Core::is_directory_build(), true );\n";
+	foreach ( array( 'selfhosted' => 'false true false', 'wporg' => 'true false true' ) as $__wd_variant => $__wd_want ) {
+		$__wd_dir = $__wd_tmp . 'build-' . $__wd_variant . '/';
+		wp_mkdir_p( $__wd_dir . 'inc' );
+		copy( PERDITA_CORE_DIR . 'inc/class-perdita-core.php', $__wd_dir . 'inc/class-perdita-core.php' );
+		file_put_contents( $__wd_dir . 'run.php', $__wd_runner );
+		$__wd_code = 0;
+		if ( 'wporg' === $__wd_variant ) {
+			$__wd_out = array();
+			exec( escapeshellarg( $__wd_python ) . ' ' . escapeshellarg( PERDITA_CORE_DIR . 'bin/wporg-strip.py' ) . ' strip ' . escapeshellarg( $__wd_dir . 'inc' ) . ' 2>&1', $__wd_out, $__wd_code );
+		}
+		$__wd_src = (string) file_get_contents( $__wd_dir . 'inc/class-perdita-core.php' );
+		$__wd_out = array();
+		$__wd_lint = 1;
+		exec( escapeshellarg( $__wd_php ) . ' -l ' . escapeshellarg( $__wd_dir . 'inc/class-perdita-core.php' ) . ' 2>&1', $__wd_out, $__wd_lint );
+		$__wd_got = trim( (string) shell_exec( escapeshellarg( $__wd_php ) . ' ' . escapeshellarg( $__wd_dir . 'run.php' ) . ' 2>&1' ) );
+		$ok( 0 === $__wd_code && 0 === $__wd_lint && ! file_exists( $__wd_dir . 'inc/class-perdita-core-updater.php' ), 'wporg: the ' . $__wd_variant . ' copy of the core class passes php -l with no updater file beside it' );
+		$ok( $__wd_want === $__wd_got, 'wporg: with no updater file, the ' . $__wd_variant . ' build answers is_directory_build() ' . strtok( $__wd_want, ' ' ) . ' and force_directory_build() still flips it (got ' . $__wd_got . ')' );
+		if ( 'wporg' === $__wd_variant ) {
+			$ok( false === strpos( $__wd_src, 'wporg-strip' ) && false === strpos( $__wd_src, '$directory = false;' ), 'wporg: the strip step leaves no marker text and no self-hosted answer in the core class' );
+		}
+		foreach ( array( 'inc/class-perdita-core.php', 'run.php' ) as $__wd_f ) {
+			if ( is_file( $__wd_dir . $__wd_f ) ) {
+				unlink( $__wd_dir . $__wd_f );
+			}
+		}
+		@rmdir( $__wd_dir . 'inc' ); // phpcs:ignore
+		@rmdir( $__wd_dir ); // phpcs:ignore
+	}
+} else {
+	echo "SKIP  wporg: is_directory_build() build checks (no CLI PHP or python3)\n";
+}
+
+/* ------------------------------------------------------------------ */
 /* Done                                                                 */
 /* ------------------------------------------------------------------ */
 
 Perdita_Core::force_directory_build( null );
-$ok( ! Perdita_Core::is_directory_build(), 'wporg: force_directory_build( null ) returns to the file check' );
+$ok( ! Perdita_Core::is_directory_build(), 'wporg: force_directory_build( null ) returns to the build\'s own answer' );
 $ok( (string) @file_get_contents( ABSPATH . 'wp-config.php' ) === $__wd_live_config, 'wporg: the live wp-config.php never changed' ); // phpcs:ignore
 $ok( ( is_file( $__wd_live_root ) ? (string) file_get_contents( $__wd_live_root ) : null ) === $__wd_live_ht, 'wporg: the live .htaccess never changed' );
 foreach ( (array) glob( $__wd_tmp . '{,.}*', GLOB_BRACE ) as $__wd_f ) {
