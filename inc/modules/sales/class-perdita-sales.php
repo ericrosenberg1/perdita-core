@@ -428,13 +428,19 @@ class Perdita_Sales {
 	);
 
 	/**
-	 * File name parts a product may never deliver. Server scripts, database
-	 * dumps, logs, and server config are never a digital product, and each
-	 * one hands a buyer code, data, or secrets from this site. Every part
-	 * after the first dot counts, so dump.sql.gz and shell.php.pdf are both
-	 * refused.
+	 * File name parts a product may never deliver from any place after the
+	 * first dot: PHP, which the server would run, and SQL dumps, which hand a
+	 * buyer the site's data. So shell.php.pdf, wp-config.php.bak, dump.sql,
+	 * and dump.sql.gz are all refused.
 	 */
-	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'shtml', 'sql', 'log', 'ini', 'htaccess', 'htpasswd' );
+	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'sql' );
+
+	/**
+	 * Final extensions a product may never deliver: logs and server config.
+	 * Only the last part counts, so a real product such as error.log.pdf
+	 * still delivers.
+	 */
+	const REFUSED_FINAL_EXTENSIONS = array( 'log', 'ini', 'htaccess', 'htpasswd' );
 
 	/**
 	 * Absolute paths, with a trailing slash, of the folders under uploads
@@ -481,8 +487,11 @@ class Perdita_Sales {
 
 	/**
 	 * Whether a file's name marks it as something no product may deliver: a
-	 * dotfile (.htaccess, .user.ini, .env) or a refused type anywhere after
-	 * the first dot.
+	 * dotfile (.htaccess, .user.ini, .env), a PHP or SQL part anywhere after
+	 * the first dot (REFUSED_FILE_EXTENSIONS), or a log or server config
+	 * final extension (REFUSED_FINAL_EXTENSIONS). Script types such as .pl,
+	 * .py, and .sh deliver, since sellers ship tools and manuals with those
+	 * names (manual.pl.pdf is a Polish manual).
 	 *
 	 * @param string $path File path or name.
 	 * @return bool
@@ -494,7 +503,10 @@ class Perdita_Sales {
 		}
 		$parts = explode( '.', $name );
 		array_shift( $parts );
-		return array() !== array_intersect( $parts, self::REFUSED_FILE_EXTENSIONS );
+		if ( array() !== array_intersect( $parts, self::REFUSED_FILE_EXTENSIONS ) ) {
+			return true;
+		}
+		return $parts && in_array( end( $parts ), self::REFUSED_FINAL_EXTENSIONS, true );
 	}
 
 	/**
@@ -508,7 +520,11 @@ class Perdita_Sales {
 	 * could once point one at them. So the real path must also sit outside
 	 * every private_upload_dirs() folder and carry no refused file name. The
 	 * gate runs at delivery, whatever the stored meta says, so a value saved
-	 * before this check, or written another way, can't get past it.
+	 * before this check, or written another way, can't get past it. The
+	 * perdita_sales_refuse_file filter can overturn the name check alone.
+	 *
+	 * Filter perdita_sales_refuse_file( bool $refused, string $real_path ):
+	 * return false to deliver a file whose name Perdita refuses.
 	 *
 	 * @param array $product Product array from self::product().
 	 * @return string Absolute path inside uploads, or '' if invalid.
@@ -556,7 +572,18 @@ class Perdita_Sales {
 
 		// The name as stored and the name it resolves to: a symlink called
 		// book.pdf that points at dump.sql is refused, and so is the reverse.
-		if ( self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real ) ) {
+		$refused = self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real );
+
+		/**
+		 * Filter the name check's verdict for a product's file. Return false
+		 * to deliver a file whose name Perdita refuses, such as a real
+		 * backup.sql.zip product you sell. Perdita still refuses a file in a
+		 * private folder or outside uploads, whatever this filter returns.
+		 *
+		 * @param bool   $refused   Whether Perdita refuses the file's name.
+		 * @param string $real_path The file's resolved absolute path.
+		 */
+		if ( (bool) apply_filters( 'perdita_sales_refuse_file', $refused, $real ) ) {
 			return '';
 		}
 

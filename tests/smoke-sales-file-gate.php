@@ -113,11 +113,35 @@ $ok( '' === $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file 
 remove_filter( 'perdita_sales_private_upload_dirs', $sfg_extra );
 $ok( '' !== $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file gate: (control) without the filter that folder is an ordinary one' );
 
-// File types that are never a product and are dangerous to hand out.
-foreach ( array( 'shell.php', 'shell.PHP', 'old.php5', 'page.phtml', 'lib.phar', 'run.sh', 'run.cgi', 'run.pl', 'run.py', 'dump.sql', 'dump.sql.gz', 'error.log', 'debug.log.php', 'php.ini', '.htaccess', '.user.ini', '.env', '.secret.pdf' ) as $sfg_name ) {
+// File types that are never a product and are dangerous to hand out: PHP
+// or SQL anywhere after the first dot, a log or server config as the last
+// extension, and any dotfile.
+foreach ( array( 'shell.php', 'shell.PHP', 'old.php5', 'page.phtml', 'lib.phar', 'shell.php.pdf', 'wp-config.php.bak', 'dump.sql', 'dump.sql.gz', 'dump.sql.zip', 'debug.log', 'error.log', 'debug.log.php', 'php.ini', 'site.htaccess', 'users.htpasswd', '.htaccess', '.user.ini', '.env', '.secret.pdf' ) as $sfg_name ) {
 	$sfg_rel = $sfg_write( 'perdita-smoke-dl/' . $sfg_name );
 	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses a ' . $sfg_name . ' file' );
 }
+
+// Real products whose names share a part with a script type, a log, or
+// server config still deliver.
+foreach ( array( 'manual.pl.pdf', 'tool.py', 'setup.sh', 'run.cgi', 'page.shtml', 'app.jsp', 'site.asp', 'site.aspx', 'error.log.pdf', 'config.ini.txt' ) as $sfg_name ) {
+	$sfg_rel = $sfg_write( 'perdita-smoke-dl/' . $sfg_name );
+	$ok( realpath( $sfg_base . $sfg_rel ) === $sfg_path( $sfg_rel ), 'sales file gate: delivers a ' . $sfg_name . ' file' );
+}
+
+// perdita_sales_refuse_file overturns the name check, and nothing else.
+$sfg_sqlzip = $sfg_write( 'perdita-smoke-dl/catalog.sql.zip' );
+$sfg_seen   = array();
+$sfg_allow  = function ( $refused, $real_path ) use ( &$sfg_seen ) {
+	$sfg_seen[] = array( $refused, $real_path );
+	return 'catalog.sql.zip' === basename( $real_path ) ? false : $refused;
+};
+add_filter( 'perdita_sales_refuse_file', $sfg_allow, 10, 2 );
+$ok( realpath( $sfg_base . $sfg_sqlzip ) === $sfg_path( $sfg_sqlzip ), 'sales file gate: perdita_sales_refuse_file lets an owner deliver a real .sql.zip product' );
+$ok( array( array( true, realpath( $sfg_base . $sfg_sqlzip ) ) ) === $sfg_seen, 'sales file gate: perdita_sales_refuse_file gets the verdict and the real path, once' );
+$sfg_bk_sqlzip = $sfg_write( Perdita_Backups::DIR_NAME . '/catalog.sql.zip' );
+$ok( '' === $sfg_path( $sfg_bk_sqlzip ), 'sales file gate: perdita_sales_refuse_file never lets a file out of a private folder' );
+remove_filter( 'perdita_sales_refuse_file', $sfg_allow, 10 );
+$ok( '' === $sfg_path( $sfg_sqlzip ), 'sales file gate: (control) without the filter a .sql.zip is refused' );
 
 // The stored meta itself, written straight to the database the way a bad
 // save, an import, or an old version could have left it.
@@ -183,6 +207,12 @@ update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/dump.
 $ok( 'denied' === $sfg_download(), 'sales file gate: the download handler refuses a product pointed at a .sql file' );
 update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/.htaccess' );
 $ok( 'denied' === $sfg_download(), 'sales file gate: the download handler refuses a product pointed at an .htaccess file' );
+update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/manual.pl.pdf' );
+$ok( 'stream' === $sfg_download() && 1 === $sfg_links(), 'sales file gate: the download handler streams a manual.pl.pdf product and the receipt lists its link' );
+update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/tool.py' );
+$ok( 'stream' === $sfg_download() && 1 === $sfg_links(), 'sales file gate: the download handler streams a tool.py product and the receipt lists its link' );
+update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/dump.sql.gz' );
+$ok( 'denied' === $sfg_download() && 0 === $sfg_links(), 'sales file gate: the download handler refuses a dump.sql.gz product, and the receipt lists no link' );
 remove_filter( 'update_post_metadata', $sfg_stop, 10 );
 remove_filter( 'option_' . Perdita_Sales::OPTION, $sfg_settings );
 remove_filter( 'default_option_' . Perdita_Sales::OPTION, $sfg_settings );
