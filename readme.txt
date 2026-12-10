@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.39-beta
+Stable tag: 0.19.40-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,16 @@ With the MCP module, you open an authenticated API on your own site to an AI cli
 Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
+
+= 0.19.40-beta =
+* Security: when an AI client sends a bad connect request, Perdita shows an error page on your site and never sends the visitor to the client's address before you click Allow or Deny.
+* Security: Perdita refuses to deliver a product file from its backup, cache, and Switch backup folders, or a PHP, SQL, log, or server config file, and only an administrator can type a file path for a product.
+* Security: Perdita passes every table name to the database as a placeholder and checks 9 more request values.
+* New: Perdita warns you on the SEO Tools tab when a physical llms.txt in the site root shadows the file Perdita serves.
+* Change: Analytics says what each consent setting does and asks you to check your own legal obligations.
+* Change: Perdita's LiteSpeed self-test follows WordPress's https_local_ssl_verify filter.
+* Change: the IndexNow Submit button and `wp perdita indexnow submit` send nothing while you discourage search engines, and tell you why.
+* Change: Perdita Core's readme lists each outside service with its terms and privacy links.
 
 = 0.19.39-beta =
 * New: when Perdita sits behind Varnish, nginx, or a load balancer on your server, Perdita warns you on the Security screen if Perdita sees every visitor as one address. Turn on Trust my proxy and Perdita reads each visitor's own address from X-Forwarded-For.
