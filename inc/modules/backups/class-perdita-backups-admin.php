@@ -104,7 +104,15 @@ class Perdita_Backups_Admin {
 			<div class="notice notice-info inline" style="max-width:760px;">
 				<p style="margin:0.6em 0;">
 					<strong><?php esc_html_e( 'Perdita stores free backups on this same server.', 'perdita-core' ); ?></strong>
-					<?php esc_html_e( 'Use these backups to roll back after a bad update, but don\'t count on them for off-site disaster recovery. If the server disk fails, you lose these backups along with the disk. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
+	<?php // wporg-strip:start ?>
+<?php if ( ! Perdita_Core::is_directory_build() ) : ?>
+				<?php esc_html_e( 'Use these backups to roll back after a bad update, but don\'t count on them for off-site disaster recovery. If the server disk fails, you lose these backups along with the disk. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
+<?php else : ?>
+<?php // wporg-strip:end ?>
+				<?php esc_html_e( 'Use these backups to roll back after a bad update, but don\'t count on them for off-site disaster recovery. If the server disk fails, you lose these backups along with the disk. Download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
+<?php // wporg-strip:start ?>
+<?php endif; ?>
+<?php // wporg-strip:end ?>
 				</p>
 			</div>
 

@@ -685,7 +685,7 @@ class Perdita_Caching_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="perdita-cache-edge-rule"><?php esc_html_e( 'Cloudflare without Pro', 'perdita-core' ); ?></label></th>
+						<th scope="row"><label for="perdita-cache-edge-rule"><?php esc_html_e( 'Cloudflare Cache Rule', 'perdita-core' ); ?></label></th>
 						<td>
 							<?php if ( true === $edge_ok ) : ?>
 								<p class="description"><?php esc_html_e( 'Cloudflare keeps HTML only under a Cache Rule. Enter these settings in your Cloudflare dashboard.', 'perdita-core' ); ?></p>
@@ -693,7 +693,11 @@ class Perdita_Caching_Admin {
 							<?php else : ?>
 								<p id="perdita-cache-edge-rule"><?php echo esc_html( $edge_ok->get_error_message() ); ?></p>
 							<?php endif; ?>
+<?php // wporg-strip:start ?>
+<?php if ( ! Perdita_Core::is_directory_build() ) : ?>
 							<p class="description"><?php esc_html_e( 'Perdita Pro can install and check the rule for you.', 'perdita-core' ); ?></p>
+<?php endif; ?>
+<?php // wporg-strip:end ?>
 						</td>
 					</tr>
 					<?php if ( $litespeed ) : ?>
@@ -866,7 +870,7 @@ class Perdita_Caching_Admin {
 					<p><?php esc_html_e( 'This server ignores the .htaccess guard on the cache folder. Check that visitors can\'t download your cached pages.', 'perdita-core' ); ?></p>
 					<?php if ( 'exposed' === $probe['state'] ) : ?>
 						<div class="notice notice-error inline perdita-cache-narrow">
-							<p><?php esc_html_e( 'Visitors can download cached pages from your cache folder, including the signed-in copies Perdita Pro stores. Add this rule inside your server block, then reload nginx, and check again.', 'perdita-core' ); ?></p>
+							<p><?php esc_html_e( 'Visitors can download cached pages from your cache folder, including any signed-in copies. Add this rule inside your server block, then reload nginx, and check again.', 'perdita-core' ); ?></p>
 						</div>
 						<?php
 						$snippet = Perdita_Caching::nginx_snippet();
