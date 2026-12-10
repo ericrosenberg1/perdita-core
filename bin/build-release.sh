@@ -50,6 +50,7 @@ update_host="perdita.app"
 # Paths that are development-only and must not reach a user's site.
 EXCLUDE_TOP=(
 	.gitignore
+	.infra-leak-allow
 	CLAUDE.md
 	README.md
 )
