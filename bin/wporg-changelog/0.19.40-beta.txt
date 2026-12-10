@@ -1,6 +1,6 @@
 * Made IndexNow opt-in.
-* Switch leaves other plugins' activation to you.
-* Deactivation removes Perdita's server config lines.
+* Stopped Switch from changing other plugins' activation.
+* Added config cleanup on deactivation.
 * Limited admin notices to Perdita's screens.
 * Hardened the AI connect screen.
 * Hardened product file delivery.
