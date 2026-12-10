@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'subscriptions',
 	'label'       => __( 'Email subscriptions', 'perdita-core' ),
-	'description' => __( 'Let visitors subscribe by email and get notified when you publish a new post.', 'perdita-core' ),
+	'description' => __( 'Let visitors subscribe by email and get an email when you publish a new post.', 'perdita-core' ),
 	'group'       => 'content',
 	'default'     => false,
 	'contexts'    => array( 'always' ),

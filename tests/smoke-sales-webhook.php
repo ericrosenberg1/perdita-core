@@ -161,7 +161,7 @@ $_GET     = array(
 	'session_id' => 'cs_smoke_a',
 );
 $swh_html = $swh_success->invoke( $swh_sales );
-$ok( false !== strpos( $swh_html, 'order is confirmed' ), 'sales success page: the buyer\'s own session id shows the confirmation' );
+$ok( false !== strpos( $swh_html, 'confirmed your order' ), 'sales success page: the buyer\'s own session id shows the confirmation' );
 $_GET = $swh_get;
 
 // 7. One paid order, one receipt. Stripe can deliver the same paid event

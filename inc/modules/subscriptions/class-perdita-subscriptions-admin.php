@@ -179,7 +179,7 @@ class Perdita_Subscriptions_Admin {
 
 		echo '<tr><th scope="row"><label for="ps-notify-body">' . esc_html__( 'Body', 'perdita-core' ) . '</label></th><td>';
 		echo '<textarea id="ps-notify-body" class="large-text" rows="8" name="notify_body">' . esc_textarea( $s['notify_body'] ) . '</textarea>';
-		echo '<p class="description">' . esc_html__( 'Placeholders: {post_title}, {post_excerpt}, {post_url}, {unsubscribe_url}, {site_name}. The unsubscribe link is always included even if you remove the placeholder.', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Placeholders: {post_title}, {post_excerpt}, {post_url}, {unsubscribe_url}, {site_name}. Perdita always includes the unsubscribe link, even if you remove the placeholder.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
 		echo '</table>';
@@ -278,7 +278,7 @@ class Perdita_Subscriptions_Admin {
 			echo '<td>' . esc_html( $row->email ) . '</td>';
 			echo '<td>' . esc_html( isset( $labels[ $row->status ] ) ? $labels[ $row->status ] : $row->status ) . '</td>';
 			echo '<td>' . esc_html( $row->created ) . '</td>';
-			echo '<td><a href="' . esc_url( $remove_url ) . '" onclick="return confirm(\'' . esc_js( __( 'Remove this subscriber? This cannot be undone.', 'perdita-core' ) ) . '\');">' . esc_html__( 'Remove', 'perdita-core' ) . '</a></td>';
+			echo '<td><a href="' . esc_url( $remove_url ) . '" onclick="return confirm(\'' . esc_js( __( 'Remove this subscriber? You can\'t undo a removal.', 'perdita-core' ) ) . '\');">' . esc_html__( 'Remove', 'perdita-core' ) . '</a></td>';
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
