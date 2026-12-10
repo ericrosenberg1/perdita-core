@@ -12,7 +12,6 @@
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Update URI:        https://perdita.app/updates/perdita-core.json
  * Text Domain:       perdita-core
- * Domain Path:       /languages
  *
  * Why this is a plugin and not part of the theme: everything in here is
  * plugin territory by the wordpress.org theme review rules (SEO output,
@@ -269,16 +268,6 @@ function perdita_core_theme_notice() {
 	echo esc_html__( 'Perdita Core needs the Perdita theme. Activate Perdita (or a child theme of it) and this plugin\'s modules will switch back on with their settings intact.', 'perdita-core' );
 	echo '</p></div>';
 }
-
-/**
- * Load translations. On init, not earlier: WordPress 6.7+ warns when a
- * translation function runs before init, and every module descriptor label
- * goes through __().
- */
-function perdita_core_i18n() {
-	load_plugin_textdomain( 'perdita-core', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
-}
-add_action( 'init', 'perdita_core_i18n' );
 
 register_activation_hook( __FILE__, array( 'Perdita_Core', 'on_activate' ) );
 register_deactivation_hook( __FILE__, array( 'Perdita_Core', 'on_deactivate' ) );
