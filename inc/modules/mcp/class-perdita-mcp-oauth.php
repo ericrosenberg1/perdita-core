@@ -1,6 +1,6 @@
 <?php
 /**
- * MCP OAuth 2.1 authorization server (Phase 2 / Pro tier).
+ * MCP OAuth 2.1 authorization server. Free in Perdita Core, with no license check.
  *
  * WHAT THIS IS: Perdita itself acting as a spec-compliant OAuth 2.1
  * authorization server, so hosted MCP clients (claude.ai's Connectors panel,
@@ -17,8 +17,7 @@
  * inc/class-perdita-openrouter-oauth.php (where Perdita is the OAuth CLIENT
  * connecting to OpenRouter's account system): here, Perdita is the
  * authorization SERVER, and the "third party" is the MCP client software,
- * not an account/identity/billing provider. See the module's docblock in
- * module.php and the project's ROADMAP for the free-tier/Pro-tier split.
+ * not an account/identity/billing provider.
  *
  * ARCHITECTURE, IN ONE PASS:
  *

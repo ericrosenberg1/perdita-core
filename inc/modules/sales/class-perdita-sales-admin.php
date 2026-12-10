@@ -89,6 +89,11 @@ class Perdita_Sales_Admin {
 		$stock     = (int) get_post_meta( $post->ID, '_perdita_sales_stock', true );
 		$shipping  = Perdita_Sales::normalize_amount( get_post_meta( $post->ID, '_perdita_sales_shipping', true ) );
 
+		// Each row starts in the right state for the saved type, and the
+		// script queued below follows the radio buttons.
+		$hide_digital  = ( 'physical' === $type ) ? ' style="display:none"' : '';
+		$hide_physical = ( 'physical' === $type ) ? '' : ' style="display:none"';
+
 		echo '<table class="form-table" role="presentation">';
 
 		// Price.
@@ -104,7 +109,7 @@ class Perdita_Sales_Admin {
 		echo '</td></tr>';
 
 		// Digital file.
-		echo '<tr class="perdita-sales-digital"><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-digital"' . $hide_digital . '><th scope="row"><label for="perdita-sales-file-id">' . esc_html__( 'Downloadable file', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-file-id" name="perdita_sales_file_id" value="' . esc_attr( (string) $file_id ) . '" class="small-text" /> ';
 		echo '<span class="description">' . esc_html__( 'Media library attachment ID of the file to deliver.', 'perdita-core' ) . '</span>';
 		// Only an administrator may name a file on the server. Anyone else sees
@@ -120,36 +125,35 @@ class Perdita_Sales_Admin {
 		echo '</td></tr>';
 
 		// Stock (physical).
-		echo '<tr class="perdita-sales-physical"><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical"' . $hide_physical . '><th scope="row"><label for="perdita-sales-stock">' . esc_html__( 'Stock quantity', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" min="0" id="perdita-sales-stock" name="perdita_sales_stock" value="' . esc_attr( (string) $stock ) . '" class="small-text" />';
 		echo '</td></tr>';
 
 		// Shipping (physical).
-		echo '<tr class="perdita-sales-physical"><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
+		echo '<tr class="perdita-sales-physical"' . $hide_physical . '><th scope="row"><label for="perdita-sales-shipping">' . esc_html__( 'Flat shipping per item', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="number" step="0.01" min="0" id="perdita-sales-shipping" name="perdita_sales_shipping" value="' . esc_attr( (string) $shipping ) . '" class="regular-text" />';
 		echo ' <span class="description">' . esc_html( Perdita_Sales::currency() ) . '</span>';
 		echo '</td></tr>';
 
 		echo '</table>';
 
-		// Tiny script to show only the fields for the chosen type. No external
-		// asset needed for this one toggle.
-		?>
-<script>
-( function () {
-	var box = document.getElementById( 'perdita_sales_product' );
-	if ( ! box ) { return; }
-	function sync() {
-		var t = box.querySelector( 'input[name="perdita_sales_type"]:checked' );
-		var isPhysical = t && t.value === 'physical';
-		box.querySelectorAll( '.perdita-sales-physical' ).forEach( function ( el ) { el.style.display = isPhysical ? '' : 'none'; } );
-		box.querySelectorAll( '.perdita-sales-digital' ).forEach( function ( el ) { el.style.display = isPhysical ? 'none' : ''; } );
-	}
-	box.querySelectorAll( 'input[name="perdita_sales_type"]' ).forEach( function ( el ) { el.addEventListener( 'change', sync ); } );
-	sync();
-} )();
-</script>
-		<?php
+		// Show only the fields for the chosen type. The script goes through
+		// WordPress's script API and prints in the footer.
+		$script = '( function () {'
+			. 'var box = document.getElementById( "perdita_sales_product" );'
+			. 'if ( ! box ) { return; }'
+			. 'function sync() {'
+			. 'var t = box.querySelector( "input[name=\\"perdita_sales_type\\"]:checked" );'
+			. 'var isPhysical = t && t.value === "physical";'
+			. 'box.querySelectorAll( ".perdita-sales-physical" ).forEach( function ( el ) { el.style.display = isPhysical ? "" : "none"; } );'
+			. 'box.querySelectorAll( ".perdita-sales-digital" ).forEach( function ( el ) { el.style.display = isPhysical ? "none" : ""; } );'
+			. '}'
+			. 'box.querySelectorAll( "input[name=\\"perdita_sales_type\\"]" ).forEach( function ( el ) { el.addEventListener( "change", sync ); } );'
+			. 'sync();'
+			. '} )();';
+		wp_register_script( 'perdita-sales-product', false, array(), PERDITA_CORE_VERSION, true );
+		wp_add_inline_script( 'perdita-sales-product', $script );
+		wp_enqueue_script( 'perdita-sales-product' );
 	}
 
 	/**

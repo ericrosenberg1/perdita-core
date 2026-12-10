@@ -462,7 +462,7 @@ class Perdita_Caching_Tools {
 				array(
 					'timeout'     => 8,
 					'redirection' => 0,
-					'sslverify'   => false,
+					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter for loopback requests.
 				)
 			);
 			wp_delete_file( $dir . $name );

@@ -223,6 +223,8 @@ $cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => '6.6.6.6, 203.0.113.9' )
 $cip_html = $cip_render();
 $ok( false === strpos( $cip_html, 'perdita-proxy-warning' ) && false !== strpos( $cip_html, 'Perdita sees your address as 203.0.113.9.' ), 'screen: with Trust my proxy on, the screen shows the visitor address and no warning' );
 $ok( false !== strpos( $cip_html, 'perdita-allow-offer' ) && false !== strpos( $cip_html, 'Add your address, 203.0.113.9, to the allowlist' ) && false !== strpos( $cip_html, 'id="perdita-allow-me-form"' ) && false !== strpos( $cip_html, 'form="perdita-allow-me-form"' ), 'screen: with the login limit on, the screen offers Add my address through its own form' );
+$cip_script = wp_scripts()->get_data( 'perdita-security-allowlist', 'after' );
+$ok( false !== strpos( $cip_html, 'id="perdita-add-my-ip"' ) && false === stripos( $cip_html, '<script' ) && is_array( $cip_script ) && false !== strpos( implode( '', $cip_script ), 'perdita-add-my-ip' ) && wp_script_is( 'perdita-security-allowlist', 'enqueued' ), 'screen: the allowlist button gets its click handler through the script API, and the screen prints no script tag' );
 $cip_trust( true );
 $ok( false === strpos( $cip_render(), 'perdita-allow-offer' ), 'screen: with nothing on that locks people out, no offer' );
 $cip_trust( true, array( 'login_limit' => true, 'ip_allowlist' => array( '203.0.113.0/24' ) ) );

@@ -112,6 +112,9 @@ foreach ( $wr_found as $wr_h => $wr_where ) {
 	$wr_unnamed[] = "$wr_h ($wr_where)";
 }
 $ok( array() === $wr_unnamed, 'wporg readme: every host in inc/ is named under External services or is a known link' . ( $wr_unnamed ? ' (unnamed: ' . implode( ', ', $wr_unnamed ) . ')' : '' ) );
+// Two hosts come from a settings box, so no literal names them in inc/.
+$ok( false !== strpos( $wr_services, 'each hostname you enter in the Engines box' ), 'wporg readme: the IndexNow bullet covers a hostname the owner adds in the Engines box' );
+$ok( false !== strpos( $wr_services, '**Your CDN**' ) && false !== strpos( $wr_services, 'from the hostname you enter' ), 'wporg readme: External services names the CDN hostname the owner enters' );
 
 // Length. The directory build keeps one changelog entry, so measure the
 // body without the changelog and leave 1,200 bytes for that entry.

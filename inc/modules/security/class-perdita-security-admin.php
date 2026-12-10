@@ -285,11 +285,14 @@ class Perdita_Security_Admin {
 		// site-specific perdita_security_client_ip filter), so the button always
 		// offers the address that would actually matter, not a guess. The IP
 		// only ever lives in an escaped data-* attribute, read via the DOM, so
-		// it's never concatenated into inline JS source.
+		// it's never concatenated into script source. The click handler goes
+		// through WordPress's script API and prints in the footer.
 		$my_ip = $this->main->client_ip();
 		if ( '' !== $my_ip && ! Perdita_Client_IP::unsafe_to_allow( $my_ip ) ) {
 			echo '<p><button type="button" class="button" id="perdita-add-my-ip" data-ip="' . esc_attr( $my_ip ) . '">' . esc_html__( 'Add my current IP address', 'perdita-core' ) . '</button></p>';
-			echo '<script>document.getElementById("perdita-add-my-ip").addEventListener("click",function(){var t=document.getElementById("ps-allowlist"),ip=this.getAttribute("data-ip"),v=t.value.trim();t.value=v?v+"\n"+ip:ip;});</script>';
+			wp_register_script( 'perdita-security-allowlist', false, array(), PERDITA_CORE_VERSION, true );
+			wp_add_inline_script( 'perdita-security-allowlist', 'document.getElementById("perdita-add-my-ip").addEventListener("click",function(){var t=document.getElementById("ps-allowlist"),ip=this.getAttribute("data-ip"),v=t.value.trim();t.value=v?v+"\n"+ip:ip;});' );
+			wp_enqueue_script( 'perdita-security-allowlist' );
 		}
 		echo '<p class="description">' . esc_html__( 'One entry per line: an IP address or a range such as 198.51.100.0/24 or 2001:db8::/32 (IPv4 and IPv6). Perdita never locks these out. Add your own IP so you keep access.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';

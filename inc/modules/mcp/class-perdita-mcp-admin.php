@@ -309,10 +309,8 @@ class Perdita_MCP_Admin {
 	 * with no license check. Shows the Authorization Server discovery URL
 	 * for manual troubleshooting (e.g. pasting into a client that asks for it
 	 * directly rather than auto-discovering it), and every OAuth client the CURRENT
-	 * WP user has connected, each with a working Revoke button. This
-	 * replaces what was previously an inert "Coming in Perdita Premium"
-	 * card (see git history / the module's earlier state) now that
-	 * class-perdita-mcp-oauth.php actually implements the flow.
+	 * WP user has connected, each with a working Revoke button.
+	 * class-perdita-mcp-oauth.php implements the flow.
 	 *
 	 * Deliberately scoped to the current user's own connections, not every
 	 * user's site-wide: each WordPress user authorizes an MCP client with
