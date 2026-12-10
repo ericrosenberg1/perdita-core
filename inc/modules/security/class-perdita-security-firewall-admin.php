@@ -71,7 +71,7 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '<h2>' . esc_html__( 'Firewall', 'perdita-core' ) . '</h2>';
 		echo '<input type="hidden" name="perdita_fw_section" value="1" />';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. You stay signed in and trusted: anyone with the role you pick below gets a signed cookie, and Perdita skips the content rules for their requests. The allowlist always wins.', 'perdita-core' ) . ' ' . sprintf(
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. You stay signed in and trusted: anyone with the role you pick below gets a signed cookie, and Perdita skips the content rules for their requests. Perdita always applies the allowlist first.', 'perdita-core' ) . ' ' . sprintf(
 			/* translators: 1: a line of PHP for wp-config.php, 2: a folder path */
 			esc_html__( 'To turn the firewall off in an emergency, add %1$s to wp-config.php, or delete %2$s.', 'perdita-core' ),
 			'<code>' . esc_html( "define( 'PERDITA_FIREWALL_DISABLE', true );" ) . '</code>',
@@ -83,7 +83,7 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Mode', 'perdita-core' ) . '</th><td><fieldset>';
 		foreach ( array(
-			'monitor' => __( 'Monitor: log what would be blocked, and let it through', 'perdita-core' ),
+			'monitor' => __( 'Monitor: log each request Perdita would block, and allow the request', 'perdita-core' ),
 			'block'   => __( 'Block: answer a match with a 403 page', 'perdita-core' ),
 		) as $value => $label ) {
 			echo '<label><input type="radio" name="firewall_mode" value="' . esc_attr( $value ) . '"' . checked( $s['firewall_mode'], $value, false ) . ' /> ' . esc_html( $label ) . '</label><br />';
@@ -92,7 +92,7 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Loader', 'perdita-core' ) . '</th><td><fieldset>';
 		foreach ( array(
-			'plugin'  => __( 'Plugin: Perdita Core runs the firewall as it loads (no files written)', 'perdita-core' ),
+			'plugin'  => __( 'Plugin: Perdita Core runs the firewall as it loads (Perdita writes no files)', 'perdita-core' ),
 			'mu'      => __( 'Must-use plugin: Perdita runs the firewall before every other plugin (writes wp-content/mu-plugins/0-perdita-firewall.php)', 'perdita-core' ),
 			'prepend' => __( 'Before WordPress: PHP runs the firewall first through auto_prepend_file (writes a marked block in .user.ini or .htaccess)', 'perdita-core' ),
 		) as $value => $label ) {
@@ -141,7 +141,7 @@ class Perdita_Security_Firewall_Admin {
 		$entries = Perdita_Firewall_Config::recent( 50 );
 		echo '<h3>' . esc_html__( 'Recent firewall matches', 'perdita-core' ) . '</h3>';
 		if ( ! $entries ) {
-			echo '<p>' . esc_html__( 'Nothing logged in the last 14 days.', 'perdita-core' ) . '</p>';
+			echo '<p>' . esc_html__( 'Perdita logged no matches in the last 14 days.', 'perdita-core' ) . '</p>';
 			return;
 		}
 		echo '<table class="widefat striped"><thead><tr>';

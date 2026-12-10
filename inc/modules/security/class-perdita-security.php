@@ -830,9 +830,9 @@ class Perdita_Security {
 	public function unlock_login_message( $message ) {
 		$state = isset( $_GET['perdita_unlock'] ) ? sanitize_key( wp_unslash( $_GET['perdita_unlock'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice.
 		$texts = array(
-			'sent'    => __( 'If that username or email belongs to an administrator, Perdita sent an unlock link. Use it within 15 minutes.', 'perdita-core' ),
-			'done'    => __( 'Your address is unlocked. You can log in now.', 'perdita-core' ),
-			'invalid' => __( 'That unlock link expired or was already used.', 'perdita-core' ),
+			'sent'    => __( 'If that username or email belongs to an administrator, Perdita sent a link to lift the lockout. Use it within 15 minutes.', 'perdita-core' ),
+			'done'    => __( 'Perdita lifted the lockout on your address, so you can log in.', 'perdita-core' ),
+			'invalid' => __( 'That link expired, or you already used the link.', 'perdita-core' ),
 		);
 		if ( isset( $texts[ $state ] ) ) {
 			$message .= '<p class="message">' . esc_html( $texts[ $state ] ) . '</p>';
@@ -844,7 +844,7 @@ class Perdita_Security {
 			$message .= '<form method="post" action="' . esc_url( add_query_arg( 'action', 'perdita_unlock', wp_login_url() ) ) . '" class="perdita-unlock" style="margin:0 0 16px;padding:16px;background:#fff;border:1px solid #c3c4c7;box-shadow:0 1px 3px rgba(0,0,0,.04)">';
 			$message .= '<p style="margin:0 0 8px"><label for="perdita-unlock-user">' . esc_html__( 'Own this site? Enter your username or email.', 'perdita-core' ) . '</label></p>';
 			$message .= '<p style="margin:0 0 8px"><input type="text" name="perdita_unlock_user" id="perdita-unlock-user" class="input" value="" autocomplete="username" style="width:100%;box-sizing:border-box"></p>';
-			$message .= '<p style="margin:0"><button type="submit" class="button">' . esc_html__( 'Email me an unlock link', 'perdita-core' ) . '</button></p>';
+			$message .= '<p style="margin:0"><button type="submit" class="button">' . esc_html__( 'Email me a link to lift the lockout', 'perdita-core' ) . '</button></p>';
 			$message .= '</form>';
 		}
 		return $message;
@@ -933,15 +933,15 @@ class Perdita_Security {
 		$form  = '<form method="post" action="' . esc_url( add_query_arg( 'action', 'perdita_unlock', wp_login_url() ) ) . '">';
 		$form .= '<input type="hidden" name="perdita_unlock_key" value="' . esc_attr( $key ) . '">';
 		$form .= '<input type="hidden" name="perdita_unlock_nonce" value="' . esc_attr( $this->unlock_nonce( $key ) ) . '">';
-		$form .= '<p>' . esc_html__( 'Unlock the address you are using now.', 'perdita-core' ) . '</p>';
-		$form .= '<p><button type="submit" class="button button-primary button-large">' . esc_html__( 'Unlock my sign-in', 'perdita-core' ) . '</button></p></form>';
+		$form .= '<p>' . esc_html__( 'Lift the lockout on your current address.', 'perdita-core' ) . '</p>';
+		$form .= '<p><button type="submit" class="button button-primary button-large">' . esc_html__( 'Lift my lockout', 'perdita-core' ) . '</button></p></form>';
 		if ( function_exists( 'login_header' ) && function_exists( 'login_footer' ) ) {
-			login_header( __( 'Unlock your sign-in', 'perdita-core' ), '' );
+			login_header( __( 'Lift your lockout', 'perdita-core' ), '' );
 			echo $form; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
 			login_footer();
 			exit;
 		}
-		wp_die( $form, esc_html__( 'Unlock your sign-in', 'perdita-core' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
+		wp_die( $form, esc_html__( 'Lift your lockout', 'perdita-core' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
 	}
 
 	/**
@@ -1007,10 +1007,10 @@ class Perdita_Security {
 		wp_mail(
 			$user->user_email,
 			/* translators: %s: site name. */
-			sprintf( __( '[%s] Your unlock link', 'perdita-core' ), $site ),
+			sprintf( __( '[%s] Your link to lift the lockout', 'perdita-core' ), $site ),
 			sprintf(
 				/* translators: 1: site name, 2: unlock URL. */
-				__( "Someone asked to unlock a login address on %1\$s. Open the link below from the device you want to unlock, within 15 minutes. You can use it once.\n\n%2\$s\n\nIf you didn't ask for this, you can ignore this email.", 'perdita-core' ),
+				__( "Someone asked to lift the lockout on a login address on %1\$s. Open the link below within 15 minutes, from the device you want to allow. You can use the link once.\n\n%2\$s\n\nIf you didn't ask for this, ignore this email.", 'perdita-core' ),
 				$site,
 				$url
 			)
@@ -1105,7 +1105,7 @@ class Perdita_Security {
 		}
 		$token = isset( $_POST['cf-turnstile-response'] ) ? sanitize_text_field( wp_unslash( $_POST['cf-turnstile-response'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- pre-auth form, no nonce exists yet.
 		if ( '' === $token ) {
-			return $this->turnstile_memo = __( 'Please complete the anti-spam check and try again.', 'perdita-core' );
+			return $this->turnstile_memo = __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
 		$resp = wp_remote_post(
 			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
@@ -1139,7 +1139,7 @@ class Perdita_Security {
 				return $this->turnstile_memo = $memo;
 			}
 		}
-		$memo = __( 'The anti-spam check did not pass. Please try again.', 'perdita-core' );
+		$memo = __( 'You didn\'t pass the anti-spam check. Please resubmit the form.', 'perdita-core' );
 		return $this->turnstile_memo = $memo;
 	}
 
@@ -1534,16 +1534,16 @@ class Perdita_Security {
 	public static function core_check_summary() {
 		$r = get_option( self::CORE_CHECK_OPTION, array() );
 		if ( ! is_array( $r ) || empty( $r['time'] ) ) {
-			return __( 'No check has run yet.', 'perdita-core' );
+			return __( 'Perdita hasn\'t run a check.', 'perdita-core' );
 		}
 		$when = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $r['time'] );
 		if ( 'error' === $r['status'] ) {
 			/* translators: 1: date and time, 2: the reason. */
-			return sprintf( __( 'Last check %1$s did not finish. %2$s', 'perdita-core' ), $when, (string) $r['error'] );
+			return sprintf( __( 'Perdita didn\'t finish the last check, %1$s. %2$s', 'perdita-core' ), $when, (string) $r['error'] );
 		}
 		if ( 'ok' === $r['status'] ) {
 			/* translators: 1: date and time, 2: number of files. */
-			return sprintf( __( 'Last check %1$s: all %2$d core files match wordpress.org.', 'perdita-core' ), $when, (int) $r['checked'] );
+			return sprintf( __( 'Last check %1$s: Perdita matched all %2$d core files to wordpress.org.', 'perdita-core' ), $when, (int) $r['checked'] );
 		}
 		$c = isset( $r['counts'] ) ? $r['counts'] : array(
 			'changed' => count( $r['changed'] ),
