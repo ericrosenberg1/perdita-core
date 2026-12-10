@@ -331,6 +331,24 @@ class Perdita_Subscriptions_Admin {
 	 * One line about what Perdita Pro adds to subscriptions.
 	 */
 	private function premium() {
-		echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you can also send subscribers a weekly or monthly digest.', 'perdita-core' ) . '</p>';
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you can also send subscribers a weekly or monthly digest.', 'perdita-core' ) . '</p>';
+			return;
+		}
+		// wporg-strip:end
+		// The directory build's one mention of the add-on on this screen,
+		// and none once the add-on runs.
+		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
+			return;
+		}
+		printf(
+			'<p class="description">%s</p>',
+			sprintf(
+				/* translators: %s: link to Perdita Pro. */
+				esc_html__( 'A weekly or monthly digest for subscribers is part of %s, a paid add-on.', 'perdita-core' ),
+				'<a href="' . esc_url( 'https://perdita.app' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Perdita Pro', 'perdita-core' ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- href and link text both escaped here.
+			) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped parts above.
+		);
 	}
 }

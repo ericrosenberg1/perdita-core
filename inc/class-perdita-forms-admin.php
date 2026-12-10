@@ -81,7 +81,11 @@ class Perdita_Forms_Admin {
 			echo '<p>' . esc_html__( 'You haven\'t connected Cloudflare Turnstile (a free CAPTCHA) yet. A honeypot, a nonce, and rate limiting still protect every form.', 'perdita-core' ) . '</p>';
 		}
 		echo '<p><a href="' . esc_url( $settings_url ) . '" class="button">' . esc_html__( 'Manage spam protection', 'perdita-core' ) . '</a></p>';
-		echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			echo '<p class="description">' . esc_html__( 'You get Google reCAPTCHA with Spam Protection in Perdita Pro.', 'perdita-core' ) . '</p>';
+		}
+		// wporg-strip:end
 	}
 
 	/**

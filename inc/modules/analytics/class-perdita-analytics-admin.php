@@ -52,6 +52,7 @@ class Perdita_Analytics_Admin {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'save' ) );
 		add_action( 'admin_notices', array( $this, 'scm_notice' ) );
+		add_action( 'admin_post_perdita_analytics_dismiss_scm', array( $this, 'dismiss_scm_notice' ) );
 	}
 
 	/**
@@ -84,12 +85,21 @@ class Perdita_Analytics_Admin {
 			</div>
 			<?php
 		} elseif ( $this->main->consent_active() ) {
+			// In the directory build, this note has a Dismiss link off the
+			// Analytics screen, since nothing is wrong while it shows.
+			$dismissable = ! $ours && Perdita_Core::is_directory_build();
+			if ( $dismissable && get_user_meta( get_current_user_id(), self::SCM_DISMISSED_META, true ) ) {
+				return;
+			}
 			?>
 			<div class="notice notice-info">
 				<p>
 					<?php esc_html_e( 'Perdita Core now handles cookie consent, so Perdita turned off the Simple Consent Manager banner and consent defaults. You can deactivate Simple Consent Manager. Visitors keep any choice they already made.', 'perdita-core' ); ?>
 					<?php if ( ! $ours ) : ?>
 						<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Consent settings', 'perdita-core' ); ?></a>
+					<?php endif; ?>
+					<?php if ( $dismissable ) : ?>
+						<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=perdita_analytics_dismiss_scm' ), 'perdita_analytics_dismiss_scm' ) ); ?>"><?php esc_html_e( 'Dismiss', 'perdita-core' ); ?></a>
 					<?php endif; ?>
 				</p>
 			</div>
@@ -101,6 +111,25 @@ class Perdita_Analytics_Admin {
 			</div>
 			<?php
 		}
+	}
+
+	/**
+	 * User meta: the user dismissed the "you can deactivate Simple Consent
+	 * Manager" note on the Dashboard and Plugins screens.
+	 */
+	const SCM_DISMISSED_META = 'perdita_analytics_scm_dismissed';
+
+	/**
+	 * Store the dismissal from the Simple Consent Manager note.
+	 */
+	public function dismiss_scm_notice() {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'perdita-core' ), 403 );
+		}
+		check_admin_referer( 'perdita_analytics_dismiss_scm' );
+		update_user_meta( get_current_user_id(), self::SCM_DISMISSED_META, 1 );
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url() );
+		exit;
 	}
 
 	/**

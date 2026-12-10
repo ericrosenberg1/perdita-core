@@ -200,6 +200,73 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * A test's override for is_directory_build(), or null for none.
+	 *
+	 * @var bool|null
+	 */
+	private static $directory_build_override = null;
+
+	/**
+	 * Whether this is the wordpress.org directory build. bin/build-release.sh
+	 * --wporg removes the self-hosted updater and every region between
+	 * its strip markers, so the missing updater file is the signal, the
+	 * same one the theme's Perdita::is_directory_build() reads.
+	 *
+	 * Code that behaves differently in the directory build branches on this,
+	 * and only the self-hosted branch sits between strip markers, so the
+	 * source suite can run the directory branch too.
+	 *
+	 * @return bool
+	 */
+	public static function is_directory_build() {
+		if ( null !== self::$directory_build_override ) {
+			return self::$directory_build_override;
+		}
+		return ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' );
+	}
+
+	/**
+	 * Tests only: make is_directory_build() answer $flag, or pass null to
+	 * read the build again.
+	 *
+	 * @param bool|null $flag Forced answer, or null.
+	 */
+	public static function force_directory_build( $flag ) {
+		self::$directory_build_override = null === $flag ? null : (bool) $flag;
+	}
+
+	/**
+	 * Whether a notice limited to a few screens may print on this one. The
+	 * self-hosted build prints its notices everywhere it always has. The
+	 * directory build keeps them to the Dashboard, the Plugins screen, and
+	 * the screens whose id holds one of $ours.
+	 *
+	 * @param string[] $ours Screen id fragments where the notice matters.
+	 * @return bool
+	 */
+	public static function notice_screen_ok( array $ours = array() ) {
+		// wporg-strip:start
+		if ( ! self::is_directory_build() ) {
+			return true;
+		}
+		// wporg-strip:end
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen ) {
+			return false;
+		}
+		$id = (string) $screen->id;
+		if ( in_array( $id, array( 'dashboard', 'plugins', 'dashboard-network', 'plugins-network' ), true ) ) {
+			return true;
+		}
+		foreach ( $ours as $fragment ) {
+			if ( '' !== $fragment && false !== strpos( $id, $fragment ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The theme has to be 0.17.0-alpha or newer, the first version that no
 	 * longer declares Perdita_Modules, Perdita_SEO_Store, Perdita_Shortcodes
 	 * and Perdita_Section itself. Booting this plugin against an older theme
@@ -438,6 +505,9 @@ final class Perdita_Core {
 		}
 		self::migrate_module_state();
 		self::install_modules();
+		if ( self::is_directory_build() && ! is_multisite() ) {
+			self::restore_browser_cache_block();
+		}
 	}
 
 	/**
@@ -468,6 +538,9 @@ final class Perdita_Core {
 			if ( $firewall ) {
 				Perdita_Firewall_Config::deactivate_network();
 			}
+			if ( self::is_directory_build() ) {
+				self::undo_config_writes();
+			}
 			return;
 		}
 		foreach ( self::CRON_HOOKS as $hook ) {
@@ -477,7 +550,144 @@ final class Perdita_Core {
 		if ( class_exists( 'Perdita_Caching' ) && is_callable( array( 'Perdita_Caching', 'remove_litespeed' ) ) ) {
 			Perdita_Caching::remove_litespeed();
 		}
+		// wporg-strip:start
 		delete_transient( 'perdita_core_update_manifest' );
+		// wporg-strip:end
+		// wp-config.php and the root .htaccess serve every site on a
+		// network, so only a single site or a network deactivation (above)
+		// takes back what Perdita wrote there.
+		if ( self::is_directory_build() && ! is_multisite() ) {
+			self::undo_config_writes();
+		}
+	}
+
+	/**
+	 * Take back the lines Perdita wrote into wp-config.php and the site's
+	 * .htaccess, on deactivation in the directory build. Each goes only when
+	 * Perdita can prove it wrote it:
+	 *
+	 * - The WP_CACHE line goes when it is Perdita's exact line (it ends
+	 *   "Added by Perdita, Switch to Perdita."), it sits in the file once,
+	 *   and no advanced-cache.php is left (Perdita's own drop-in is already
+	 *   gone by now, so a file there is another plugin's and still needs the
+	 *   line).
+	 * - The browser cache block goes when it sits between Perdita's own
+	 *   "# BEGIN Perdita Cache" and "# END Perdita Cache" markers.
+	 *
+	 * Neither goes on a site with plugin file changes turned off, through a
+	 * symlink, or into a file this PHP user doesn't own or can't write. A
+	 * write happens through a temp file and a rename, and only while the
+	 * file still holds what Perdita read.
+	 *
+	 * @return array{wp_cache: bool, htaccess: bool} What came out.
+	 */
+	public static function undo_config_writes() {
+		$out = array(
+			'wp_cache' => false,
+			'htaccess' => false,
+		);
+		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
+			return $out;
+		}
+		foreach ( array( 'class-perdita-switch-backups.php', 'class-perdita-switch-leftovers.php' ) as $file ) {
+			require_once PERDITA_CORE_DIR . 'inc/switch/' . $file;
+		}
+		$writable = static function ( $path ) {
+			if ( '' === $path || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) || ! wp_is_writable( $path ) || ! wp_is_writable( dirname( $path ) ) ) {
+				return false;
+			}
+			if ( function_exists( 'posix_geteuid' ) && function_exists( 'fileowner' ) ) {
+				$owner = fileowner( $path );
+				if ( false !== $owner && (int) $owner !== (int) posix_geteuid() ) {
+					return false;
+				}
+			}
+			return true;
+		};
+
+		$config = Perdita_Switch_Leftovers::config_path();
+		if ( ! is_file( trailingslashit( WP_CONTENT_DIR ) . 'advanced-cache.php' ) && $writable( $config ) ) {
+			$body = (string) file_get_contents( $config ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php.
+			$new  = Perdita_Switch_Leftovers::config_without_wp_cache( $body );
+			if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $config, $new, $body ) ) {
+				delete_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED );
+				$out['wp_cache'] = true;
+			}
+		}
+
+		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
+			require_once $caching;
+		}
+		if ( class_exists( 'Perdita_Caching' ) ) {
+			if ( ! function_exists( 'get_home_path' ) ) {
+				require_once ABSPATH . 'wp-admin/includes/file.php';
+			}
+			$htaccess = self::browser_cache_htaccess_path();
+			if ( $writable( $htaccess ) ) {
+				$body = (string) file_get_contents( $htaccess ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local .htaccess.
+				if ( false !== strpos( $body, '# BEGIN ' . Perdita_Caching::HTACCESS_MARKER ) ) {
+					$new = Perdita_Switch_Leftovers::strip_block( $body, Perdita_Caching::HTACCESS_MARKER );
+					if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $htaccess, $new, $body ) ) {
+						$out['htaccess'] = true;
+					}
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The .htaccess that holds the browser cache block.
+	 *
+	 * @return string
+	 */
+	private static function browser_cache_htaccess_path() {
+		/**
+		 * Filters the .htaccess Perdita takes its browser cache block out of
+		 * on deactivation, and puts it back into on activation. The tests
+		 * point it at a copy.
+		 *
+		 * @param string $path Path.
+		 */
+		return (string) apply_filters( 'perdita_core_browser_cache_htaccess_path', Perdita_Caching::htaccess_path() );
+	}
+
+	/**
+	 * Put the browser cache block back on activation in the directory
+	 * build, when the caching module and its browser cache setting are on,
+	 * since deactivation took the block out. The WP_CACHE line stays out:
+	 * the Caching screen offers its button again while early serving waits
+	 * for the line.
+	 *
+	 * @return bool Whether Perdita wrote the block.
+	 */
+	public static function restore_browser_cache_block() {
+		if ( ! self::module_state( 'caching' ) ) {
+			return false;
+		}
+		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
+			require_once $caching;
+		}
+		if ( ! class_exists( 'Perdita_Caching' ) ) {
+			return false;
+		}
+		$settings = Perdita_Caching::settings();
+		if ( empty( $settings['browser_cache'] ) || ! Perdita_Caching::server_is_apache() || ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) ) {
+			return false;
+		}
+		if ( ! function_exists( 'insert_with_markers' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/misc.php';
+		}
+		if ( ! function_exists( 'get_home_path' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		$path = self::browser_cache_htaccess_path();
+		if ( ( file_exists( $path ) && ! wp_is_writable( $path ) ) || ( ! file_exists( $path ) && ! wp_is_writable( dirname( $path ) ) ) ) {
+			return false;
+		}
+		return (bool) insert_with_markers( $path, Perdita_Caching::HTACCESS_MARKER, Perdita_Caching::htaccess_rules() );
 	}
 
 	/**
@@ -562,6 +772,7 @@ final class Perdita_Core {
 		// do_shortcode too).
 		$this->shortcodes = new Perdita_Shortcodes( $this->settings );
 
+		// wporg-strip:start
 		// Self-hosted updates. Only built where an update can actually be
 		// checked or installed, and only when the file is present: a
 		// wordpress.org build omits it entirely (see bin/build-release.sh
@@ -574,6 +785,7 @@ final class Perdita_Core {
 				new Perdita_Core_Updater();
 			}
 		}
+		// wporg-strip:end
 
 		// Perdita_Section registers a REST route AND the block editor's
 		// script enqueue. REST_REQUEST is not defined until parse_request,
@@ -709,26 +921,30 @@ final class Perdita_Core {
 					require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo-llms.php';
 					require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo.php';
 					new Perdita_SEO( $core->seo );
-					// A static llms.txt left by AIOSEO or Yoast would shadow
-					// Perdita's own. Clear it once the old plugin is off, and
-					// on admin pages in case it went without a deactivation
-					// (its folder deleted by hand).
-					add_action(
-						'deactivated_plugin',
-						function ( $plugin ) {
-							if ( 0 === strpos( (string) $plugin, 'all-in-one-seo-pack' ) || 0 === strpos( (string) $plugin, 'wordpress-seo' ) ) {
-								add_action(
-									'shutdown',
-									function () {
-										Perdita_SEO_Llms::remove_foreign_static_files( true );
-									}
-								);
+					// wporg-strip:start
+					if ( ! Perdita_Core::is_directory_build() ) {
+						// A static llms.txt left by AIOSEO or Yoast would shadow
+						// Perdita's own. Clear it once the old plugin is off, and
+						// on admin pages in case it went without a deactivation
+						// (its folder deleted by hand).
+						add_action(
+							'deactivated_plugin',
+							function ( $plugin ) {
+								if ( 0 === strpos( (string) $plugin, 'all-in-one-seo-pack' ) || 0 === strpos( (string) $plugin, 'wordpress-seo' ) ) {
+									add_action(
+										'shutdown',
+										function () {
+											Perdita_SEO_Llms::remove_foreign_static_files( true );
+										}
+									);
+								}
 							}
+						);
+						if ( is_admin() && ! Perdita_SEO::other_seo_active() ) {
+							add_action( 'admin_init', array( 'Perdita_SEO_Llms', 'remove_foreign_static_files' ) );
 						}
-					);
-					if ( is_admin() && ! Perdita_SEO::other_seo_active() ) {
-						add_action( 'admin_init', array( 'Perdita_SEO_Llms', 'remove_foreign_static_files' ) );
 					}
+					// wporg-strip:end
 					if ( is_admin() ) {
 						require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo-admin.php';
 						new Perdita_SEO_Admin( $core->seo );

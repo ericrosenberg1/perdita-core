@@ -23,6 +23,14 @@ return array(
 	'description' => __( 'Tell Bing, Yandex, and every other IndexNow search engine the moment you publish, update, or remove a post. No sign-up needed.', 'perdita-core' ),
 	'group'       => 'seo',
 	'default'     => true,
+	// The directory build sends nothing to a third party until the owner
+	// turns the module on. A stored choice still wins in both builds.
+	'directory_default' => false,
+	'disclosure'  => array(
+		'text' => __( 'When this is on, Perdita sends the URL of each post you publish or update to the IndexNow service that Bing and other search engines run.', 'perdita-core' ),
+		'link' => 'https://www.indexnow.org/',
+		'label' => __( 'About IndexNow', 'perdita-core' ),
+	),
 	'contexts'    => array( 'front', 'admin', 'rest', 'cron' ),
 	'class'       => 'Perdita_IndexNow',
 	'file'        => 'class-perdita-indexnow.php',

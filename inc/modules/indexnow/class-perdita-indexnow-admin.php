@@ -96,6 +96,14 @@ class Perdita_IndexNow_Admin {
 			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		echo '<p>' . esc_html__( 'IndexNow tells Bing, Yandex, Seznam, Naver, and Yep about a URL the moment you publish, update, or remove it. Google doesn\'t use IndexNow. Google reads your sitemap from the Sitemap line in robots.txt.', 'perdita-core' ) . '</p>';
+		if ( Perdita_Core::is_directory_build() ) {
+			printf(
+				'<p>%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
+				esc_html__( 'While Automatic submission is on, Perdita sends the URL of each post you publish or update to the IndexNow service that Bing and other search engines run.', 'perdita-core' ),
+				esc_url( 'https://www.indexnow.org/' ),
+				esc_html__( 'About IndexNow', 'perdita-core' )
+			);
+		}
 
 		if ( 1 !== (int) get_option( 'blog_public' ) ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html__( 'This site discourages search engines (Settings, Reading), so Perdita submits nothing until you switch that off.', 'perdita-core' ) . '</p></div>';
