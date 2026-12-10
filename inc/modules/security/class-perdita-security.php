@@ -815,8 +815,12 @@ class Perdita_Security {
 		if ( $errors->has_errors() || $user_data ) {
 			return;
 		}
-		// The same redirect core sends after a mail goes out.
-		$redirect_to = ! empty( $_POST['redirect_to'] ) ? wp_unslash( $_POST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, and wp_safe_redirect() validates the target.
+		// The same redirect core sends after a mail goes out. Core's wp-login.php
+		// reads redirect_to from $_REQUEST, so this reads the same place. A POST
+		// read alone would send an unknown account to the default screen while a
+		// known one followed a redirect_to in the query string, which tells the
+		// two apart.
+		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? wp_unslash( $_REQUEST['redirect_to'] ) : add_query_arg( 'checkemail', 'confirm', wp_login_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- pre-auth form with no nonce, the same read as core's wp-login.php, and wp_safe_redirect() validates the target.
 		/** This filter is documented in wp-login.php */
 		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to );
 		wp_safe_redirect( $redirect_to );
