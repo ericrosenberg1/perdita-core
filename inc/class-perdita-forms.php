@@ -875,8 +875,8 @@ class Perdita_Forms {
 	 * @return bool
 	 */
 	public static function behind_forwarding_proxy() {
-		// A verified Cloudflare request already has the real address.
-		if ( '' !== Perdita_Client_IP::from_cloudflare() ) {
+		// A verified Cloudflare request, or a trusted proxy's report, already has the real address.
+		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
 		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.

@@ -226,6 +226,10 @@ class Perdita_Security {
 			// Daily compare of core files with wordpress.org.
 			'core_check' => false,
 
+			// Read X-Forwarded-For from a proxy on a loopback or private
+			// address. See Perdita_Client_IP.
+			'trust_proxy' => false,
+
 			// Firewall keys. The firewall screen owns their validation.
 			'firewall'         => false,
 			'firewall_mode'    => 'monitor', // monitor | block.
@@ -410,10 +414,12 @@ class Perdita_Security {
 	/* ---------- 1. login rate limiting ---------- */
 
 	/**
-	 * The client IP for rate limiting. Defaults to REMOTE_ADDR, or the
-	 * visitor address a verified Cloudflare edge reports, and never trusts any
-	 * other forwarded header on its own. Sites behind a proxy or load balancer can
-	 * wire in the real client IP through the filter.
+	 * The client IP for login rate limiting: REMOTE_ADDR, the visitor
+	 * address a verified Cloudflare edge reports, or with Trust my proxy on,
+	 * the address a trusted proxy reported in X-Forwarded-For. Behind
+	 * Varnish, nginx, or a load balancer, turn on Trust my proxy under
+	 * Visitor addresses. The perdita_security_client_ip filter changes this
+	 * address only, never the firewall's or Forms'.
 	 *
 	 * @return string
 	 */
@@ -425,7 +431,7 @@ class Perdita_Security {
 		/**
 		 * Filter the resolved client IP used for login rate limiting.
 		 *
-		 * @param string $ip REMOTE_ADDR, or a verified Cloudflare visitor address (other forwarded headers are ignored).
+		 * @param string $ip REMOTE_ADDR, a verified Cloudflare visitor address, or with Trust my proxy on, the address a trusted proxy reported in X-Forwarded-For.
 		 */
 		$ip = apply_filters( 'perdita_security_client_ip', $ip );
 		return is_string( $ip ) ? trim( $ip ) : '';

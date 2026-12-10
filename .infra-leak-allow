@@ -1,0 +1,3 @@
+# One regex per line. With an entry here, you can push a "<path>:<line>" match past the infra-leak-guard pre-push hook.
+# I use the RFC 6598 shared address space in the proxy tests as test data, never as a private host.
+^tests/smoke-client-ip-proxy\.php:.*\b100\.64\.

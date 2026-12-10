@@ -297,6 +297,8 @@ class Perdita_Firewall_Config {
 			'ip_blocklist'   => array(),
 			'key'            => $enabled ? self::key() : '',
 			'cf_ranges'      => class_exists( 'Perdita_Client_IP' ) ? Perdita_Client_IP::cloudflare_ranges() : array(),
+			'trust_proxy'    => ! empty( $settings['trust_proxy'] ),
+			'proxy_ranges'   => class_exists( 'Perdita_Client_IP' ) ? Perdita_Client_IP::proxy_ranges() : array(),
 			'host'           => strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ),
 			'abspath'        => ABSPATH,
 			'content_dir'    => WP_CONTENT_DIR,
@@ -321,6 +323,8 @@ class Perdita_Firewall_Config {
 		$config['allowlist'] = Perdita_Firewall::parse_ranges( isset( $config['ip_allowlist'] ) ? (array) $config['ip_allowlist'] : array() );
 		$config['blocklist'] = Perdita_Firewall::parse_ranges( isset( $config['ip_blocklist'] ) ? (array) $config['ip_blocklist'] : array() );
 		$config['cf_ranges'] = Perdita_Firewall::parse_ranges( isset( $config['cf_ranges'] ) ? (array) $config['cf_ranges'] : array() );
+
+		$config['proxy_ranges'] = Perdita_Firewall::parse_ranges( isset( $config['proxy_ranges'] ) ? (array) $config['proxy_ranges'] : array() );
 		foreach ( array( 'allowlist', 'blocklist' ) as $list ) {
 			if ( ! $config[ $list ]['v4'] && ! $config[ $list ]['v6'] ) {
 				$config[ $list ] = array();

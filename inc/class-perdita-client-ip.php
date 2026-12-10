@@ -10,6 +10,15 @@
  * connection itself came from one of Cloudflare's published ranges, because
  * anyone can send the header straight to the origin.
  *
+ * Behind a proxy on the same server or network (Varnish, nginx, a load
+ * balancer), REMOTE_ADDR is that proxy's loopback or private address for
+ * every visitor. With the owner's "Trust my proxy" setting on (the
+ * trust_proxy key of perdita_security_settings, off by default), a request
+ * from a trusted proxy address takes the right-most X-Forwarded-For entry
+ * that isn't a trusted proxy too, never the left-most one, which a visitor
+ * can write. Perdita_Firewall::client_ip() keeps the same rule before
+ * WordPress loads, from the compiled config, and a test compares the two.
+ *
  * @package Perdita_Core
  */
 
@@ -92,7 +101,9 @@ class Perdita_Client_IP {
 	 */
 	public static function from_cloudflare() {
 		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
-		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) ) : '';
+		// Read the header the way the early firewall reads it, so both pick the
+		// same address. filter_var() below rejects anything but an address.
+		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with FILTER_VALIDATE_IP below.
 		if ( '' === $remote || '' === $header || false === filter_var( $header, FILTER_VALIDATE_IP ) ) {
 			return '';
 		}
@@ -106,7 +117,8 @@ class Perdita_Client_IP {
 
 	/**
 	 * The best address for this visitor: Cloudflare's report when it's
-	 * verified, else REMOTE_ADDR.
+	 * verified, then the address a trusted proxy reported (with Trust my
+	 * proxy on), else REMOTE_ADDR.
 	 *
 	 * @return string
 	 */
@@ -115,6 +127,217 @@ class Perdita_Client_IP {
 		if ( '' !== $cf ) {
 			return $cf;
 		}
+		$proxied = self::from_proxy();
+		if ( '' !== $proxied ) {
+			return $proxied;
+		}
 		return isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
+	}
+
+	/**
+	 * Most X-Forwarded-For entries Perdita reads, from the right.
+	 */
+	const MAX_HOPS = 32;
+
+	/**
+	 * Loopback and private ranges, where a proxy on this server or its
+	 * network connects from. Filter perdita_trusted_proxy_ranges to add a
+	 * host's own proxy or load balancer ranges. The firewall config compiles
+	 * the filtered list.
+	 *
+	 * @return string[] CIDR blocks.
+	 */
+	public static function proxy_ranges() {
+		$ranges = array(
+			'127.0.0.0/8',
+			'10.0.0.0/8',
+			'172.16.0.0/12',
+			'192.168.0.0/16',
+			'::1/128',
+			'fc00::/7',
+			'::ffff:127.0.0.0/104',
+			'::ffff:10.0.0.0/104',
+			'::ffff:172.16.0.0/108',
+			'::ffff:192.168.0.0/112',
+		);
+		/**
+		 * Proxy addresses whose X-Forwarded-For Perdita reads while Trust my
+		 * proxy is on.
+		 *
+		 * @param string[] $ranges CIDR blocks.
+		 */
+		return array_values( array_filter( (array) apply_filters( 'perdita_trusted_proxy_ranges', $ranges ), 'is_string' ) );
+	}
+
+	/**
+	 * Whether the owner turned on Trust my proxy.
+	 *
+	 * @return bool
+	 */
+	public static function trust_proxy() {
+		$settings = get_option( 'perdita_security_settings', array() );
+		return is_array( $settings ) && ! empty( $settings['trust_proxy'] );
+	}
+
+	/**
+	 * Whether an address falls inside any of the blocks.
+	 *
+	 * @param string   $ip    Address.
+	 * @param string[] $cidrs CIDR blocks.
+	 * @return bool
+	 */
+	public static function in_any( $ip, array $cidrs ) {
+		foreach ( $cidrs as $cidr ) {
+			if ( self::in_range( $ip, $cidr ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * One X-Forwarded-For entry as a bare address: "203.0.113.7",
+	 * "203.0.113.7:4431", "[2001:db8::7]" and "[2001:db8::7]:443" all give
+	 * the address. Anything else gives ''.
+	 *
+	 * @param string $hop Entry.
+	 * @return string
+	 */
+	public static function hop( $hop ) {
+		$hop = trim( (string) $hop );
+		if ( preg_match( '/^\[([0-9A-Fa-f:.]+)\](?::\d{1,5})?$/', $hop, $m ) || preg_match( '/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/', $hop, $m ) ) {
+			$hop = $m[1];
+		}
+		return false !== filter_var( $hop, FILTER_VALIDATE_IP ) ? $hop : '';
+	}
+
+	/**
+	 * The visitor address a trusted proxy reported. Pure PHP with no
+	 * WordPress call, the rule Perdita_Firewall::client_ip() repeats.
+	 *
+	 * REMOTE_ADDR has to be a trusted proxy. Perdita reads X-Forwarded-For
+	 * from the right, skips each trusted proxy address, and takes the first
+	 * address left: the one that connected to your proxies. When that hop
+	 * is a Cloudflare edge, CF-Connecting-IP names the visitor. An entry
+	 * Perdita can't read stops the walk, and so does a list of nothing but
+	 * proxy addresses, so the caller keeps REMOTE_ADDR.
+	 *
+	 * @param array    $server  $_SERVER or a copy with the same keys.
+	 * @param string[] $proxies Trusted proxy CIDR blocks.
+	 * @param string[] $cf      Cloudflare CIDR blocks.
+	 * @return string The address, or ''.
+	 */
+	public static function forwarded_for( array $server, array $proxies, array $cf ) {
+		$remote = isset( $server['REMOTE_ADDR'] ) ? trim( (string) $server['REMOTE_ADDR'] ) : '';
+		$header = isset( $server['HTTP_X_FORWARDED_FOR'] ) ? (string) $server['HTTP_X_FORWARDED_FOR'] : '';
+		if ( '' === $remote || '' === trim( $header ) || ! self::in_any( $remote, $proxies ) ) {
+			return '';
+		}
+		$hops = array_slice( explode( ',', $header ), -self::MAX_HOPS );
+		for ( $i = count( $hops ) - 1; $i >= 0; $i-- ) {
+			$hop = self::hop( $hops[ $i ] );
+			if ( '' === $hop ) {
+				return '';
+			}
+			if ( self::in_any( $hop, $proxies ) ) {
+				continue;
+			}
+			$visitor = isset( $server['HTTP_CF_CONNECTING_IP'] ) ? trim( (string) $server['HTTP_CF_CONNECTING_IP'] ) : '';
+			if ( '' !== $visitor && false !== filter_var( $visitor, FILTER_VALIDATE_IP ) && self::in_any( $hop, $cf ) ) {
+				return $visitor;
+			}
+			return $hop;
+		}
+		return '';
+	}
+
+	/**
+	 * The address a trusted proxy reported for this request, or '' when
+	 * Trust my proxy is off or no entry qualifies.
+	 *
+	 * @return string
+	 */
+	public static function from_proxy() {
+		if ( ! self::trust_proxy() ) {
+			return '';
+		}
+		return self::forwarded_for( self::server_vars(), self::proxy_ranges(), self::cloudflare_ranges() );
+	}
+
+	/**
+	 * The one address Perdita sees for every visitor, or ''. That's when
+	 * REMOTE_ADDR is a loopback, private, or trusted proxy address, the
+	 * request carries X-Forwarded-For, X-Real-IP, or Forwarded, and the
+	 * address in use is still REMOTE_ADDR.
+	 *
+	 * @param string|null $chosen The address the caller uses, such as
+	 *                            Perdita_Security::client_ip() after its
+	 *                            filter. Defaults to get().
+	 * @return string
+	 */
+	public static function shared_address( $chosen = null ) {
+		$server = self::server_vars();
+		$remote = isset( $server['REMOTE_ADDR'] ) ? trim( $server['REMOTE_ADDR'] ) : '';
+		if ( '' === $remote || ! self::in_any( $remote, self::proxy_ranges() ) ) {
+			return '';
+		}
+		if ( empty( $server['HTTP_X_FORWARDED_FOR'] ) && empty( $server['HTTP_X_REAL_IP'] ) && empty( $server['HTTP_FORWARDED'] ) ) {
+			return '';
+		}
+		$chosen = null === $chosen ? self::get() : trim( (string) $chosen );
+		return $chosen === $remote ? $remote : '';
+	}
+
+	/**
+	 * Whether this request carries X-Forwarded-For, the one header Trust my
+	 * proxy reads.
+	 *
+	 * @return bool
+	 */
+	public static function has_forwarded_for() {
+		$server = self::server_vars();
+		return ! empty( $server['HTTP_X_FORWARDED_FOR'] );
+	}
+
+	/**
+	 * Whether an allowlist entry for this address would let every visitor
+	 * through: a loopback address, or this request's REMOTE_ADDR when it
+	 * sits in a proxy range, with or without a proxy header. A TCP balancer
+	 * on a private address (an AWS NLB with IP targets, HAProxy in TCP mode)
+	 * sends no header, and Perdita can't tell it from an owner on the same
+	 * network. That owner can still type the address into the allowlist.
+	 *
+	 * @param string $ip Address.
+	 * @return bool
+	 */
+	public static function unsafe_to_allow( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( '' === $ip || self::in_any( $ip, array( '127.0.0.0/8', '::1/128', '::ffff:127.0.0.0/104' ) ) ) {
+			return true;
+		}
+		$server = self::server_vars();
+		$remote = isset( $server['REMOTE_ADDR'] ) ? trim( $server['REMOTE_ADDR'] ) : '';
+		return $ip === $remote && self::in_any( $remote, self::proxy_ranges() );
+	}
+
+	/**
+	 * The request values the proxy rules read, unslashed. Perdita sanitizes
+	 * REMOTE_ADDR and only trims the headers. With sanitize_text_field(),
+	 * Perdita would lose a whole header over one invalid UTF-8 byte, while
+	 * Perdita still reads every other entry in the firewall. Perdita checks a
+	 * header for presence only, or reads each entry through hop() or
+	 * filter_var().
+	 *
+	 * @return array
+	 */
+	private static function server_vars() {
+		$out = array();
+		foreach ( array( 'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED', 'HTTP_CF_CONNECTING_IP' ) as $key ) {
+			if ( isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
+				$value       = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated entry by entry, see above.
+				$out[ $key ] = 'REMOTE_ADDR' === $key ? sanitize_text_field( $value ) : trim( $value );
+			}
+		}
+		return $out;
 	}
 }
