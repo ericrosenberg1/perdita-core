@@ -85,16 +85,20 @@
  *                     'action' => 'block'|'allow'|'log', 'enabled' => bool ).
  *                     'allow' skips every built-in rule for the request.
  *
+ * No ABSPATH guard: auto_prepend_file runs this file before WordPress
+ * defines ABSPATH. The file holds the class and nothing else, so a direct
+ * request declares the class and runs no code. tests/smoke-security-firewall.php
+ * fails on any top-level statement beside the class.
+ *
+ * No class_exists() check either, so the file stays a pure declaration.
+ * Every include checks class_exists( 'Perdita_Firewall', false ) first
+ * instead: the generated bootstrap, Perdita_Firewall_Config::load_engine(),
+ * and the Security screen's exclusion parser. A bootstrap that names another
+ * copy's path (a cloned site, a renamed plugin folder) can declare the class
+ * first, and a second declaration is a fatal error on every request.
+ *
  * @package Perdita_Core
  */
-
-if ( ! defined( 'ABSPATH' ) && ! defined( 'PERDITA_FIREWALL_EARLY' ) ) {
-	exit;
-}
-
-if ( class_exists( 'Perdita_Firewall', false ) ) {
-	return;
-}
 
 class Perdita_Firewall {
 

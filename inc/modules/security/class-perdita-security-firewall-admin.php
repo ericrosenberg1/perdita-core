@@ -253,7 +253,9 @@ class Perdita_Security_Firewall_Admin {
 		} elseif ( is_array( $raw ) ) {
 			$items = $raw;
 		}
-		require_once __DIR__ . '/firewall/class-perdita-firewall.php';
+		if ( ! class_exists( 'Perdita_Firewall', false ) ) {
+			require_once __DIR__ . '/firewall/class-perdita-firewall.php';
+		}
 		$cats = array_keys( self::categories() );
 		$out  = array();
 		foreach ( $items as $item ) {
