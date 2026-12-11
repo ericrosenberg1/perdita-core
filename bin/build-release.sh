@@ -172,11 +172,7 @@ done
 # silently reaches nobody who already has it. Refuse to build that. Skipped
 # for --wporg, which publishes nothing to the update server.
 if [ "$wporg" != "1" ] && command -v curl >/dev/null 2>&1; then
-	live=""
-	for live_host in "$update_host" perdita.ericrosenberg.com; do
-		live="$(curl -fsS --max-time 20 "https://${live_host}/updates/${slug}.json" 2>/dev/null || true)"
-		[ -n "$live" ] && break
-	done
+	live="$(curl -fsS --max-time 20 "https://${update_host}/updates/${slug}.json" 2>/dev/null || true)"
 	if [ -n "$live" ]; then
 		live_version="$(printf '%s' "$live" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
 		if [ "$live_version" = "$version" ]; then
@@ -184,7 +180,7 @@ if [ "$wporg" != "1" ] && command -v curl >/dev/null 2>&1; then
 			ok "live manifest already advertises $version -- will verify bytes match before finishing"
 		fi
 	else
-		printf '\033[33m  warn\033[0m could not reach perdita.app or the old host, so the already-published check did not run\n'
+		printf '\033[33m  warn\033[0m could not reach perdita.app, so the already-published check did not run\n'
 		if [ "${PERDITA_ALLOW_UNVERIFIED_VERSION:-}" != "1" ]; then
 			die "no update host answered. Fix the network, or set PERDITA_ALLOW_UNVERIFIED_VERSION=1 to build anyway"
 		fi
