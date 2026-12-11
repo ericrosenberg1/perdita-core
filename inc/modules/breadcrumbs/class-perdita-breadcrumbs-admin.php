@@ -55,17 +55,6 @@ class Perdita_Breadcrumbs_Admin {
 	}
 
 	/**
-	 * Capability and nonce gate for every handler.
-	 *
-	 * @param string $action admin_post_* action.
-	 */
-	private function guard( $action ) {
-		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( $action ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
-		}
-	}
-
-	/**
 	 * Back to the screen with a message.
 	 *
 	 * @param string $msg Message.
