@@ -116,16 +116,6 @@ class Perdita_Core_Updater {
 	 */
 	private function manifest() {
 		$cached = get_transient( self::CACHE );
-		// A manifest cached by a build from before perdita.app names the old
-		// host, which the pin refuses, so the update would stay hidden until
-		// the cache expires. Only that exact retired host counts: a manifest
-		// naming any other host stays cached and refused by the pin.
-		if ( is_array( $cached ) && ! empty( $cached['download_url'] ) && is_string( $cached['download_url'] )
-			&& 'perdita.ericrosenberg.com' === wp_parse_url( $cached['download_url'], PHP_URL_HOST )
-			&& wp_parse_url( self::MANIFEST, PHP_URL_HOST ) !== 'perdita.ericrosenberg.com' ) {
-			delete_transient( self::CACHE );
-			$cached = false;
-		}
 		if ( false !== $cached ) {
 			return is_array( $cached ) ? $cached : array();
 		}

@@ -474,26 +474,14 @@ if ( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' ) ) 
 	$psx_hdr = get_file_data( PERDITA_CORE_FILE, array( 'uri' => 'Update URI' ) );
 	$ok( 'https://perdita.app/updates/perdita-core.json' === $psx_hdr['uri'], 'updater: the plugin header names the self-hosted channel in Update URI' );
 
-	// The move from perdita.ericrosenberg.com to perdita.app. This build pins packages to perdita.app.
-	// Installs that have not updated pin to the old host through their own MANIFEST constant.
-	$psx_old_pkg = 'https://perdita.ericrosenberg.com/updates/perdita-core-99.9.9-smoke.zip';
+	// The pin: this build accepts packages only from the host of its own manifest (perdita.app).
+	$psx_old_pkg = 'https://updates.example.org/updates/perdita-core-99.9.9-smoke.zip';
 	$psx_blank   = (object) array( 'checked' => array( $psx_base => '0.0.1' ), 'response' => array(), 'no_update' => array() );
 	$psx_new_manifest = array( 'version' => '99.9.9', 'download_url' => $psx_pkg, 'checksum' => $psx_good_sum, 'signature' => $psx_sign( '99.9.9', $psx_good_sum ) );
-	$psx_set( array_merge( $psx_new_manifest, array( 'download_url' => $psx_old_pkg ) ) );
-	$psx_manifest_http = function ( $pre, $args, $url ) use ( $psx_new_manifest ) {
-		if ( Perdita_Core_Updater::MANIFEST !== $url ) {
-			return $pre;
-		}
-		return array( 'headers' => array(), 'body' => wp_json_encode( $psx_new_manifest ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array() );
-	};
-	add_filter( 'pre_http_request', $psx_manifest_http, 5, 3 );
-	$psx_offered = $psx_updater->check( clone $psx_blank );
-	$ok( isset( $psx_offered->response[ $psx_base ] ) && $psx_pkg === $psx_offered->response[ $psx_base ]->package, 'move: a manifest cached by an older build (old host) is dropped and the update is offered from perdita.app' );
-	remove_filter( 'pre_http_request', $psx_manifest_http, 5 );
 	$psx_set( array_merge( $psx_new_manifest, array( 'download_url' => 'https://evil.example/perdita-core-99.9.9.zip' ) ) );
 	$psx_offered = $psx_updater->check( clone $psx_blank );
 	$ok( empty( $psx_offered->response[ $psx_base ] ) && 'https://evil.example/perdita-core-99.9.9.zip' === get_transient( Perdita_Core_Updater::CACHE )['download_url'], 'move: a manifest naming any other host is still refused by the pin, and is not refetched' );
-	$ok( false === $psx_updater->verify_download( false, $psx_old_pkg, null ), 'move: this build does not treat a package on the old host as ours (an old install pins to the old host itself)' );
+	$ok( false === $psx_updater->verify_download( false, $psx_old_pkg, null ), 'move: this build does not treat a package on a foreign host as ours' );
 
 	// Background auto-updates follow the owner's Plugins-screen setting, so
 	// the Plugins screen is never told the setting is forced (0.19.7-beta).
