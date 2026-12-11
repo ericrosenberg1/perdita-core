@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.40-beta
+Stable tag: 0.19.41-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,9 @@ With the MCP module, you open an authenticated API on your own site to an AI cli
 Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
+
+= 0.19.41-beta =
+* Maintenance release, in lock step with the Perdita theme and Perdita Pro. We changed nothing in Core.
 
 = 0.19.40-beta =
 * Security: when an AI client sends a bad connect request, Perdita shows an error page on your site and never sends the visitor to the client's address before you click Allow or Deny.
