@@ -326,11 +326,27 @@ final class Perdita_Core {
 	 * Agreement is version_compare() equality: "0.18.0-alpha" and
 	 * "0.18.0" are different builds, not the same version.
 	 *
+	 * A piece named by the perdita_version_drift_exempt filter stays out of
+	 * the comparison. Perdita Pro names itself when its license expired and
+	 * it sits behind the others: such a site takes theme and Core updates and
+	 * no Pro updates, so the warning could never clear.
+	 *
 	 * @param array $versions Optional replacement for versions(), for tests.
 	 * @return array slug => version when out of step, else empty.
 	 */
 	public static function version_drift( array $versions = array() ) {
 		$v = $versions ? $versions : self::versions();
+		/**
+		 * Pieces to leave out of the lock-step comparison.
+		 *
+		 * @param string[] $exempt Slugs to skip: theme, core, or pro.
+		 * @param array    $v      slug => version for every installed piece.
+		 */
+		foreach ( (array) apply_filters( 'perdita_version_drift_exempt', array(), $v ) as $slug ) {
+			if ( is_string( $slug ) ) {
+				unset( $v[ $slug ] );
+			}
+		}
 		if ( count( $v ) < 2 ) {
 			return array();
 		}

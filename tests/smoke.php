@@ -111,6 +111,23 @@ $ok( $__vd === Perdita_Core::version_drift( $__vd ), 'lock step: version_drift()
 $ok( array() === Perdita_Core::version_drift( array( 'theme' => '1.0.0', 'core' => '1.0.0', 'pro' => '1.0.0' ) ), 'lock step: matching versions are no drift' );
 $ok( array() === Perdita_Core::version_drift( array( 'core' => '0.18.0-alpha' ) ), 'lock step: a lone piece can never be out of step' );
 $ok( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) === Perdita_Core::version_drift( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) ), 'lock step: an -alpha suffix is a different build, not the same version' );
+// A221: a piece the perdita_version_drift_exempt filter names stays out of
+// the comparison. Perdita Pro names itself when its license expired and it
+// fell behind, since such a site takes no Pro updates.
+$__vd_exempt = function ( $exempt ) {
+	$exempt[] = 'pro';
+	return $exempt;
+};
+$__vd_behind = array( 'theme' => '9.9.1', 'core' => '9.9.1', 'pro' => '9.9.0' );
+$ok( $__vd_behind === Perdita_Core::version_drift( $__vd_behind ), 'lock step: a Pro behind the others is drift with no exemption' );
+add_filter( 'perdita_version_drift_exempt', $__vd_exempt );
+$ok( array() === Perdita_Core::version_drift( $__vd_behind ), 'lock step: an exempt Pro behind a matching theme and Core is no drift' );
+$ok( array( 'theme' => '9.9.1', 'core' => '9.9.0' ) === Perdita_Core::version_drift( array( 'theme' => '9.9.1', 'core' => '9.9.0', 'pro' => '9.8.0' ) ), 'lock step: a theme and Core that disagree still warn beside an exempt Pro' );
+remove_filter( 'perdita_version_drift_exempt', $__vd_exempt );
+add_filter( 'perdita_version_drift_exempt', '__return_false' );
+$ok( $__vd_behind === Perdita_Core::version_drift( $__vd_behind ), 'lock step: a junk exempt answer changes nothing' );
+remove_filter( 'perdita_version_drift_exempt', '__return_false' );
+unset( $__vd_exempt, $__vd_behind );
 ob_start();
 perdita_core_render_version_notice( array( 'theme' => '0.18.0-alpha', 'core' => '0.17.1-alpha' ) );
 $__vd_html = ob_get_clean();
