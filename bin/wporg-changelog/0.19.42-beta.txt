@@ -1,0 +1,1 @@
+* Maintenance release. Tested up to WordPress 7.2.
