@@ -15,6 +15,17 @@ defined( 'ABSPATH' ) || exit;
 class Perdita_SEO_Admin {
 
 	/**
+	 * The one tag a verification box keeps: the meta tag a search console
+	 * hands out, with its name and content.
+	 */
+	const VERIFY_TAG = array(
+		'meta' => array(
+			'name'    => true,
+			'content' => true,
+		),
+	);
+
+	/**
 	 * SEO store.
 	 *
 	 * @var Perdita_SEO_Store
@@ -131,7 +142,7 @@ class Perdita_SEO_Admin {
 	 * Print the tab strip, marking the current screen.
 	 */
 	private function nav() {
-		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'perdita-seo'; // phpcs:ignore WordPress.Security.NonceVerification
+		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'perdita-seo'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- picks which tab to highlight, changes no data.
 		echo '<nav class="nav-tab-wrapper" style="margin-bottom:16px;">';
 		foreach ( $this->tabs() as $slug => $label ) {
 			printf(
@@ -503,7 +514,7 @@ class Perdita_SEO_Admin {
 		$this->form_open( 'perdita_seo_tools' );
 
 		echo '<h2>robots.txt</h2>';
-		if ( file_exists( ABSPATH . 'robots.txt' ) ) {
+		if ( file_exists( Perdita_Core::site_root() . 'robots.txt' ) ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Your site root has a physical robots.txt file. The web server serves that file directly, so you need to remove it before Perdita can use what you save here.', 'perdita-core' ) . '</p></div>';
 		}
 		$current = (string) $this->store->get( 'robots_txt' );
@@ -558,7 +569,7 @@ class Perdita_SEO_Admin {
 		}
 		// wporg-strip:start
 		if ( ! Perdita_Core::is_directory_build() ) {
-			return $other_seo_active && wp_is_writable( ABSPATH . $name )
+			return $other_seo_active && wp_is_writable( Perdita_Core::site_root() . $name )
 				/* translators: 1: file name, 2: plugin name. */
 				? sprintf( __( 'Your site root has a physical %1$s file that %2$s wrote, and visitors get that file instead of Perdita\'s. Perdita deletes the file for you once no other SEO plugin is active.', 'perdita-core' ), $name, $generator )
 				/* translators: 1: file name, 2: plugin name. */
@@ -722,7 +733,7 @@ class Perdita_SEO_Admin {
 	 * @return array slug => row.
 	 */
 	private function read_groups( $key, array $slugs, array $fields ) {
-		$raw = isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized field by field below.
+		$raw = isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'wp_strip_all_tags' ) : array();
 		$out = array();
 		foreach ( $slugs as $slug ) {
 			$row   = isset( $raw[ $slug ] ) && is_array( $raw[ $slug ] ) ? $raw[ $slug ] : array();
@@ -755,17 +766,19 @@ class Perdita_SEO_Admin {
 	 */
 	public function save_titles() {
 		$this->guard( 'perdita_seo_titles' );
-		$schema_type_in = wp_unslash( $_POST['schema_type'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked against an allow list on this line.
+		// Templates go through wp_strip_all_tags(), not sanitize_text_field(),
+		// whose %XX octet strip would eat "%ca" out of %category%.
+		$schema_type_in = sanitize_text_field( wp_unslash( $_POST['schema_type'] ?? '' ) ); // Mixed case (Organization, Person), so not sanitize_key().
 		$this->store->save(
 			array(
-				'title_template'      => Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['title_template'] ?? '' ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
+				'title_template'      => Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['title_template'] ?? '' ) ) ),
 				'separator'           => sanitize_text_field( wp_unslash( $_POST['separator'] ?? '-' ) ),
-				'home_title'          => Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['home_title'] ?? '' ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
+				'home_title'          => Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['home_title'] ?? '' ) ) ),
 				'home_description'    => sanitize_textarea_field( wp_unslash( $_POST['home_description'] ?? '' ) ),
 				'default_description' => sanitize_textarea_field( wp_unslash( $_POST['default_description'] ?? '' ) ),
-				'archive_title'       => Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['archive_title'] ?? '' ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
-				'search_title'        => Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['search_title'] ?? '' ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
-				'404_title'           => Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['404_title'] ?? '' ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
+				'archive_title'       => Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['archive_title'] ?? '' ) ) ),
+				'search_title'        => Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['search_title'] ?? '' ) ) ),
+				'404_title'           => Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['404_title'] ?? '' ) ) ),
 				'schema_type'         => in_array( $schema_type_in, array( 'Organization', 'Person' ), true ) ? $schema_type_in : 'Organization',
 				'org_name'            => sanitize_text_field( wp_unslash( $_POST['org_name'] ?? '' ) ),
 				'org_logo_id'         => absint( $_POST['org_logo_id'] ?? 0 ),
@@ -781,8 +794,8 @@ class Perdita_SEO_Admin {
 	 */
 	public function save_robots() {
 		$this->guard( 'perdita_seo_robots' );
-		$attachments_in = wp_unslash( $_POST['attachments'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked against an allow list on this line.
-		$preview_in     = wp_unslash( $_POST['max_image_preview'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked against an allow list on this line.
+		$attachments_in = sanitize_key( wp_unslash( $_POST['attachments'] ?? '' ) );
+		$preview_in     = sanitize_key( wp_unslash( $_POST['max_image_preview'] ?? '' ) );
 		$this->store->save(
 			array(
 				'noindex'           => array(
@@ -795,9 +808,9 @@ class Perdita_SEO_Admin {
 				),
 				'noindex_paginated' => ! empty( $_POST['noindex_paginated'] ),
 				'attachments'       => in_array( $attachments_in, array( 'noindex', 'redirect' ), true ) ? $attachments_in : 'redirect',
-				'max_snippet'       => max( -1, (int) wp_unslash( $_POST['max_snippet'] ?? -1 ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cast to int on this line.
+				'max_snippet'       => max( -1, intval( wp_unslash( $_POST['max_snippet'] ?? -1 ) ) ),
 				'max_image_preview' => in_array( $preview_in, array( 'none', 'standard', 'large' ), true ) ? $preview_in : 'large',
-				'max_video_preview' => max( -1, (int) wp_unslash( $_POST['max_video_preview'] ?? -1 ) ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cast to int on this line.
+				'max_video_preview' => max( -1, intval( wp_unslash( $_POST['max_video_preview'] ?? -1 ) ) ),
 				'post_types'        => $this->read_groups( 'pt', array_keys( $this->post_types() ), array( 'noindex' ) ),
 				'taxonomies'        => $this->read_groups( 'tax', array_keys( $this->taxonomies() ), array( 'noindex' ) ),
 			)
@@ -810,7 +823,7 @@ class Perdita_SEO_Admin {
 	 */
 	public function save_social() {
 		$this->guard( 'perdita_seo_social' );
-		$twitter_card_in = wp_unslash( $_POST['twitter_card'] ?? '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked against an allow list on this line.
+		$twitter_card_in = sanitize_key( wp_unslash( $_POST['twitter_card'] ?? '' ) );
 		$this->store->save(
 			array(
 				'twitter_card'     => in_array( $twitter_card_in, array( 'summary', 'summary_large_image' ), true ) ? $twitter_card_in : 'summary_large_image',
@@ -835,9 +848,10 @@ class Perdita_SEO_Admin {
 		$this->guard( 'perdita_seo_webmaster' );
 		$patch = array();
 		foreach ( array( 'verify_google', 'verify_bing', 'verify_pinterest', 'verify_yandex', 'verify_baidu' ) as $key ) {
-			// The store's sanitizer pulls the token out of a pasted tag, so
-			// the raw value goes through unslashed but otherwise untouched.
-			$patch[ $key ] = Perdita_SEO_Store::sanitize_verification( wp_unslash( $_POST[ $key ] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_verification() is the sanitizer.
+			// The store's sanitizer pulls the token out of a pasted meta tag,
+			// so wp_kses() keeps that one tag (name and content only) and
+			// strips everything else before it gets there.
+			$patch[ $key ] = Perdita_SEO_Store::sanitize_verification( wp_kses( wp_unslash( $_POST[ $key ] ?? '' ), self::VERIFY_TAG ) );
 		}
 		$this->store->save( $patch );
 		$this->redirect( 'perdita-seo-webmaster', __( 'Verification tokens saved.', 'perdita-core' ) );

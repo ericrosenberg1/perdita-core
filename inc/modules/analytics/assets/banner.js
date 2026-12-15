@@ -7,11 +7,10 @@
  * choice) and marked the result on <html data-perdita-consent>.
  *
  * Accept stores the choice for a year and grants analytics (plus the ad
- * signals when the site turned them on). If this page's page_view has not
- * gone out granted yet, which is every opt-in first visit, it also resends
- * it, because GA4 does not report one sent while denied. A page-level flag
- * (perditaAnalytics.pvGranted, set by the bootstrap and here) makes sure
- * that happens at most once per page, however often the visitor switches.
+ * signals when the site turned them on). When Google's tag hasn't loaded on
+ * this page yet (opt-in before Accept, or a stored opt out), the first Accept
+ * loads it and runs config, which sends the page_view granted, once per page
+ * however often the visitor switches (the bootstrap's perditaAnalytics.grant()).
  * Decline (or Opt out) stores a denied choice and turns every signal off.
  *
  * Once a choice is stored, a small Cookie Preferences button reopens the
@@ -132,9 +131,10 @@
 		var gtag = gtagSafe();
 		writeCookie( COOKIE, choice );
 		gtag( 'consent', 'update', signals( choice ) );
-		if ( 'granted' === choice && cfg.id && true !== cfg.pvGranted ) {
-			gtag( 'event', 'page_view' );
-			cfg.pvGranted = true;
+		// The first Accept on a page without Google's tag loads it and runs
+		// config, which sends this page_view granted (cfg.grant()).
+		if ( 'granted' === choice && typeof cfg.grant === 'function' ) {
+			cfg.grant();
 		}
 		root.setAttribute( 'data-perdita-consent', choice );
 		close();

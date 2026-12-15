@@ -1,0 +1,7 @@
+* Requires WordPress 6.9. The page cache and CDN rewrite use WordPress's template output buffer and open none of their own.
+* Analytics loads Google's tag only after consent when you ask for consent first.
+* Moved the firewall's block list, rate limits, country, and custom rules out of this plugin.
+* The CDN option serves images, fonts, and media only.
+* The firewall log cleans every field and never records a cookie value.
+* Root files go in the WordPress home folder, and Perdita sanitizes more request values.
+* A backup or restore puts PHP's time limit back when it finishes.

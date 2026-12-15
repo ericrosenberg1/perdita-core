@@ -60,7 +60,7 @@ class Perdita_Switch_Backups {
 	 */
 	public static function display_dir() {
 		$dir  = wp_normalize_path( self::dir() );
-		$root = wp_normalize_path( trailingslashit( ABSPATH ) );
+		$root = Perdita_Core::site_root();
 		return 0 === strpos( $dir, $root ) ? substr( $dir, strlen( $root ) ) : $dir;
 	}
 

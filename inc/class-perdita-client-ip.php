@@ -101,9 +101,9 @@ class Perdita_Client_IP {
 	 */
 	public static function from_cloudflare() {
 		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) : '';
-		// Read the header the way the early firewall reads it, so both pick the
-		// same address. filter_var() below rejects anything but an address.
-		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with FILTER_VALIDATE_IP below.
+		// header_text() keeps the firewall's verdict on a bad byte, and
+		// filter_var() below rejects anything but an address.
+		$header = isset( $_SERVER['HTTP_CF_CONNECTING_IP'] ) && is_string( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ? trim( sanitize_text_field( filter_var( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ), FILTER_CALLBACK, self::HEADER_FILTER ) ) ) : '';
 		if ( '' === $remote || '' === $header || false === filter_var( $header, FILTER_VALIDATE_IP ) ) {
 			return '';
 		}
@@ -138,6 +138,12 @@ class Perdita_Client_IP {
 	 * Most X-Forwarded-For entries Perdita reads, from the right.
 	 */
 	const MAX_HOPS = 32;
+
+	/**
+	 * filter_var() options that run header_text() on an address header
+	 * before sanitize_text_field() sees it.
+	 */
+	const HEADER_FILTER = array( 'options' => array( __CLASS__, 'header_text' ) );
 
 	/**
 	 * Loopback and private ranges, where a proxy on this server or its
@@ -321,12 +327,11 @@ class Perdita_Client_IP {
 	}
 
 	/**
-	 * The request values the proxy rules read, unslashed. Perdita sanitizes
-	 * REMOTE_ADDR and only trims the headers. With sanitize_text_field(),
-	 * Perdita would lose a whole header over one invalid UTF-8 byte, while
-	 * Perdita still reads every other entry in the firewall. Perdita checks a
-	 * header for presence only, or reads each entry through hop() or
-	 * filter_var().
+	 * The request values the proxy rules read, unslashed and run through
+	 * sanitize_text_field(). header_text() goes first so one invalid UTF-8
+	 * byte spoils only its own entry, the way the firewall reads it, rather
+	 * than emptying the whole header. Perdita checks a header for presence
+	 * only, or reads each entry through hop() or filter_var().
 	 *
 	 * @return array
 	 */
@@ -334,10 +339,24 @@ class Perdita_Client_IP {
 		$out = array();
 		foreach ( array( 'REMOTE_ADDR', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_FORWARDED', 'HTTP_CF_CONNECTING_IP' ) as $key ) {
 			if ( isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ) {
-				$value       = wp_unslash( $_SERVER[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated entry by entry, see above.
-				$out[ $key ] = 'REMOTE_ADDR' === $key ? sanitize_text_field( $value ) : trim( $value );
+				$out[ $key ] = trim( sanitize_text_field( filter_var( wp_unslash( $_SERVER[ $key ] ), FILTER_CALLBACK, self::HEADER_FILTER ) ) );
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * An address header with every byte an address never holds (non-ASCII,
+	 * "<", ">", and "%") swapped for "?". sanitize_text_field() would empty
+	 * the whole header over one invalid UTF-8 byte and strip tags and %XX
+	 * octets, so "203.0.113.9<x>" could pass as an address the firewall
+	 * refuses. A "?" keeps that entry invalid and leaves the rest as sent.
+	 * The reads call it through filter_var() and HEADER_FILTER.
+	 *
+	 * @param string $value Unslashed header value.
+	 * @return string
+	 */
+	public static function header_text( $value ) {
+		return (string) preg_replace( '/[\x80-\xFF<>%]/', '?', (string) $value );
 	}
 }

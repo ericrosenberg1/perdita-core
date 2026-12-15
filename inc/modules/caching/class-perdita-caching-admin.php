@@ -800,7 +800,13 @@ class Perdita_Caching_Admin {
 						<td>
 							<label>
 								<input type="checkbox" name="cdn_enabled" value="1" <?php checked( $s['cdn_enabled'] ); ?> />
-								<?php esc_html_e( 'Load stylesheets, scripts, images, and fonts from a CDN', 'perdita-core' ); ?>
+								<?php
+								if ( Perdita_Core::is_directory_build() ) {
+									esc_html_e( 'Load images, fonts, and media from a CDN', 'perdita-core' );
+								} else {
+									esc_html_e( 'Load stylesheets, scripts, images, and fonts from a CDN', 'perdita-core' );
+								}
+								?>
 							</label>
 							<p class="description"><?php esc_html_e( 'Set your CDN to pull from this site first. You still get files from this site on admin screens, in previews, and in the Customizer.', 'perdita-core' ); ?></p>
 						</td>

@@ -421,7 +421,7 @@ $ok( 1 === substr_count( $__an_out, '<script' ), 'analytics: the bootstrap print
 $__an_js = $__an_out . file_get_contents( PERDITA_CORE_DIR . 'inc/modules/analytics/assets/banner.js' );
 $ok( ! preg_match( "/ad_(storage|user_data|personalization)\s*:\s*'granted'/", $__an_js ), 'analytics: neither the bootstrap nor the banner hard-codes a granted ad signal' );
 $ok( false !== strpos( $__an_out, '"adSignals":false' ), 'analytics: ad signals stay off unless the site turns them on' );
-$ok( false !== strpos( $__an_js, "gtag( 'event', 'page_view' )" ), 'analytics: Accept on the banner resends the page_view' );
+$ok( false !== strpos( $__an_js, 'cfg.grant()' ) && false === strpos( $__an_js, "gtag( 'event', 'page_view' )" ), 'analytics: Accept on the banner loads the tag through cfg.grant(), whose config sends the page_view, and never sends a page_view of its own' );
 update_option( Perdita_Analytics::OPTION, array( 'measurement_id' => 'G-SMOKE123', 'respect_dnt' => false ) );
 $ok( false !== strpos( $__an_head(), '"respectDnt":false' ), 'analytics: switching DNT respect off reaches the bootstrap' );
 update_option( Perdita_Analytics::OPTION, array( 'measurement_id' => '' ) );

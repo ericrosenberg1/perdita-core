@@ -1,7 +1,7 @@
 <?php
 /**
  * MCP (Model Context Protocol) server: the JSON-RPC endpoint, the WordPress
- * tool implementations, and the free-tier API key storage/validation.
+ * tool implementations, and the static API key storage/validation.
  *
  * WHAT THIS IS: MCP (https://modelcontextprotocol.io) is Anthropic's open
  * protocol for connecting AI chat clients (Claude Desktop, claude.ai,
@@ -34,7 +34,7 @@
  * what that Contributor could do by logging into wp-admin directly. There is
  * no separate, more-permissive "MCP capability" model bolted on top.
  *
- * FREE-TIER AUTH vs PRO OAUTH: this file ships the free-tier mechanism, a
+ * API KEY vs OAUTH: this file ships the API key mechanism, a
  * single static bearer token ("API key") generated in wp-admin, stored only
  * as a one-way hash (never reversibly encrypted, because Perdita itself
  * never needs to read it back, only compare it, exactly like a password).
@@ -147,7 +147,7 @@ class Perdita_MCP {
 	 * codebase already uses for a module made of more than one collaborating
 	 * class (e.g. the built-in SEO module's boot closure in
 	 * class-perdita.php wires Perdita_SEO alongside Perdita_SEO_Admin). This
-	 * does not change any free-tier API key behavior in this file: it only
+	 * does not change any static API key behavior in this file: it only
 	 * makes the OAuth module reachable at all, since nothing else loads its
 	 * file.
 	 *
@@ -610,7 +610,7 @@ class Perdita_MCP {
 	 * chokepoint every request's identity flows through, checked in two
 	 * steps:
 	 *
-	 *   (a) Compare against the stored free-tier API key hash
+	 *   (a) Compare against the stored static API key hash
 	 *       (constant-time via hash_equals(), never `===`, since a
 	 *       timing-based comparison could let an attacker learn the hash
 	 *       byte-by-byte). A match returns the WP user ID the key was bound
@@ -651,14 +651,10 @@ class Perdita_MCP {
 		}
 
 		/**
-		 * Validate an OAuth-issued MCP access token (Phase 2 extension point).
+		 * Validate an OAuth-issued MCP access token. Perdita_MCP_OAuth, the
+		 * one-click connect server in this plugin, hooks this.
 		 *
-		 * Nothing hooks this filter in the free tier shipped here. A future
-		 * Phase 2 module (a full OAuth 2.1 authorization server, used for a
-		 * one-click "Connect" experience from clients like claude.ai's
-		 * Connectors panel) hooks this to validate its own tokens.
-		 *
-		 * @param int|false $result WP user ID on success, false to indicate "not authenticated" (default: false, since nothing hooks this yet).
+		 * @param int|false $result WP user ID on success, false to indicate "not authenticated".
 		 * @param string    $token  The raw bearer token.
 		 */
 		$oauth_user_id = apply_filters( 'perdita_mcp_validate_oauth_token', false, $token );
@@ -802,7 +798,7 @@ class Perdita_MCP {
 	/**
 	 * Check whether the current client IP has exceeded a rate-limit cap.
 	 * Generic across counters: pass this class's own RATE_LIMIT_PREFIX/MAX
-	 * for the free-tier auth-failure limiter, or a different prefix/max for
+	 * for the API key auth-failure limiter, or a different prefix/max for
 	 * an independent limiter (e.g. Perdita_MCP_OAuth's registration or
 	 * token-endpoint counters).
 	 *
@@ -1101,9 +1097,8 @@ class Perdita_MCP {
 	 * into both input schemas.
 	 *
 	 * This server never writes these itself. It hands them to the
-	 * perdita_seo_update_post_fields action, which Perdita Pro's SEO module
-	 * listens on, so a site without Pro accepts the arguments and stores
-	 * nothing rather than failing the whole call.
+	 * perdita_seo_update_post_fields action for any SEO plugin that stores
+	 * per-post fields, and the tools list them only while one listens.
 	 *
 	 * @return array Property definitions, keyed by argument name.
 	 */
@@ -1273,8 +1268,8 @@ class Perdita_MCP {
 		 * Store SEO fields sent through the MCP server with a post.
 		 *
 		 * Only the keys the caller provided are present, already unslashed
-		 * and sanitized. Perdita Pro's SEO module is the listener that makes
-		 * this do anything; core accepts the fields and drops them.
+		 * and sanitized. The tools accept these fields only while something
+		 * listens here.
 		 *
 		 * @param int   $post_id Post id.
 		 * @param array $fields  Provided SEO fields.

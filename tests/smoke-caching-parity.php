@@ -349,13 +349,19 @@ $cpar_capture = static function ( $file, $body, array $props = array() ) use ( $
 	) as $name => $value ) {
 		$cpar_p( $name )->setValue( $cpar_cache, $value );
 	}
-	ob_start(); // Swallows what write_buffer() sends to the "browser".
-	ob_start(); // The capture buffer.
 	$cpar_p( 'buffering' )->setValue( $cpar_cache, true );
-	$cpar_p( 'buffer_level' )->setValue( $cpar_cache, ob_get_level() );
-	echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-	$cpar_cache->write_buffer();
-	return (string) ob_get_clean();
+	// A page arrives through capture_page(), a feed through capture_feed(),
+	// and both hand the body to settle().
+	if ( empty( $props['is_feed_request'] ) ) {
+		return (string) $cpar_cache->capture_page( $body );
+	}
+	$cpar_settle = new ReflectionMethod( 'Perdita_Caching', 'settle' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$cpar_settle->setAccessible( true );
+	}
+	$cpar_p( 'buffering' )->setValue( $cpar_cache, false );
+	$cpar_settle->invoke( $cpar_cache, $body );
+	return (string) $body;
 };
 
 $cpar_set(

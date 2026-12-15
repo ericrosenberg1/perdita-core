@@ -201,7 +201,9 @@ class Perdita_Forms_Admin {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			return;
 		}
-		$in     = isset( $_POST['df'] ) ? wp_unslash( $_POST['df'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized field by field below.
+		// sanitize_textarea_field() keeps the email body's line breaks, and
+		// each one-line field below runs through sanitize_text_field() too.
+		$in     = isset( $_POST['df'] ) && is_array( $_POST['df'] ) ? map_deep( wp_unslash( $_POST['df'] ), 'sanitize_textarea_field' ) : array();
 		$fields = array();
 		$used   = array();
 		if ( ! empty( $in['fields'] ) && is_array( $in['fields'] ) ) {
@@ -279,7 +281,6 @@ class Perdita_Forms_Admin {
 		$site     = isset( $s['turnstile_site_key'] ) ? (string) $s['turnstile_site_key'] : '';
 		$has_secret = ! empty( $s['turnstile_secret_key'] );
 		echo '<div class="wrap"><h1>' . esc_html__( 'Spam Protection', 'perdita-core' ) . '</h1>';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
@@ -315,7 +316,7 @@ class Perdita_Forms_Admin {
 		if ( ! empty( $_POST['turnstile_secret_clear'] ) ) {
 			unset( $s['turnstile_secret_key'] );
 		} else {
-			$secret = isset( $_POST['turnstile_secret_key'] ) && is_string( $_POST['turnstile_secret_key'] ) ? trim( wp_unslash( $_POST['turnstile_secret_key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- API secret, kept verbatim so no character is stripped, then encrypted by Perdita_Crypto::encrypt() a few lines below.
+			$secret = isset( $_POST['turnstile_secret_key'] ) ? sanitize_text_field( wp_unslash( $_POST['turnstile_secret_key'] ) ) : '';
 			if ( '' !== $secret ) {
 				$s['turnstile_secret_key'] = Perdita_Crypto::encrypt( $secret );
 			}
@@ -337,8 +338,8 @@ class Perdita_Forms_Admin {
 			return;
 		}
 		$forms = get_posts( array( 'post_type' => Perdita_Forms::CPT, 'numberposts' => -1, 'post_status' => 'publish' ) );
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$fid   = isset( $_GET['form'] ) ? (int) $_GET['form'] : ( $forms ? $forms[0]->ID : 0 );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- picks which form's entries to list, changes no data.
+		$fid   = isset( $_GET['form'] ) ? absint( wp_unslash( $_GET['form'] ) ) : ( $forms ? $forms[0]->ID : 0 );
 		echo '<div class="wrap"><h1>' . esc_html__( 'Form entries', 'perdita-core' ) . '</h1>';
 		if ( ! $forms ) {
 			echo '<p>' . esc_html__( 'No forms yet.', 'perdita-core' ) . '</p></div>';
@@ -353,8 +354,8 @@ class Perdita_Forms_Admin {
 		echo '</select> <button class="button">' . esc_html__( 'View', 'perdita-core' ) . '</button></form><br />';
 
 		$per_page = 50;
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$paged    = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a page number for the list, changes no data.
+		$paged    = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 		$total    = $fid ? Perdita_Forms::entry_count( $fid ) : 0;
 		$entries  = $fid ? Perdita_Forms::entries( $fid, $per_page, ( $paged - 1 ) * $per_page ) : array();
 		if ( ! $entries ) {

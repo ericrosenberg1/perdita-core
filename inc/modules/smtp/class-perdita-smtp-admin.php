@@ -260,7 +260,7 @@ class Perdita_SMTP_Admin {
 				'username'        => isset( $_POST['username'] ) ? sanitize_text_field( wp_unslash( $_POST['username'] ) ) : '',
 				// Do not sanitize a password through text filters, that can corrupt it.
 				// It is treated as an opaque secret and encrypted in sanitize().
-				'password_plain'  => isset( $_POST['password'] ) ? (string) wp_unslash( $_POST['password'] ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- opaque secret, encrypted in sanitize(), never echoed.
+				'password_plain'  => isset( $_POST['password'] ) && is_string( $_POST['password'] ) ? wp_unslash( $_POST['password'] ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- an SMTP password, kept byte for byte: sanitize_text_field() would strip "<", "%XX", and spaces a mail server accepts. Perdita_Crypto::encrypt() stores it encrypted, the form never prints it, and only PHPMailer gets it, decrypted at send time.
 				'remove_password' => ! empty( $_POST['remove_password'] ),
 			),
 			Perdita_SMTP::settings()

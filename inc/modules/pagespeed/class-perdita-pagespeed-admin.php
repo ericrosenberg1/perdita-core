@@ -97,7 +97,7 @@ class Perdita_Pagespeed_Admin {
 		// through a text sanitizer (which can corrupt a token), and encrypt
 		// it immediately in Perdita_Pagespeed::sanitize().
 		$raw = array(
-			'api_key'        => isset( $_POST['api_key'] ) ? (string) wp_unslash( $_POST['api_key'] ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- opaque secret, encrypted in sanitize(), never echoed.
+			'api_key'        => isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['api_key'] ) ) : '',
 			'remove_api_key' => ! empty( $_POST['remove_api_key'] ),
 		);
 
@@ -153,7 +153,7 @@ class Perdita_Pagespeed_Admin {
 		$has_key  = '' !== (string) $s['api_key'];
 
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only notice flags from a redirect, no state change.
-		$saved = isset( $_GET['perdita_saved'] ) && '1' === $_GET['perdita_saved'];
+		$saved = isset( $_GET['perdita_saved'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_saved'] ) );
 		$ran   = isset( $_GET['perdita_psi_ran'] ) ? sanitize_key( wp_unslash( $_GET['perdita_psi_ran'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		?>

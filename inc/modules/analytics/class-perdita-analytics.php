@@ -3,13 +3,16 @@
  * Analytics module: Google Analytics 4 and cookie consent with Consent Mode v2.
  *
  * Two consent models. Opt-in (the default): every storage type starts denied,
- * and analytics storage turns on only when the visitor agrees, from a stored
- * choice in the perdita_consent cookie (applied before the page_view goes
- * out) or by clicking Accept on the banner (which then resends that page's
- * page_view). Opt-out: analytics storage starts granted and the banner offers
- * an opt out. In both, Global Privacy Control always keeps analytics off, and
- * so does Do Not Track when the site respects it, and then the banner is not
- * shown. Ad signals follow analytics only when the site turns them on.
+ * and Google's tag loads only when the visitor agrees, from a stored choice
+ * in the perdita_consent cookie (tag and config at page load) or by clicking
+ * Accept on the banner (tag and config on that page view, no reload). Until
+ * then the page sends nothing to Google. Opt-out: analytics storage starts
+ * granted, gtag.js loads with the page, and the banner offers an opt out. A
+ * stored opt out loads nothing from Google. In both, Global Privacy Control
+ * always keeps analytics off and loads nothing from Google, and so does Do
+ * Not Track when the site respects it, and then the banner is not shown.
+ * The bootstrap adds Google's loader in the browser, never PHP, because a
+ * cached page can't know the visitor's choice. Ad signals follow analytics only when the site turns them on.
  *
  * The consent layer runs for Perdita's own GA4 tag, or, with "manage consent
  * for other Google tags" on, for any gtag on the page (Site Kit, a hand-added
@@ -104,7 +107,6 @@ class Perdita_Analytics {
 			// in the head.
 			add_action( 'wp_head', array( $this, 'print_consent_bootstrap' ), self::HEAD_PRIORITY );
 			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
-			add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_gtag' ) );
 			add_action( 'wp_footer', array( $this, 'print_banner' ) );
 			add_shortcode( 'perdita_cookie_preferences', array( $this, 'shortcode_preferences' ) );
 		}
@@ -522,23 +524,6 @@ class Perdita_Analytics {
 			$js = (string) preg_replace( '#\A\s*/\*\*.*?\*/\s*#s', '', $js, 1 );
 		}
 		return $js;
-	}
-
-	/**
-	 * Enqueue gtag.js. It is registered through the script API (not printed as
-	 * a raw tag) so plugins that manage consent or defer scripts can see it,
-	 * and it prints in the head after the consent bootstrap above, which is
-	 * hooked at wp_head priority 0. Google requires the loader to come from
-	 * its own host, which is why the source is remote. Only with a measurement
-	 * ID: consent-only operation never loads Google's script itself.
-	 */
-	public function enqueue_gtag() {
-		$id = $this->measurement_id();
-		if ( '' === $id ) {
-			return;
-		}
-		$src = 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $id );
-		wp_enqueue_script( 'perdita-gtag', $src, array(), null, array( 'in_footer' => false, 'strategy' => 'async' ) ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- Google's loader must be served by Google; it is unversioned by design.
 	}
 
 	/**

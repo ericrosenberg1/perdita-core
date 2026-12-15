@@ -37,7 +37,9 @@ class Perdita_Switch_Source_W3_Total_Cache extends Perdita_Switch_Caching_Source
 	 * @return string
 	 */
 	public static function config_path() {
-		return WP_CONTENT_DIR . '/w3tc-config/master.php';
+		// W3 Total Cache's own default, unless the site moved the folder.
+		$dir = defined( 'W3TC_CONFIG_DIR' ) && is_string( W3TC_CONFIG_DIR ) ? W3TC_CONFIG_DIR : trailingslashit( WP_CONTENT_DIR ) . 'w3tc-config';
+		return trailingslashit( $dir ) . 'master.php';
 	}
 
 	/**

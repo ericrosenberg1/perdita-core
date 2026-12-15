@@ -138,7 +138,7 @@ class Perdita_SEO_Llms {
 		}
 		$removed = array();
 		foreach ( self::static_files() as $name => $generator ) {
-			$file = ABSPATH . $name;
+			$file = Perdita_Core::site_root() . $name;
 			if ( '' === $generator || ! wp_is_writable( $file ) ) {
 				continue;
 			}
@@ -164,7 +164,7 @@ class Perdita_SEO_Llms {
 		);
 		$found   = array();
 		foreach ( array( 'llms.txt', 'llms-full.txt' ) as $name ) {
-			$file = ABSPATH . $name;
+			$file = Perdita_Core::site_root() . $name;
 			if ( ! is_file( $file ) || ! is_readable( $file ) ) {
 				continue;
 			}
@@ -190,7 +190,7 @@ class Perdita_SEO_Llms {
 		if ( in_array( $var, array( 'index', 'full' ), true ) ) {
 			return $var;
 		}
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared against two fixed paths below, never echoed.
+		$uri  = Perdita_Core::request_uri();
 		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
 		$home = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
 		$rel  = trim( $path, '/' );
@@ -363,9 +363,11 @@ class Perdita_SEO_Llms {
 	 * @return string
 	 */
 	private function sitemap_url() {
-		$url = function_exists( 'get_sitemap_url' ) ? (string) get_sitemap_url( 'index' ) : home_url( '/wp-sitemap.xml' );
-		if ( '' === $url ) {
-			$url = home_url( '/wp-sitemap.xml' );
+		$url = (string) get_sitemap_url( 'index' );
+		if ( '' === $url && function_exists( 'wp_sitemaps_get_server' ) ) {
+			// Core's sitemaps are off. Its index URL still follows the
+			// permalink structure.
+			$url = (string) wp_sitemaps_get_server()->index->get_index_url();
 		}
 		/**
 		 * The sitemap URL named in llms.txt.

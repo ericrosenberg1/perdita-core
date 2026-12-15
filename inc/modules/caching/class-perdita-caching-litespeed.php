@@ -67,7 +67,7 @@ class Perdita_Caching_LiteSpeed {
 	 * @return string
 	 */
 	private static function request_path() {
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- hashed into a tag, never printed.
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? Perdita_Core::request_uri() : '/';
 		$path = substr( $uri, 0, strcspn( $uri, '?#' ) );
 		return '' === $path ? '/' : $path;
 	}
@@ -267,11 +267,11 @@ class Perdita_Caching_LiteSpeed {
 	 * @return bool
 	 */
 	public static function sync_htaccess( $on ) {
-		$file = trailingslashit( ABSPATH ) . '.htaccess';
+		$file = Perdita_Caching::htaccess_path();
 		if ( ! $on && ( ! is_file( $file ) || false === strpos( (string) file_get_contents( $file ), '# BEGIN ' . self::MARKER ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
 			return true;
 		}
-		if ( ( is_file( $file ) && ! wp_is_writable( $file ) ) || ( ! is_file( $file ) && ! wp_is_writable( ABSPATH ) ) ) {
+		if ( ( is_file( $file ) && ! wp_is_writable( $file ) ) || ( ! is_file( $file ) && ! wp_is_writable( dirname( $file ) ) ) ) {
 			return false;
 		}
 		$old  = is_file( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
@@ -321,7 +321,7 @@ class Perdita_Caching_LiteSpeed {
 	 * @return bool
 	 */
 	public static function htaccess_has_block() {
-		$file = trailingslashit( ABSPATH ) . '.htaccess';
+		$file = Perdita_Caching::htaccess_path();
 		return is_file( $file ) && false !== strpos( (string) file_get_contents( $file ), '# BEGIN ' . self::MARKER ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
 	}
 

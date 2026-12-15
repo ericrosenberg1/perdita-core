@@ -42,7 +42,11 @@ function page({
       .map((c) => [c.slice(0, c.indexOf('=')), c.slice(c.indexOf('=') + 1)]),
   );
   const writes = [];
+  // Script elements the bootstrap adds to the head (Google's loader).
+  const loaded = [];
   const document = {
+    createElement: (tag) => ({ tag }),
+    head: { appendChild: (node) => loaded.push(node.src) },
     get cookie() {
       return [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
     },
@@ -62,8 +66,10 @@ function page({
   vm.runInContext(BOOTSTRAP, context);
   // JSON round trip: objects from the vm realm fail deepStrictEqual otherwise.
   const calls = () => JSON.parse(JSON.stringify((window.dataLayer ?? []).map((args) => Array.from(args))));
-  return { context, window, document, attrs, calls, jar, writes };
+  return { context, window, document, attrs, calls, jar, writes, loaded };
 }
+
+const GTAG = 'https://www.googletagmanager.com/gtag/js?id=G-TEST123';
 
 const consent = (calls, kind) => calls.filter((c) => c[0] === 'consent' && c[1] === kind).map((c) => c[2]);
 const indexOf = (calls, pred) => calls.findIndex(pred);
@@ -138,7 +144,8 @@ function withBanner(p, { prefs = true } = {}) {
 /* ---------- opt-in (the default) ---------- */
 
 test('opt-in: a stored Accept is in the consent default, before config sends the page_view', () => {
-  const { calls, attrs } = page({ cookie: 'foo=1; perdita_consent=granted' });
+  const { calls, attrs, loaded } = page({ cookie: 'foo=1; perdita_consent=granted' });
+  assert.deepEqual(loaded, [GTAG], 'a stored Accept loads Google\'s tag at page load');
   const c = calls();
   const defaultAt = indexOf(c, (x) => x[0] === 'consent' && x[1] === 'default');
   const configAt = indexOf(c, (x) => x[0] === 'config');
@@ -149,9 +156,10 @@ test('opt-in: a stored Accept is in the consent default, before config sends the
   assert.equal(attrs['data-perdita-consent'], 'granted');
 });
 
-test('opt-in: a fresh visitor stays denied, and config still runs once', () => {
-  const { calls, attrs } = page();
+test('opt-in: a fresh visitor stays denied, Google\'s tag never loads, and config never runs', () => {
+  const { calls, attrs, loaded } = page();
   const c = calls();
+  assert.deepEqual(loaded, [], 'no Google script before consent');
   assert.deepEqual(consent(c, 'default')[0], {
     analytics_storage: 'denied',
     ad_storage: 'denied',
@@ -159,13 +167,15 @@ test('opt-in: a fresh visitor stays denied, and config still runs once', () => {
     ad_personalization: 'denied',
   });
   assert.equal(consent(c, 'update').length, 0);
-  assert.deepEqual(c.filter((x) => x[0] === 'config'), [['config', 'G-TEST123']]);
+  assert.deepEqual(c.filter((x) => x[0] === 'config' || x[0] === 'js'), []);
   assert.equal(attrs['data-perdita-consent'], 'unset');
 });
 
-test('opt-in: a stored Decline stays denied', () => {
-  const { calls, attrs } = page({ cookie: 'perdita_consent=denied' });
+test('opt-in: a stored Decline stays denied, with no Google tag and no config', () => {
+  const { calls, attrs, loaded } = page({ cookie: 'perdita_consent=denied' });
   assert.equal(consent(calls(), 'update').length, 0);
+  assert.deepEqual(loaded, []);
+  assert.equal(calls().filter((x) => x[0] === 'config').length, 0);
   assert.equal(attrs['data-perdita-consent'], 'denied');
 });
 
@@ -220,27 +230,31 @@ test('ad signals follow analytics when the site turns them on', () => {
   for (const k of ALL_FOUR) assert.equal(consent(out.calls(), 'default')[0][k], 'granted', k);
 });
 
-test('opt-in: clicking Accept grants analytics and resends this page_view', () => {
+test('opt-in: clicking Accept grants analytics, then loads Google\'s tag and runs config on the same page', () => {
   const p = page();
   const b = withBanner(p);
   assert.equal(b.bannerShown(), true, 'banner shows for a fresh visitor');
   assert.equal(b.prefsShown(), false);
   const before = p.calls().length;
   b.accept();
-  assert.deepEqual(p.calls().slice(before), [
+  assert.deepEqual(p.calls().slice(before).map((c) => (c[0] === 'js' ? ['js'] : c)), [
     ['consent', 'update', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }],
-    ['event', 'page_view'],
+    ['js'],
+    ['config', 'G-TEST123'],
   ]);
+  assert.deepEqual(p.loaded, [GTAG], 'one loader, added after consent');
+  assert.equal(p.window.perditaAnalytics.pvGranted, true);
   assert.match(p.document.cookie, /perdita_consent=granted/);
   assert.equal(b.bannerShown(), false);
   assert.equal(b.prefsShown(), true, 'the Cookie Preferences button appears once a choice is stored');
 });
 
-test('opt-in: clicking Decline keeps analytics off and sends no page_view', () => {
+test('opt-in: clicking Decline keeps analytics off and loads nothing from Google', () => {
   const p = page();
   const b = withBanner(p);
   const before = p.calls().length;
   b.decline();
+  assert.deepEqual(p.loaded, []);
   assert.deepEqual(p.calls().slice(before), [
     ['consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }],
   ]);
@@ -422,13 +436,14 @@ test('Cookie Preferences reopens the banner, focuses it, and returns focus on cl
   assert.equal(b.prefs.focused, true, 'focus goes back to the button that opened it');
 });
 
-test('a reopened opt-in banner can switch Decline to Accept, which resends the page_view', () => {
+test('a reopened opt-in banner can switch Decline to Accept, which loads the tag and runs config', () => {
   const p = page({ cookie: 'perdita_consent=denied' });
   const b = withBanner(p);
   b.click(b.prefs);
   const before = p.calls().length;
   b.accept();
-  assert.deepEqual(p.calls().slice(before).map((c) => c[0]), ['consent', 'event']);
+  assert.deepEqual(p.calls().slice(before).map((c) => c[0]), ['consent', 'js', 'config']);
+  assert.deepEqual(p.loaded, [GTAG]);
   assert.equal(p.jar.get('perdita_consent'), 'granted');
 });
 
@@ -488,16 +503,20 @@ test('Escape with focus outside the banner (a theme menu, say) is left alone', (
 
 const pageViews = (p) => p.calls().filter((c) => c[0] === 'event' && c[1] === 'page_view').length;
 
-test('opt-in: Decline then Accept on the same page resends the page_view once', () => {
+const configs = (p) => p.calls().filter((c) => c[0] === 'config').length;
+
+test('opt-in: Decline then Accept on the same page runs config once, with no extra page_view', () => {
   const p = page();
   const b = withBanner(p);
   b.decline();
   b.click(b.prefs);
   b.accept();
-  assert.equal(pageViews(p), 1);
+  assert.equal(configs(p), 1);
+  assert.equal(pageViews(p), 0);
+  assert.equal(p.loaded.length, 1);
 });
 
-test('opt-in: Accept, Decline, Accept on one page still resends only once', () => {
+test('opt-in: Accept, Decline, Accept on one page loads the tag and runs config once', () => {
   const p = page();
   const b = withBanner(p);
   b.accept();
@@ -505,7 +524,69 @@ test('opt-in: Accept, Decline, Accept on one page still resends only once', () =
   b.decline();
   b.click(b.prefs);
   b.accept();
-  assert.equal(pageViews(p), 1);
+  assert.equal(configs(p), 1);
+  assert.equal(pageViews(p), 0);
+  assert.equal(p.loaded.length, 1);
+});
+
+test('opt-in: a consent update from another banner (Simple Consent Manager) loads the tag too', () => {
+  const p = page({ scmBanner: true });
+  assert.deepEqual(p.loaded, []);
+  // SCM's banner pushes through its own gtag shim, straight to the dataLayer.
+  vm.runInContext("(function(){function g(){window.dataLayer.push(arguments);} g('consent','update',{analytics_storage:'granted'});})()", p.context);
+  assert.deepEqual(p.loaded, [GTAG]);
+  const c = p.calls();
+  assert.ok(indexOf(c, (x) => x[1] === 'update') < indexOf(c, (x) => x[0] === 'config'), 'config runs after the grant');
+  assert.equal(configs(p), 1);
+  // A later grant changes nothing.
+  vm.runInContext("window.gtag('consent','update',{analytics_storage:'granted'})", p.context);
+  assert.equal(p.loaded.length, 1);
+  assert.equal(configs(p), 1);
+});
+
+test('opt-in: an update that denies analytics loads nothing', () => {
+  const p = page();
+  vm.runInContext("window.gtag('consent','update',{analytics_storage:'denied'})", p.context);
+  assert.deepEqual(p.loaded, []);
+  assert.equal(configs(p), 0);
+});
+
+test('opt-in under GPC: nothing can load Google\'s tag', () => {
+  const p = page({ gpc: true });
+  vm.runInContext("window.gtag('consent','update',{analytics_storage:'granted'})", p.context);
+  assert.deepEqual(p.loaded, []);
+  assert.equal(configs(p), 0);
+});
+
+test('opt-out: no stored choice adds Google\'s loader once and runs config at page load', () => {
+  const p = page({ model: 'opt_out' });
+  assert.deepEqual(p.loaded, [GTAG]);
+  assert.equal(configs(p), 1);
+});
+
+test('opt-out: a stored opt out adds no loader and runs no config', () => {
+  for (const cookie of ['perdita_consent=denied', 'scm_consent=declined']) {
+    const p = page({ model: 'opt_out', cookie });
+    assert.deepEqual(p.loaded, [], cookie);
+    assert.equal(configs(p), 0, cookie);
+  }
+});
+
+test('opt-out: GPC, or a respected DNT, adds no loader and runs no config', () => {
+  for (const sig of [{ gpc: true }, { dnt: '1' }]) {
+    const p = page({ model: 'opt_out', ...sig });
+    assert.deepEqual(p.loaded, [], JSON.stringify(sig));
+    assert.equal(configs(p), 0, JSON.stringify(sig));
+  }
+  assert.deepEqual(page({ model: 'opt_out', dnt: '1', respectDnt: false }).loaded, [GTAG], 'an ignored DNT changes nothing');
+});
+
+test('opt-out: Opt out on the page sends a denied update and no second loader', () => {
+  const p = page({ model: 'opt_out' });
+  withBanner(p).decline();
+  assert.deepEqual(p.loaded, [GTAG]);
+  assert.equal(consent(p.calls(), 'update').at(-1).analytics_storage, 'denied');
+  assert.equal(configs(p), 1);
 });
 
 test('opt-out: a fresh visitor\'s page_view already counted, so Accept sends none', () => {
@@ -518,19 +599,26 @@ test('opt-out: a fresh visitor\'s page_view already counted, so Accept sends non
   assert.equal(pageViews(p), 0);
 });
 
-test('opt-out: a stored opt out, then Accept, resends the page_view once', () => {
+test('opt-out: a stored opt out, then Accept, loads the tag and runs config once, on the same page', () => {
   const p = page({ model: 'opt_out', cookie: 'perdita_consent=denied' });
-  assert.equal(p.window.perditaAnalytics.pvGranted, false);
+  assert.deepEqual(p.loaded, []);
   const b = withBanner(p);
   b.click(b.prefs);
   b.accept();
   b.click(b.prefs);
   b.accept();
-  assert.equal(pageViews(p), 1);
+  assert.deepEqual(p.loaded, [GTAG]);
+  assert.equal(p.calls().filter((c) => c[0] === 'config').length, 1);
+  assert.equal(pageViews(p), 0);
 });
 
-test('GPC: config went out denied, so pvGranted stays false', () => {
-  assert.equal(page({ cookie: 'perdita_consent=granted', gpc: true }).window.perditaAnalytics.pvGranted, false);
+test('GPC: no config runs and nothing loads in either model, even over a stored Accept', () => {
+  for (const model of ['opt_in', 'opt_out']) {
+    const p = page({ model, cookie: 'perdita_consent=granted', gpc: true });
+    assert.notEqual(p.window.perditaAnalytics.pvGranted, true, model);
+    assert.equal(p.calls().filter((c) => c[0] === 'config').length, 0, model);
+    assert.deepEqual(p.loaded, [], model);
+  }
 });
 
 /* ---------- SCM's banner still on the page ---------- */
@@ -584,8 +672,10 @@ test('every path: one consent default, first in the queue, and no update or conf
               assert.equal(defaults.length, 1, `${label}: exactly one consent default`);
               assert.deepEqual(c[0].slice(0, 2), ['consent', 'default'], `${label}: the default is the first command`);
               assert.equal(updateAt, -1, `${label}: page load sends no consent update, the default already carries the state`);
-              assert.equal(c.filter((x) => x[0] === 'config').length, id ? 1 : 0, `${label}: config runs once with an ID, never without`);
-              if (id) {
+              const configured = !!id && defaults[0][2].analytics_storage === 'granted';
+              assert.equal(c.filter((x) => x[0] === 'config').length, configured ? 1 : 0, `${label}: config runs once with an ID while granted, never otherwise`);
+              assert.equal(p.loaded.length, configured ? 1 : 0, `${label}: the bootstrap loads gtag.js only while granted`);
+              if (configured) {
                 assert.ok(configAt > indexOf(c, (x) => x[0] === 'js'), `${label}: js before config`);
                 assert.equal(
                   p.window.perditaAnalytics.pvGranted,
@@ -603,18 +693,27 @@ test('every path: one consent default, first in the queue, and no update or conf
   assert.equal(paths, 384);
 });
 
-test('the banner never sends config, and its choices come after the default and config', () => {
-  for (const model of ['opt_in', 'opt_out']) {
-    for (const choose of ['accept', 'decline']) {
-      const p = page({ model });
-      const b = withBanner(p);
-      b[choose]();
-      const c = p.calls();
-      assert.equal(c.filter((x) => x[0] === 'config').length, 1, `${model} ${choose}: config only from the bootstrap`);
-      const configAt = indexOf(c, (x) => x[0] === 'config');
-      c.forEach((x, i) => {
-        if (x[0] === 'consent' && x[1] === 'update') assert.ok(i > configAt, `${model} ${choose}: a banner update follows config`);
-      });
-    }
+test('opt-out: the banner never sends config, and its choices come after the default and config', () => {
+  for (const choose of ['accept', 'decline']) {
+    const p = page({ model: 'opt_out' });
+    const b = withBanner(p);
+    b[choose]();
+    const c = p.calls();
+    assert.equal(c.filter((x) => x[0] === 'config').length, 1, `${choose}: config only from the bootstrap`);
+    const configAt = indexOf(c, (x) => x[0] === 'config');
+    c.forEach((x, i) => {
+      if (x[0] === 'consent' && x[1] === 'update') assert.ok(i > configAt, `${choose}: a banner update follows config`);
+    });
   }
+});
+
+test('opt-in: config runs only after Accept, after the grant, and never after Decline', () => {
+  const a = page();
+  withBanner(a).accept();
+  const c = a.calls();
+  assert.equal(configs(a), 1);
+  assert.ok(indexOf(c, (x) => x[1] === 'update') < indexOf(c, (x) => x[0] === 'config'));
+  const d = page();
+  withBanner(d).decline();
+  assert.equal(configs(d), 0);
 });

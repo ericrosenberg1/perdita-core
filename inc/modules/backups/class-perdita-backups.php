@@ -414,6 +414,39 @@ class Perdita_Backups {
 	 * @return string|WP_Error Base name on success.
 	 */
 	public function create( $contents = '', $label = '' ) {
+		return self::without_time_limit(
+			function () use ( $contents, $label ) {
+				return $this->create_set( $contents, $label );
+			}
+		);
+	}
+
+	/**
+	 * Run $work with PHP's time limit lifted, then put the site's own limit
+	 * back, so a cron request that runs other jobs after a backup keeps its
+	 * usual limit.
+	 *
+	 * @param callable $work The long job.
+	 * @return mixed What $work returns.
+	 */
+	private static function without_time_limit( callable $work ) {
+		$limit = (int) ini_get( 'max_execution_time' );
+		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- lifted for one backup or restore, put back in the finally block below.
+		try {
+			return $work();
+		} finally {
+			@set_time_limit( $limit ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- puts back the limit read above.
+		}
+	}
+
+	/**
+	 * The body of create().
+	 *
+	 * @param string $contents See create().
+	 * @param string $label    See create().
+	 * @return string|WP_Error
+	 */
+	private function create_set( $contents, $label ) {
 		self::harden(); // Never write a backup into an un-hardened directory.
 
 		$dir = self::dir();
@@ -434,7 +467,6 @@ class Perdita_Backups {
 		$token = self::random_token();
 		$base  = 'perdita-' . $stamp . '-' . $token;
 
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
 
 		$manifest = array(
 			'created'     => time(),
@@ -749,7 +781,20 @@ class Perdita_Backups {
 	 * @return true|WP_Error
 	 */
 	public function restore_set( $base ) {
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- a long run for this one method.
+		return self::without_time_limit(
+			function () use ( $base ) {
+				return $this->restore_set_now( $base );
+			}
+		);
+	}
+
+	/**
+	 * The body of restore_set().
+	 *
+	 * @param string $base Backup set base name.
+	 * @return true|WP_Error
+	 */
+	private function restore_set_now( $base ) {
 
 		$sql_real = self::safe_path( $base . '.sql' );
 		$zip_real = self::safe_path( $base . '.zip' );
@@ -1036,7 +1081,8 @@ class Perdita_Backups {
 		}
 		check_admin_referer( 'perdita_backups_settings' );
 
-		$raw   = isset( $_POST['perdita_backups'] ) ? wp_unslash( $_POST['perdita_backups'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize().
+		// Every field is a key (schedule, contents) or a number (retention).
+		$raw   = isset( $_POST['perdita_backups'] ) && is_array( $_POST['perdita_backups'] ) ? map_deep( wp_unslash( $_POST['perdita_backups'] ), 'sanitize_key' ) : array();
 		$clean = self::sanitize( $raw );
 		update_option( self::OPTION, $clean );
 		self::sync_schedule( $clean['schedule'] );

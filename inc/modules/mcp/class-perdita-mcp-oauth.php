@@ -1,6 +1,6 @@
 <?php
 /**
- * MCP OAuth 2.1 authorization server. Free in Perdita Core, with no license check.
+ * MCP OAuth 2.1 authorization server. Part of Perdita Core.
  *
  * WHAT THIS IS: Perdita itself acting as a spec-compliant OAuth 2.1
  * authorization server, so hosted MCP clients (claude.ai's Connectors panel,
@@ -102,7 +102,7 @@
  * (bearer token -> exact WP user -> every current_user_can() reflects that
  * user's real capabilities). Everything below is *only* about how a token
  * gets minted and to whom; once minted, an OAuth-issued token behaves
- * identically to the free-tier API key from Perdita_MCP's point of view.
+ * identically to the static API key from Perdita_MCP's point of view.
  *
  * @package Perdita_Core
  */
@@ -155,13 +155,24 @@ class Perdita_MCP_OAuth {
 	const REFRESH_TOKEN_PREFIX = 'perdita_mcprt_';
 
 	/**
+	 * filter_var() options for the authorize request's state: printable
+	 * ASCII, 1 KB at most, and '' for anything else.
+	 */
+	const STATE_FILTER = array(
+		'options' => array(
+			'regexp'  => '/^[\x20-\x7E]{0,1024}\z/',
+			'default' => '',
+		),
+	);
+
+	/**
 	 * Rate limits for the two unauthenticated-to-WordPress REST routes this
 	 * class registers. Neither had any throttling before: /oauth/register
 	 * has permission_callback => __return_true and could otherwise grow
 	 * OPTION_CLIENTS without bound from a single IP, and /oauth/token has no
 	 * cap on failed grant/client-credential attempts. Kept as separate
 	 * counters (own prefixes) from Perdita_MCP::RATE_LIMIT_PREFIX so
-	 * hammering one of these routes never locks out a legitimate free-tier
+	 * hammering one of these routes never locks out a legitimate API key
 	 * API key user sharing the same IP (e.g. a NAT'd office network).
 	 */
 	const REGISTER_RATE_LIMIT_PREFIX = 'perdita_mcp_oauth_register_';
@@ -249,7 +260,7 @@ class Perdita_MCP_OAuth {
 		add_action( 'template_redirect', array( $this, 'maybe_handle_front_request' ) );
 
 		// Phase 1's extension point (class-perdita-mcp.php authenticate()):
-		// hooked from here, not by editing that file, so the free tier stays
+		// hooked from here, not by editing that file, so the API key path stays
 		// fully self-contained and this addition is purely additive.
 		add_filter( 'perdita_mcp_validate_oauth_token', array( $this, 'validate_token' ), 10, 2 );
 	}
@@ -756,9 +767,10 @@ class Perdita_MCP_OAuth {
 		$redirect_uri         = isset( $_GET['redirect_uri'] ) ? esc_url_raw( wp_unslash( $_GET['redirect_uri'] ) ) : '';
 		// state goes back to the client untouched (RFC 6749 4.1.2), so it is
 		// not run through sanitize_text_field(), which strips %XX sequences
-		// and breaks a client's own CSRF check. It is only ever placed in the
-		// redirect URL, encoded, so printable ASCII up to 1 KB is accepted.
-		$state                = isset( $_GET['state'] ) && is_string( $_GET['state'] ) && preg_match( '/^[\x20-\x7E]{0,1024}$/', wp_unslash( $_GET['state'] ) ) ? wp_unslash( $_GET['state'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated to printable ASCII on this line.
+		// and breaks a client's own CSRF check. filter_var() validates it as
+		// it's read: printable ASCII up to 1 KB, else ''. \z, not $, so a
+		// trailing newline fails too. It only goes in the redirect URL, encoded.
+		$state                = isset( $_GET['state'] ) && is_string( $_GET['state'] ) ? (string) filter_var( wp_unslash( $_GET['state'] ), FILTER_VALIDATE_REGEXP, self::STATE_FILTER ) : '';
 		$code_challenge       = isset( $_GET['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge'] ) ) : '';
 		$code_challenge_method = isset( $_GET['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge_method'] ) ) : '';
 		$resource             = isset( $_GET['resource'] ) ? esc_url_raw( wp_unslash( $_GET['resource'] ) ) : '';
@@ -824,7 +836,17 @@ class Perdita_MCP_OAuth {
 			// Rebuilt from the authorize URL, not home_url( REQUEST_URI ),
 			// which doubled the path on a subdirectory install and sent the
 			// user to a 404 after login.
-			$current_url = add_query_arg( urlencode_deep( wp_unslash( $_GET ) ), $this->authorize_url() ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the OAuth request itself, passed back through login unchanged.
+			// Only the fields checked above go back, never other query args.
+			$args        = array(
+				'response_type'         => $response_type,
+				'client_id'             => $client_id,
+				'redirect_uri'          => $redirect_uri,
+				'state'                 => $state,
+				'code_challenge'        => $code_challenge,
+				'code_challenge_method' => $code_challenge_method,
+				'resource'              => $resource,
+			);
+			$current_url = add_query_arg( rawurlencode_deep( array_filter( $args, 'strlen' ) ), $this->authorize_url() );
 			wp_safe_redirect( wp_login_url( $current_url ) );
 			exit;
 		}
@@ -1675,7 +1697,7 @@ class Perdita_MCP_OAuth {
 	 * CONTRACT (see class-perdita-mcp.php's docblock on this exact filter):
 	 * return a WP user id (int > 0) on a valid, current, non-expired,
 	 * non-revoked token, or the passed-through $default (false) on anything
-	 * else, including "not one of our tokens" so the free-tier key check
+	 * else, including "not one of our tokens" so the API key check
 	 * upstream of this filter remains authoritative for its own tokens.
 	 *
 	 * @param int|false $default Passed-through default (false).

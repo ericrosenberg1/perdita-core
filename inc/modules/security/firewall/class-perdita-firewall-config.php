@@ -7,19 +7,12 @@
  * perdita-core.php calls register() on every request. It costs two autoloaded
  * option reads and a handful of add_action() calls.
  *
- * Extension points for Perdita Pro:
+ * Extension points:
  *   - filter perdita_firewall_config( array $config, array $settings ):
- *     add 'ip_blocklist', 'ip_allowlist' (strings, merged with Core's list),
- *     'custom_rules', 'country', and 'rate_limits'. The shapes are in the
- *     docblock of class-perdita-firewall.php. The compiler parses the two IP
- *     lists into ranges after the filter runs. Pro may also set
- *     'blocked_file', 'login_paths', and 'geo' => array( 'class_file' ).
- *     The engine includes a file only when it sits under 'content_dir' or
- *     'fw_dir', which build() sets.
+ *     change the compiled config. The compiler parses 'ip_allowlist' into
+ *     ranges after the filter runs.
  *   - Perdita_Firewall::last_verdict() returns this request's verdict.
- *   - Perdita_Firewall_Config::compile() rebuilds the file. Pro calls it after
- *     saving its own settings (the update_option_perdita_security_pro_settings
- *     hook already does).
+ *   - Perdita_Firewall_Config::compile() rebuilds the file.
  *   - Perdita_Firewall_Config::on_sub_site() says whether this request runs
  *     on a network's sub-site. The firewall folder, the bootstrap, and the
  *     loaders serve every site in a network, so on multisite the main site's
@@ -81,8 +74,10 @@ class Perdita_Firewall_Config {
 	public static function register() {
 		add_action( 'add_option_perdita_security_settings', array( __CLASS__, 'on_add' ), 10, 2 );
 		add_action( 'update_option_perdita_security_settings', array( __CLASS__, 'on_update' ), 10, 2 );
+		// wporg-strip:start
 		add_action( 'add_option_perdita_security_pro_settings', array( __CLASS__, 'on_add' ), 10, 2 );
 		add_action( 'update_option_perdita_security_pro_settings', array( __CLASS__, 'on_update' ), 10, 2 );
+		// wporg-strip:end
 		add_action( 'update_option_perdita_core', array( __CLASS__, 'on_module_state' ), 10, 2 );
 		add_action( 'add_option_perdita_core', array( __CLASS__, 'on_add' ), 10, 2 );
 		add_action( 'admin_post_perdita_firewall_allow', array( __CLASS__, 'handle_allow' ) );
@@ -319,10 +314,9 @@ class Perdita_Firewall_Config {
 
 	/**
 	 * The nginx rule that keeps visitors out of the firewall folder. nginx
-	 * reads neither the folder's .htaccess nor its web.config, and Perdita Pro
-	 * keeps its country database there. No file in the folder needs a browser
-	 * request: PHP includes the config, the auto-block list, and the Geo
-	 * class, and reads the log and the database from disk.
+	 * reads neither the folder's .htaccess nor its web.config. No file in the
+	 * folder needs a browser request: PHP includes the config and reads the
+	 * log from disk.
 	 *
 	 * @return string One nginx location block.
 	 */
@@ -475,7 +469,9 @@ class Perdita_Firewall_Config {
 			'rules'          => $cats,
 			'exclusions'     => $exclusions,
 			'ip_allowlist'   => array_values( array_filter( (array) $settings['ip_allowlist'], 'is_string' ) ),
+			// wporg-strip:start
 			'ip_blocklist'   => array(),
+			// wporg-strip:end
 			'key'            => $enabled ? self::key() : '',
 			'cf_ranges'      => class_exists( 'Perdita_Client_IP' ) ? Perdita_Client_IP::cloudflare_ranges() : array(),
 			'trust_proxy'    => ! empty( $settings['trust_proxy'] ),
@@ -493,9 +489,8 @@ class Perdita_Firewall_Config {
 			$config['hosts'] = self::hosts();
 		}
 		/**
-		 * Add sections to the compiled firewall config. Perdita Pro adds
-		 * ip_blocklist, ip_allowlist entries, custom_rules, country, and
-		 * rate_limits here. See class-perdita-firewall.php for the shapes.
+		 * Change the compiled firewall config, such as adding ip_allowlist
+		 * entries.
 		 *
 		 * @param array $config   The config so far.
 		 * @param array $settings Core's security settings.
@@ -505,11 +500,16 @@ class Perdita_Firewall_Config {
 			$config = array( 'enabled' => false );
 		}
 		$config['allowlist'] = Perdita_Firewall::parse_ranges( isset( $config['ip_allowlist'] ) ? (array) $config['ip_allowlist'] : array() );
+		// wporg-strip:start
 		$config['blocklist'] = Perdita_Firewall::parse_ranges( isset( $config['ip_blocklist'] ) ? (array) $config['ip_blocklist'] : array() );
+		// wporg-strip:end
 		$config['cf_ranges'] = Perdita_Firewall::parse_ranges( isset( $config['cf_ranges'] ) ? (array) $config['cf_ranges'] : array() );
 
 		$config['proxy_ranges'] = Perdita_Firewall::parse_ranges( isset( $config['proxy_ranges'] ) ? (array) $config['proxy_ranges'] : array() );
 		foreach ( array( 'allowlist', 'blocklist' ) as $list ) {
+			if ( ! isset( $config[ $list ] ) ) {
+				continue;
+			}
 			if ( ! $config[ $list ]['v4'] && ! $config[ $list ]['v6'] ) {
 				$config[ $list ] = array();
 			}

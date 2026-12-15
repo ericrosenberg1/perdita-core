@@ -2,14 +2,15 @@
 /**
  * CDN URL rewriting for the page cache module.
  *
- * Points static asset URLs (stylesheets, scripts, images, fonts, media) under
- * the chosen directories at a CDN hostname. The CDN is an origin-pull one: it
+ * Points static asset URLs (images, fonts, and media, plus stylesheets and
+ * scripts in the self-hosted build) under the chosen directories at a CDN
+ * hostname. The CDN is an origin-pull one: it
  * fetches `/wp-content/...` from this site the first time someone asks for
  * it, so only the hostname changes and the path stays the same.
  *
- * The rewrite runs in an output buffer opened right after the page cache's
- * capture buffer, so the copy saved to the cache and the copy an uncached
- * visitor gets carry the same URLs.
+ * The rewrite is a wp_template_enhancement_output_buffer filter (WordPress
+ * 6.9+) that runs before the page cache stores the page, so the copy saved
+ * to the cache and the copy an uncached visitor gets carry the same URLs.
  *
  * Loaded on first use from Perdita_Caching::load( 'cdn' ).
  *
@@ -35,7 +36,23 @@ class Perdita_Caching_CDN {
 			'perdita_cache_cdn_extensions',
 			array( 'css', 'js', 'mjs', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp4', 'webm', 'ogv', 'mp3', 'ogg', 'wav', 'm4a' )
 		);
-		return array_values( array_filter( array_map( 'sanitize_key', $list ), 'strlen' ) );
+		$list = array_map( 'sanitize_key', $list );
+		// The directory build never moves code to another host: a CDN the
+		// owner names could serve any script or stylesheet at those paths.
+		if ( Perdita_Core::is_directory_build() ) {
+			$list = array_diff( $list, self::code_extensions() );
+		}
+		return array_values( array_filter( $list, 'strlen' ) );
+	}
+
+	/**
+	 * Extensions of files a browser runs or applies as code: scripts,
+	 * stylesheets, and SVG, which can carry script.
+	 *
+	 * @return string[]
+	 */
+	public static function code_extensions() {
+		return array( 'css', 'js', 'mjs', 'cjs', 'svg', 'svgz', 'xsl', 'html', 'htm', 'xml', 'wasm', 'map', 'json' );
 	}
 
 	/**
@@ -61,8 +78,10 @@ class Perdita_Caching_CDN {
 	}
 
 	/**
-	 * Open the rewrite buffer. Runs on template_redirect at priority 2,
-	 * after the page cache has served a hit or opened its capture buffer.
+	 * Hook the rewrite into WordPress's template enhancement buffer. Runs on
+	 * template_redirect at priority 2, after the page cache has served a hit
+	 * or started waiting for the page. The page cache stores the page at
+	 * PHP_INT_MAX on the same filter, after this rewrite at 50.
 	 *
 	 * @param array $settings Caching settings.
 	 */
@@ -70,10 +89,12 @@ class Perdita_Caching_CDN {
 		if ( empty( $settings['cdn_enabled'] ) || '' === (string) $settings['cdn_host'] || ! self::should_rewrite() ) {
 			return;
 		}
-		ob_start(
+		add_filter(
+			'wp_template_enhancement_output_buffer',
 			static function ( $html ) use ( $settings ) {
 				return Perdita_Caching_CDN::rewrite( $html, $settings );
-			}
+			},
+			50
 		);
 	}
 

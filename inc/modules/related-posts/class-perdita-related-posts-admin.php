@@ -45,7 +45,6 @@ class Perdita_Related_Posts_Admin {
 		}
 		$s = Perdita_Related_Posts::settings();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Related Posts', 'perdita-core' ) . '</h1>';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}

@@ -135,8 +135,8 @@ class Perdita_SEO_Terms {
 		if ( ! array_key_exists( 'perdita_seo_title', $_POST ) && ! array_key_exists( 'perdita_seo_description', $_POST ) ) {
 			return;
 		}
-		$title = Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['perdita_seo_title'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
-		$desc  = Perdita_SEO_Store::sanitize_template( wp_unslash( $_POST['perdita_seo_description'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Perdita_SEO_Store::sanitize_template() is the sanitizer.
+		$title = Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['perdita_seo_title'] ?? '' ) ) );
+		$desc  = Perdita_SEO_Store::sanitize_template( wp_strip_all_tags( wp_unslash( $_POST['perdita_seo_description'] ?? '' ) ) );
 		self::write( $term_id, self::META_TITLE, $title );
 		self::write( $term_id, self::META_DESCRIPTION, $desc );
 	}
