@@ -42,8 +42,7 @@
  *   'reason'   => why the request was allowed without inspection, or '',
  *   'rule'     => rule id such as 'sqli-001', or '',
  *   'category' => sqli | xss | traversal | rfi | php_upload | anomaly | bad_bots
- *                 | probes | xmlrpc | ip_blocklist | country | rate_limit | custom,
- *                 or '',
+ *                 | probes | xmlrpc, a category an extension adds, or '',
  *   'field'    => where it matched: 'uri', 'ua', 'query:<name>', 'post:<name>',
  *                 'cookie:<name>', 'json:<name>', 'file:<name>', 'header:<name>',
  *                 'ip', or '',
@@ -51,9 +50,9 @@
  *   'ip'       => the visitor address the engine used,
  *   'trusted'  => whether a valid trust cookie came with the request,
  *   'status'   => HTTP status for a block (403 or 429),
- *   'logged'   => list of custom rule ids whose action is 'log' and matched,
- *   'notes'    => list of strings, such as 'rate_limits_skipped_no_apcu' or
- *                 'inspection_truncated', 'inspection_budget_reached', 'deferred',
+ *   'logged'   => list of rule ids whose action is 'log' and matched,
+ *   'notes'    => list of strings, such as 'inspection_truncated',
+ *                 'inspection_budget_reached', or 'deferred',
  * )
  *
  * No ABSPATH guard: auto_prepend_file runs this file before WordPress
