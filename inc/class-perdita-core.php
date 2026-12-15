@@ -242,6 +242,46 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * The folder that holds the site's public root files (.htaccess,
+	 * llms.txt), with a trailing slash. On a WordPress-in-a-subfolder
+	 * install that's the home folder, not ABSPATH.
+	 *
+	 * @return string
+	 */
+	public static function site_root() {
+		if ( ! function_exists( 'get_home_path' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		return trailingslashit( wp_normalize_path( get_home_path() ) );
+	}
+
+	/**
+	 * This request's URI, sanitized with esc_url_raw(), or '' when the
+	 * server sent none. For code that only parses the URI.
+	 *
+	 * @return string
+	 */
+	public static function request_uri() {
+		return isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+	}
+
+	/**
+	 * This request's URI when esc_url_raw() leaves it unchanged, or '' when
+	 * the server sent none or sanitizing would change it. The page cache
+	 * keys on this one: a URI trimmed by the sanitizer could name another
+	 * page, so the cache stores nothing for it.
+	 *
+	 * @return string
+	 */
+	public static function request_uri_exact() {
+		if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
+			return '';
+		}
+		$uri = esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		return wp_unslash( $_SERVER['REQUEST_URI'] ) === $uri ? $uri : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with the sanitized copy, never used.
+	}
+
+	/**
 	 * Whether a notice limited to a few screens may print on this one. The
 	 * self-hosted build prints its notices everywhere it always has. The
 	 * directory build keeps them to the Dashboard, the Plugins screen, and
@@ -327,9 +367,8 @@ final class Perdita_Core {
 	 * "0.18.0" are different builds, not the same version.
 	 *
 	 * A piece named by the perdita_version_drift_exempt filter stays out of
-	 * the comparison. Perdita Pro names itself when its license expired and
-	 * it sits behind the others: such a site takes theme and Core updates and
-	 * no Pro updates, so the warning could never clear.
+	 * the comparison. A piece that stopped taking updates names itself here when it
+	 * sits behind the others, so the warning could clear.
 	 *
 	 * @param array $versions Optional replacement for versions(), for tests.
 	 * @return array slug => version when out of step, else empty.

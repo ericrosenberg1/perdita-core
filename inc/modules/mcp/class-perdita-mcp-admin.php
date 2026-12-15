@@ -1,6 +1,6 @@
 <?php
 /**
- * MCP Server admin: generate/revoke the free-tier API key, show the server
+ * MCP Server admin: generate/revoke the static API key, show the server
  * URL, and a plain-language setup guide for pasting the connection into an
  * MCP-compatible AI client.
  *
@@ -305,8 +305,8 @@ class Perdita_MCP_Admin {
 	}
 
 	/**
-	 * "Connected apps" section: one-click connect over OAuth, free in Core
-	 * with no license check. Shows the Authorization Server discovery URL
+	 * "Connected apps" section: one-click connect over OAuth, part of
+	 * Core. Shows the Authorization Server discovery URL
 	 * for manual troubleshooting (e.g. pasting into a client that asks for it
 	 * directly rather than auto-discovering it), and every OAuth client the CURRENT
 	 * WP user has connected, each with a working Revoke button.

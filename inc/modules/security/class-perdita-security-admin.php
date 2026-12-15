@@ -754,7 +754,7 @@ class Perdita_Security_Admin {
 
 		$out     = Perdita_Security::defaults();
 		$current = Perdita_Security::get_settings();
-		$post    = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce checked above, each value is validated in its own sanitize method.
+		$post    = self::posted_settings();
 
 		// Firewall keys keep what is stored unless the firewall screen
 		// supplies its own validated values.
@@ -793,7 +793,7 @@ class Perdita_Security_Admin {
 
 		$mode                = isset( $_POST['csp_mode'] ) ? sanitize_key( wp_unslash( $_POST['csp_mode'] ) ) : 'report-only';
 		$out['csp_mode']     = in_array( $mode, array( 'off', 'report-only', 'enforce' ), true ) ? $mode : 'report-only';
-		$out['csp']          = isset( $_POST['csp'] ) ? $this->sanitize_csp( wp_unslash( $_POST['csp'] ) ) : Perdita_Security::default_csp(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in sanitize_csp().
+		$out['csp']          = isset( $_POST['csp'] ) ? $this->sanitize_csp( sanitize_textarea_field( wp_unslash( $_POST['csp'] ) ) ) : Perdita_Security::default_csp();
 
 		update_option( Perdita_Security::OPTION, $out );
 
@@ -812,6 +812,63 @@ class Perdita_Security_Admin {
 			)
 		);
 		exit;
+	}
+
+	/**
+	 * The posted fields save() hands to the sanitize methods, each one
+	 * sanitized as it's read: one-line fields with sanitize_text_field(),
+	 * the two boxes with sanitize_textarea_field(), and the firewall's rule
+	 * and exclusion lists value by value. A missing field stays missing, so
+	 * each sanitize method still applies its own default. Only save() calls
+	 * this, after its capability and nonce checks.
+	 *
+	 * @return array
+	 */
+	private static function posted_settings() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- save() runs check_admin_referer() before it calls this.
+		$text = array(
+			'perdita_fw_section',
+			'firewall',
+			'firewall_mode',
+			'firewall_load',
+			'fw_trust_roles',
+			'login_limit',
+			'login_max',
+			'login_window',
+			'login_lockout',
+			'login_generic_errors',
+			'login_long_lockout',
+			'login_long_after',
+			'login_long_hours',
+			'login_turnstile',
+			'hide_wp_version',
+			'block_uploads_php',
+			'disable_app_passwords',
+			'restrict_rest',
+			'hsts',
+			'hsts_max_age',
+			'hsts_subdomains',
+			'core_check',
+			'block_author_enum',
+		);
+		$post = array();
+		foreach ( $text as $key ) {
+			if ( isset( $_POST[ $key ] ) ) {
+				$post[ $key ] = sanitize_text_field( wp_unslash( $_POST[ $key ] ) );
+			}
+		}
+		foreach ( array( 'fw_exclusions_text', 'ip_allowlist' ) as $key ) {
+			if ( isset( $_POST[ $key ] ) ) {
+				$post[ $key ] = sanitize_textarea_field( wp_unslash( $_POST[ $key ] ) );
+			}
+		}
+		foreach ( array( 'fw_rules', 'fw_exclusions' ) as $key ) {
+			if ( isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ) {
+				$post[ $key ] = map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' );
+			}
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		return $post;
 	}
 
 	/**

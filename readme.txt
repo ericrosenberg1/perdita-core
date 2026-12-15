@@ -1,10 +1,10 @@
 === Perdita Core ===
 Contributors: eric1985
 Tags: forms, seo, caching, security, newsletter
-Requires at least: 6.4
+Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.42-beta
+Stable tag: 0.19.43-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -96,7 +96,7 @@ Perdita Core contacts an outside service only for a module you turned on, and Fo
 wporg-only:end -->
 * **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org, or each hostname you enter in the Engines box, your site's hostname, your IndexNow key, the address of your key file, and the addresses of the post, its archive pages, and your home page. The request's user agent names Perdita Core's version and your site address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms: https://www.indexnow.org/terms
 * **Cloudflare Turnstile** (Forms and Security modules, after you enter your own Turnstile keys). Visitors' browsers load the Turnstile script from challenges.cloudflare.com on your contact form and on the login, registration, and lost password forms. Your site sends challenges.cloudflare.com your Turnstile secret key, each visitor's Turnstile token, and the visitor's IP address to check the answer. Service: https://www.cloudflare.com/products/turnstile/ Terms: https://www.cloudflare.com/website-terms/ Privacy: https://www.cloudflare.com/turnstile-privacy-policy/
-* **Google Analytics** (Analytics module, after you enter a measurement ID). Visitors' browsers load gtag.js from www.googletagmanager.com, and Google receives data about each visit. In opt-in mode, the default, Perdita Core keeps analytics cookies off until a visitor accepts the banner. Before a visitor accepts, Google receives cookieless pings. Service: https://developers.google.com/analytics Terms: https://policies.google.com/terms Privacy: https://policies.google.com/privacy
+* **Google Analytics** (Analytics module, after you enter a measurement ID). Visitors' browsers load gtag.js from www.googletagmanager.com, and Google receives data about each visit. In opt-in mode, the default, Perdita Core loads gtag.js only after a visitor accepts the banner, and Google receives nothing before that. In opt-out mode, Perdita Core loads it until a visitor opts out. With Global Privacy Control, Perdita Core never loads it. Service: https://developers.google.com/analytics Terms: https://policies.google.com/terms Privacy: https://policies.google.com/privacy
 * **Google PageSpeed Insights** (PageSpeed module). When you run a test, your site sends www.googleapis.com the page's address and your API key. Service: https://developers.google.com/speed/docs/insights/v5/about Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy
 * **Google Search Console** (Search Console module). You approve an OAuth app from your own Google Cloud account at accounts.google.com. Your site sends oauth2.googleapis.com and www.googleapis.com your client ID, client secret, tokens, and site address, and reads your search data. Service: https://developers.google.com/webmaster-tools Terms: https://developers.google.com/terms Privacy: https://policies.google.com/privacy
 * **Stripe** (Sales module, with your own Stripe keys). At checkout, your site sends api.stripe.com the customer's email, the items, and the order number. The customer pays on Stripe's page, and Stripe keeps the card details. Service: https://stripe.com/ Terms: https://stripe.com/legal/ssa Privacy: https://stripe.com/privacy
@@ -110,6 +110,14 @@ With the MCP module, you open an authenticated API on your own site to an AI cli
 Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
+
+= 0.19.43-beta =
+* Change: Perdita Core needs WordPress 6.9 or later. The page cache and the CDN rewrite now work inside WordPress's own template output buffer and open no buffer of their own.
+* Change: Analytics loads Google's tag only after a visitor accepts when you ask for consent first. A decline, Global Privacy Control, or a respected Do Not Track loads nothing from Google.
+* Change: the firewall log cleans every field it writes and never records a cookie value.
+* Change: Perdita writes .htaccess, robots.txt, and llms.txt in your site's home folder, the one WordPress uses, and keeps the page cache in the uploads folder only.
+* Security: Perdita sanitizes more request values, including the address it reads, the AI connect sign-in return, and the lost password redirect.
+* Fix: a long backup or restore puts PHP's time limit back when it finishes.
 
 = 0.19.42-beta =
 * Fix: you no longer see a "versions are out of step" notice you can't clear when your Perdita Pro license expired and Pro sits behind the theme and Core.

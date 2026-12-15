@@ -56,35 +56,6 @@
  *                 'inspection_truncated', 'inspection_budget_reached', 'deferred',
  * )
  *
- * Config sections Perdita Pro may add through the perdita_firewall_config
- * filter. Each one is a no-op when absent. The engine evaluates them in this
- * order, after the allowlist and before the built-in rules:
- *   'ip_blocklist' => list of IPv4, IPv6, or CIDR strings (the compiler parses
- *                     them into 'blocklist'). Blocks even trusted visitors.
- *   'country'      => array( 'mode' => 'off'|'block'|'allow',
- *                     'countries' => array( 'US', ... ), 'scope' => 'site'|'login',
- *                     'trust_server' => bool ). See country_code().
- *   'rate_limits'  => list of array( 'route' => '/prefix' | 'login' | 'xmlrpc' |
- *                     'rest' | 'wc-ajax' | 'any' | '404', 'limit' => per minute,
- *                     'action' => 'block'|'throttle', 'block_minutes' => int ).
- *                     Needs APCu. Without it the engine skips them and says so
- *                     in the verdict notes. '404' is left to WordPress. A
- *                     verified trust cookie skips them.
- *   'blocked_file' => path to a PHP file returning array( ip => expiry unix time ),
- *                     under wp-content or the firewall folder. A listed
- *                     address blocks as ip-002 until its expiry.
- *   'login_paths'  => list of path prefixes that count as login, beside
- *                     wp-login.php, for the country 'login' scope and the
- *                     'login' rate route (a hidden login address).
- *   'geo'          => array( 'class_file' => path to the Perdita_Firewall_Geo
- *                     class file, under wp-content or the firewall folder,
- *                     plus the lookup settings Pro passes to lookup() ).
- *   'custom_rules' => list of array( 'id' => string, 'field' => 'uri'|'uri_raw'|'query'|
- *                     'post'|'cookie'|'header:<name>'|'user_agent'|'method'|'ip',
- *                     'op' => 'contains'|'equals'|'starts'|'regex', 'value' => string,
- *                     'action' => 'block'|'allow'|'log', 'enabled' => bool ).
- *                     'allow' skips every built-in rule for the request.
- *
  * No ABSPATH guard: auto_prepend_file runs this file before WordPress
  * defines ABSPATH. The file holds the class and nothing else, so a direct
  * request declares the class and runs no code. tests/smoke-security-firewall.php
@@ -128,6 +99,7 @@ class Perdita_Firewall {
 	 */
 	const REST_SETTLE_PRIORITY = 101;
 
+	// wporg-strip:start
 	/**
 	 * Custom rules the engine evaluates, at most.
 	 */
@@ -143,6 +115,7 @@ class Perdita_Firewall {
 	 * owner pattern fails fast instead of costing milliseconds per field.
 	 */
 	const CUSTOM_BACKTRACK = 10000;
+	// wporg-strip:end
 
 	/**
 	 * Log cap per day, in bytes.
@@ -655,9 +628,9 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * The verdict boot() reached for this request, for Perdita Pro's traffic
-	 * log: monitor-mode matches, custom 'log' rules, and a deferred verdict
-	 * once init settles it. null when the engine didn't run.
+	 * The verdict boot() reached for this request: a monitor-mode match or
+	 * a deferred verdict once init settles it. null when the engine didn't
+	 * run.
 	 *
 	 * @return array|null
 	 */
@@ -739,7 +712,8 @@ class Perdita_Firewall {
 		$npath = self::normalize( $path );
 		$rules = isset( $config['rules'] ) && is_array( $config['rules'] ) ? $config['rules'] : array();
 
-		// 2. Pro: IP blocklist, then the auto-block file. Both block trusted
+		// wporg-strip:start
+		// 2. IP blocklist, then the auto-block file. Both block trusted
 		// visitors too.
 		if ( ! empty( $config['blocklist'] ) && '' !== $ip && self::ip_in( $ip, $config['blocklist'] ) ) {
 			return self::hit( $verdict, $block_action, 'ip-001', 'ip_blocklist', 'ip', $ip, 403 );
@@ -747,13 +721,13 @@ class Perdita_Firewall {
 		if ( ! empty( $config['blocked_file'] ) && '' !== $ip && self::auto_blocked( $config, $ip ) ) {
 			return self::hit( $verdict, $block_action, 'ip-002', 'ip_blocklist', 'ip', $ip, 403 );
 		}
+		// wporg-strip:end
 
-		// A trust cookie that verifies skips the rate limits here and the
-		// content rules at step 10. The blocklist, country, and custom rules
-		// still apply.
+		// A trust cookie that verifies skips the content rules at step 10.
 		$trusted = isset( $cookie[ self::TRUST_COOKIE ] ) && ! empty( $config['key'] ) && false !== self::verify_trust( (string) $cookie[ self::TRUST_COOKIE ], (string) $config['key'], null, self::session_tokens( $cookie ) );
 
-		// 3. Pro: country rules.
+		// wporg-strip:start
+		// 3. Country rules.
 		if ( ! empty( $config['country'] ) && is_array( $config['country'] ) ) {
 			$c = self::check_country( $config, $server, $ip, $npath );
 			if ( '' !== $c ) {
@@ -761,7 +735,7 @@ class Perdita_Firewall {
 			}
 		}
 
-		// 4. Pro: rate limits, skipped for a trusted visitor.
+		// 4. Rate limits, skipped for a trusted visitor.
 		if ( ! $trusted && ! empty( $config['rate_limits'] ) && is_array( $config['rate_limits'] ) ) {
 			$r = self::check_rate_limits( $config, $server, $get, $ip, $npath, $verdict );
 			if ( null !== $r ) {
@@ -769,13 +743,14 @@ class Perdita_Firewall {
 			}
 		}
 
-		// 5. Pro: custom rules.
+		// 5. Custom rules.
 		if ( ! empty( $config['custom_rules'] ) && is_array( $config['custom_rules'] ) ) {
 			$r = self::check_custom( $config['custom_rules'], $server, $get, $post, $cookie, $ip, $uri, $npath, $verdict, $block_action );
 			if ( null !== $r ) {
 				return $r;
 			}
 		}
+		// wporg-strip:end
 
 		// 6. WordPress's own cron loopback is never inspected.
 		if ( '/wp-cron.php' === substr( $npath, -12 ) && self::is_loopback( $ip, $server ) ) {
@@ -1214,10 +1189,12 @@ class Perdita_Firewall {
 			'bot'     => 'bad_bots',
 			'probe'   => 'probes',
 			'xmlrpc'  => 'xmlrpc',
+			// wporg-strip:start
 			'ip'      => 'ip_blocklist',
 			'country' => 'country',
 			'rate'    => 'rate_limit',
 			'custom'  => 'custom',
+			// wporg-strip:end
 			'anomaly' => 'anomaly',
 		);
 		$prefix = strtok( (string) $id, '-' );
@@ -1648,7 +1625,39 @@ class Perdita_Firewall {
 		return $out;
 	}
 
-	/* ---------- Pro sections ---------- */
+	// wporg-strip:start
+	/* ---------- optional sections ---------- */
+
+	/*
+	 * Config sections a site may add through the perdita_firewall_config
+	 * filter. Each one is a no-op when absent. The engine evaluates them in
+	 * this order, after the allowlist and before the built-in rules:
+	 *   'ip_blocklist' => list of IPv4, IPv6, or CIDR strings (the compiler parses
+	 *                     them into 'blocklist'). Blocks even trusted visitors.
+	 *   'country'      => array( 'mode' => 'off'|'block'|'allow',
+	 *                     'countries' => array( 'US', ... ), 'scope' => 'site'|'login',
+	 *                     'trust_server' => bool ). See country_code().
+	 *   'rate_limits'  => list of array( 'route' => '/prefix' | 'login' | 'xmlrpc' |
+	 *                     'rest' | 'wc-ajax' | 'any' | '404', 'limit' => per minute,
+	 *                     'action' => 'block'|'throttle', 'block_minutes' => int ).
+	 *                     Needs APCu. Without it the engine skips them and says so
+	 *                     in the verdict notes. '404' is left to WordPress. A
+	 *                     verified trust cookie skips them.
+	 *   'blocked_file' => path to a PHP file returning array( ip => expiry unix time ),
+	 *                     under wp-content or the firewall folder. A listed
+	 *                     address blocks as ip-002 until its expiry.
+	 *   'login_paths'  => list of path prefixes that count as login, beside
+	 *                     wp-login.php, for the country 'login' scope and the
+	 *                     'login' rate route (a hidden login address).
+	 *   'geo'          => array( 'class_file' => path to the Perdita_Firewall_Geo
+	 *                     class file, under wp-content or the firewall folder,
+	 *                     plus the lookup settings Pro passes to lookup() ).
+	 *   'custom_rules' => list of array( 'id' => string, 'field' => 'uri'|'uri_raw'|'query'|
+	 *                     'post'|'cookie'|'header:<name>'|'user_agent'|'method'|'ip',
+	 *                     'op' => 'contains'|'equals'|'starts'|'regex', 'value' => string,
+	 *                     'action' => 'block'|'allow'|'log', 'enabled' => bool ).
+	 *                     'allow' skips every built-in rule for the request.
+	 */
 
 	/**
 	 * The visitor's country code: CF-IPCountry from a Cloudflare connection,
@@ -1957,7 +1966,9 @@ class Perdita_Firewall {
 				$verdict['logged'][] = $id;
 				continue;
 			}
-			return self::hit( $verdict, $block_action, $id, 'custom', $field, $hit, 403 );
+			// A cookie's value can be a sign-in session, so the log never
+			// gets it.
+			return self::hit( $verdict, $block_action, $id, 'custom', $field, 'cookie' === $field ? '(cookie value withheld)' : $hit, 403 );
 		}
 		return null;
 	}
@@ -2034,6 +2045,8 @@ class Perdita_Firewall {
 		}
 	}
 
+	// wporg-strip:end
+
 	/**
 	 * Flatten nested request values to a list of strings.
 	 *
@@ -2054,6 +2067,39 @@ class Perdita_Firewall {
 	}
 
 	/* ---------- log and response ---------- */
+
+	/**
+	 * Text for a log line, sanitized without WordPress (this file runs
+	 * before it loads): valid UTF-8, no control characters, no angle
+	 * brackets or quotes, cut to $max bytes. The Security screen escapes
+	 * every field again when it prints the log.
+	 *
+	 * @param mixed $value Raw text.
+	 * @param int   $max   Most bytes kept.
+	 * @return string
+	 */
+	public static function log_text( $value, $max ) {
+		$text = is_scalar( $value ) ? (string) $value : '';
+		if ( function_exists( 'mb_convert_encoding' ) ) {
+			$text = (string) mb_convert_encoding( $text, 'UTF-8', 'UTF-8' );
+		}
+		$text = (string) preg_replace( '/[\x00-\x1F\x7F<>"\'`]/u', '', $text );
+		$text = substr( $text, 0, (int) $max );
+		return function_exists( 'mb_convert_encoding' ) ? (string) mb_convert_encoding( $text, 'UTF-8', 'UTF-8' ) : $text;
+	}
+
+	/**
+	 * A log line's field name, such as 'query:s' or 'json:user.name': the
+	 * source, a colon, and a parameter name kept to letters, digits, and
+	 * _ - . [ ], 100 bytes at most.
+	 *
+	 * @param mixed $value Raw field.
+	 * @return string
+	 */
+	public static function log_field( $value ) {
+		$field = is_scalar( $value ) ? (string) $value : '';
+		return substr( (string) preg_replace( '/[^A-Za-z0-9_.:\[\]-]/', '', $field ), 0, 100 );
+	}
 
 	/**
 	 * Append one JSON line to today's log. One file per day (UTC), 5 MB cap
@@ -2085,15 +2131,20 @@ class Perdita_Firewall {
 			'time'     => time(),
 			'ref'      => $ref,
 			'action'   => 'allow' === $verdict['action'] ? 'log' : $verdict['action'],
-			'rule'     => $verdict['rule'],
-			'category' => $verdict['category'],
-			'field'    => $verdict['field'],
-			'match'    => $verdict['match'],
-			'ip'       => $verdict['ip'],
-			'method'   => isset( $server['REQUEST_METHOD'] ) ? substr( (string) $server['REQUEST_METHOD'], 0, 10 ) : '',
-			'uri'      => isset( $server['REQUEST_URI'] ) ? substr( (string) $server['REQUEST_URI'], 0, 500 ) : '',
-			'ua'       => isset( $server['HTTP_USER_AGENT'] ) ? substr( (string) $server['HTTP_USER_AGENT'], 0, 300 ) : '',
-			'logged'   => $verdict['logged'],
+			'rule'     => self::log_text( $verdict['rule'], 64 ),
+			'category' => self::log_text( $verdict['category'], 32 ),
+			'field'    => self::log_field( $verdict['field'] ),
+			'match'    => self::log_text( $verdict['match'], 120 ),
+			'ip'       => self::log_text( $verdict['ip'], 45 ),
+			'method'   => isset( $server['REQUEST_METHOD'] ) ? strtoupper( (string) preg_replace( '/[^A-Za-z]/', '', substr( (string) $server['REQUEST_METHOD'], 0, 10 ) ) ) : '',
+			'uri'      => isset( $server['REQUEST_URI'] ) ? self::log_text( $server['REQUEST_URI'], 500 ) : '',
+			'ua'       => isset( $server['HTTP_USER_AGENT'] ) ? self::log_text( $server['HTTP_USER_AGENT'], 300 ) : '',
+			'logged'   => array_map(
+				function ( $id ) {
+					return self::log_text( $id, 64 );
+				},
+				(array) $verdict['logged']
+			),
 		);
 		$line  = json_encode( $entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- runs before WordPress.
 		if ( ! is_string( $line ) ) {

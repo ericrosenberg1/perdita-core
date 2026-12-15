@@ -1,14 +1,7 @@
 <?php
 /**
- * The add-ons that go with a source plugin, the headings for Perdita Pro's
- * own source groups, and, in the self-hosted build only, the plugins only
- * Perdita Pro imports from, so that screen can list every plugin you can
- * switch from, whether or not Pro is here to run the import.
- *
- * Each id, label, module, and plugin file list matches the Pro source of the
- * same id (Perdita_Pro_Switch::classes()), and Pro's suite fails when the two
- * drift. Once Pro registers a source, the screen shows Pro's card and this
- * entry steps aside.
+ * The add-ons that go with a source plugin and the headings for source
+ * groups another plugin adds to the Switch screen.
  *
  * @package Perdita_Core
  */
@@ -18,12 +11,14 @@ defined( 'ABSPATH' ) || exit;
 class Perdita_Switch_Catalog {
 
 	/**
-	 * The Pro module groups, for the screen's headings.
+	 * Headings for source groups another plugin adds, keyed by module id.
 	 *
 	 * @return array module id => label.
 	 */
 	public static function module_labels() {
-		return array(
+		$labels = array();
+		// wporg-strip:start
+		$labels = array(
 			'caching-pro'  => __( 'Speed (Pro)', 'perdita-core' ),
 			'media-pro'    => __( 'Image Compression (Pro)', 'perdita-core' ),
 			'spam-pro'     => __( 'Spam Protection (Pro)', 'perdita-core' ),
@@ -33,6 +28,14 @@ class Perdita_Switch_Catalog {
 			'backups-pro'  => __( 'Backups (Pro)', 'perdita-core' ),
 			'forms-pro'    => __( 'Forms Pro', 'perdita-core' ),
 		);
+		// wporg-strip:end
+		/**
+		 * Headings for the Switch screen's source groups that Core's own
+		 * modules don't cover.
+		 *
+		 * @param array $labels module id => label.
+		 */
+		return (array) apply_filters( 'perdita_switch_module_labels', $labels );
 	}
 
 	/**

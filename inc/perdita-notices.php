@@ -43,8 +43,9 @@ if ( ! function_exists( 'perdita_notice_params' ) ) {
 
 	/**
 	 * Filter wp_redirect to add a signature for every notice parameter in a
-	 * redirect this request makes. Runs on the already-sanitized location,
-	 * so the signed value is exactly what the next request receives.
+	 * redirect this request makes. Runs on the already-sanitized location
+	 * and signs the value after sanitize_text_field(), the same function
+	 * perdita_notice_text() reads it through, so both sides sign one string.
 	 *
 	 * @param string $location Redirect target.
 	 * @return string
@@ -62,7 +63,7 @@ if ( ! function_exists( 'perdita_notice_params' ) ) {
 		$sigs = array();
 		foreach ( perdita_notice_params() as $param ) {
 			if ( isset( $args[ $param ] ) && is_string( $args[ $param ] ) ) {
-				$sigs[ $param . '_sig' ] = perdita_notice_signature( $param, $args[ $param ] );
+				$sigs[ $param . '_sig' ] = perdita_notice_signature( $param, sanitize_text_field( $args[ $param ] ) );
 			}
 		}
 		return $sigs ? add_query_arg( $sigs, $location ) : $location;
@@ -81,12 +82,12 @@ if ( ! function_exists( 'perdita_notice_params' ) ) {
 		if ( ! isset( $_GET[ $param ], $_GET[ $param . '_sig' ] ) || ! is_string( $_GET[ $param ] ) || ! is_string( $_GET[ $param . '_sig' ] ) ) {
 			return '';
 		}
-		$value = wp_unslash( $_GET[ $param ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified against the signature, then sanitized below.
+		$value = sanitize_text_field( wp_unslash( $_GET[ $param ] ) );
 		$sig   = sanitize_text_field( wp_unslash( $_GET[ $param . '_sig' ] ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		if ( ! hash_equals( perdita_notice_signature( $param, $value ), $sig ) ) {
 			return '';
 		}
-		return sanitize_text_field( $value );
+		return $value;
 	}
 }

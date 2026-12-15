@@ -28,7 +28,7 @@ class Perdita_Switch_Source_Sucuri extends Perdita_Switch_Security_Source {
 	 * @return string
 	 */
 	private static function dir() {
-		$dir = defined( 'SUCURI_DATA_STORAGE' ) && is_string( SUCURI_DATA_STORAGE ) ? SUCURI_DATA_STORAGE : WP_CONTENT_DIR . '/uploads/sucuri';
+		$dir = defined( 'SUCURI_DATA_STORAGE' ) && is_string( SUCURI_DATA_STORAGE ) ? SUCURI_DATA_STORAGE : trailingslashit( (string) wp_upload_dir( null, false )['basedir'] ) . 'sucuri';
 		return rtrim( $dir, '/\\' );
 	}
 

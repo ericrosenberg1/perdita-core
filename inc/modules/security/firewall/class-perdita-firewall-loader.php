@@ -37,7 +37,7 @@ class Perdita_Firewall_Loader {
 	 * @return string The must-use plugin path.
 	 */
 	public static function mu_path() {
-		$dir = defined( 'WPMU_PLUGIN_DIR' ) ? WPMU_PLUGIN_DIR : trailingslashit( WP_CONTENT_DIR ) . 'mu-plugins';
+		$dir = WPMU_PLUGIN_DIR;
 		/**
 		 * Folder for the firewall's must-use plugin. Tests point it elsewhere.
 		 *
@@ -76,7 +76,7 @@ class Perdita_Firewall_Loader {
 	public static function prepend_file( $kind ) {
 		if ( 'user_ini' === $kind ) {
 			$name = (string) ini_get( 'user_ini.filename' );
-			$path = ABSPATH . ( '' !== $name ? basename( $name ) : '.user.ini' );
+			$path = Perdita_Core::site_root() . ( '' !== $name ? basename( $name ) : '.user.ini' );
 			/**
 			 * The .user.ini file the prepend block goes in.
 			 *
@@ -89,7 +89,7 @@ class Perdita_Firewall_Loader {
 		 *
 		 * @param string $path Absolute path.
 		 */
-		return (string) apply_filters( 'perdita_firewall_htaccess_path', ABSPATH . '.htaccess' );
+		return (string) apply_filters( 'perdita_firewall_htaccess_path', Perdita_Core::site_root() . '.htaccess' );
 	}
 
 	/* ---------- sync ---------- */

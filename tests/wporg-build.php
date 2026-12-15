@@ -84,6 +84,15 @@ $wc_ok( ! $wc_hits['activation'], 'build: no call that changes a plugin\'s activ
 $wc_ok( ! $wc_hits['catalog'], 'build: no Pro-only catalog, locked card, or --deactivate flag (' . implode( ', ', $wc_hits['catalog'] ) . ')' );
 $wc_ok( ! method_exists( 'Perdita_Switch_Catalog', 'pro_sources' ) || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: Perdita_Switch_Catalog has no pro_sources()' );
 
+// --- no dormant feature code (wordpress.org review, 2026-12-15) ----------------------
+$wc_fw = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+$wc_ok( ! preg_match( '/function (check_custom|check_rate_limits|check_country|auto_blocked|country_code|custom_match)\b|ip_blocklist|rate_limits|custom_rules/', $wc_fw ), 'build: the firewall engine carries no block list, country, rate limit, or custom rule code' );
+$wc_fwc = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+$wc_ok( false === strpos( $wc_fwc, 'perdita_security_pro_settings' ) && false === strpos( $wc_fwc, 'ip_blocklist' ), 'build: the firewall compiler has no Pro settings hook or block list plumbing' );
+$wc_ok( array() === Perdita_Switch_Catalog::module_labels() || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: the Switch catalog names no Pro group' );
+require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-cdn.php';
+$wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ), 'build: the CDN rewrite moves no script, stylesheet, or SVG' );
+
 // --- IndexNow is opt-in ------------------------------------------------------------
 $wc_state = Perdita_Core::state();
 if ( ! isset( $wc_state['modules']['indexnow'] ) ) {

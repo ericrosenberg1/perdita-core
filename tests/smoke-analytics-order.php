@@ -12,6 +12,13 @@
  * inline scripts in node with no choice, a stored Accept and a stored Decline,
  * and reads the dataLayer in the order GA4 would.
  *
+ * Perdita's own ID loads nothing from Google while analytics is denied
+ * (wordpress.org review, guidelines 7 and 9): no gtag.js tag in the page, and
+ * no loader added or gtag('config') for that ID in opt-in before consent, for
+ * a stored opt out, or under a privacy signal. The loader comes with a stored
+ * Accept or opt-out's default (at page load), or an Accept on the page (same
+ * page view, no reload).
+ *
  * Runs inside tests/smoke.php (shares $ok, $pass, $fail).
  *
  * @package Perdita_Core
@@ -107,13 +114,14 @@ foreach ( $__ao_paths as $__ao_label => $__ao_path ) {
 	);
 	$ok( false === strpos( $__ao_head, "'consent', 'update'" ), "analytics order, $__ao_label: the head sends no consent update on load, the default carries the stored choice" );
 	$ok( $__ao_banner === ( false !== strpos( $__ao_foot, 'id="perdita-consent-banner"' ) ), "analytics order, $__ao_label: the banner prints only when it is switched on" );
-	$ok( $__ao_own_id === ( false !== strpos( $__ao_page, 'gtag/js?id=G-SMOKE123' ) ), "analytics order, $__ao_label: Perdita loads gtag.js only for its own ID" );
+	$__ao_opt_out = isset( $__ao_settings['consent_model'] ) && 'opt_out' === $__ao_settings['consent_model'];
+	$ok( false === strpos( $__ao_page, 'src="https://www.googletagmanager.com/gtag/js?id=G-SMOKE123"' ), "analytics order, $__ao_label: the page prints no gtag.js tag of Perdita's, the bootstrap adds it only while analytics is granted" );
 
 	if ( '' === $__ao_node ) {
 		continue;
 	}
 	file_put_contents( $__ao_tmp, $__ao_head . $__ao_foot ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$__ao_opt_out = isset( $__ao_settings['consent_model'] ) && 'opt_out' === $__ao_settings['consent_model'];
+	$__ao_gtag_url = 'https://www.googletagmanager.com/gtag/js?id=G-SMOKE123';
 	foreach ( array( '' => $__ao_opt_out, 'perdita_consent=granted' => true, 'perdita_consent=denied' => false ) as $__ao_cookie => $__ao_granted ) {
 		$__ao_json  = (string) shell_exec( escapeshellarg( $__ao_node ) . ' ' . escapeshellarg( PERDITA_CORE_DIR . 'tests/analytics-page-order.mjs' ) . ' ' . escapeshellarg( $__ao_tmp ) . ' ' . escapeshellarg( $__ao_cookie ) . ' 2>&1' );
 		$__ao_run   = json_decode( $__ao_json, true );
@@ -132,16 +140,48 @@ foreach ( $__ao_paths as $__ao_label => $__ao_path ) {
 				$__ao_cfg[ $__ao_i ] = $__ao_c[1];
 			}
 		}
-		$__ao_expect_cfg = array_values( array_filter( array( $__ao_own_id ? 'G-SMOKE123' : '', $__ao_third ? 'GT-SMOKE1' : '' ) ) );
+		// Perdita's own tag and config run only while analytics is granted:
+		// a stored Accept, or no choice in opt-out.
+		$__ao_own_cfg    = $__ao_own_id && $__ao_granted;
+		$__ao_expect_cfg = array_values( array_filter( array( $__ao_own_cfg ? 'G-SMOKE123' : '', $__ao_third ? 'GT-SMOKE1' : '' ) ) );
 		$__ao_state      = null === $__ao_def_i ? '' : $__ao_calls[ $__ao_def_i ][2]['analytics_storage'];
 		$__ao_cookie_lbl = '' === $__ao_cookie ? 'no stored choice' : $__ao_cookie;
+		$__ao_loaded     = is_array( $__ao_run ) && isset( $__ao_run['loaded'] ) ? $__ao_run['loaded'] : null;
+		$ok(
+			( $__ao_own_cfg ? array( $__ao_gtag_url ) : array() ) === $__ao_loaded,
+			"analytics order, $__ao_label, $__ao_cookie_lbl: the inline scripts add Google's loader " . ( $__ao_own_cfg ? 'once, at page load' : 'never' ) . ( is_array( $__ao_loaded ) ? '' : "\n" . $__ao_json )
+		);
 		$ok(
 			0 === $__ao_def_i
-			&& array() !== $__ao_cfg && min( array_keys( $__ao_cfg ) ) > $__ao_def_i
+			&& ( array() === $__ao_expect_cfg || ( array() !== $__ao_cfg && min( array_keys( $__ao_cfg ) ) > $__ao_def_i ) )
 			&& $__ao_expect_cfg === array_values( $__ao_cfg )
 			&& 0 === $__ao_upd
 			&& ( $__ao_granted ? 'granted' : 'denied' ) === $__ao_state,
 			"analytics order, $__ao_label, $__ao_cookie_lbl: executed in page order, the consent default runs first, carries analytics_storage " . ( $__ao_granted ? 'granted' : 'denied' ) . ', and every config runs after it' . ( 0 === $__ao_def_i && 0 === $__ao_upd ? '' : "\n" . $__ao_json )
+		);
+	}
+
+	// Its own ID with nothing loaded yet (opt-in with no choice, opt-out with
+	// a stored opt out): an Accept on this page view loads the tag and runs
+	// config after the grant, with no reload.
+	if ( $__ao_own_id ) {
+		$__ao_json  = (string) shell_exec( escapeshellarg( $__ao_node ) . ' ' . escapeshellarg( PERDITA_CORE_DIR . 'tests/analytics-page-order.mjs' ) . ' ' . escapeshellarg( $__ao_tmp ) . ' ' . escapeshellarg( $__ao_opt_out ? 'perdita_consent=denied' : '' ) . ' grant 2>&1' );
+		$__ao_run   = json_decode( $__ao_json, true );
+		$__ao_calls = is_array( $__ao_run ) && isset( $__ao_run['calls'] ) ? $__ao_run['calls'] : array();
+		$__ao_upd_i = null;
+		$__ao_own_i = array();
+		foreach ( $__ao_calls as $__ao_i => $__ao_c ) {
+			if ( null === $__ao_upd_i && 'consent' === $__ao_c[0] && 'update' === $__ao_c[1] ) {
+				$__ao_upd_i = $__ao_i;
+			}
+			if ( 'config' === $__ao_c[0] && 'G-SMOKE123' === $__ao_c[1] ) {
+				$__ao_own_i[] = $__ao_i;
+			}
+		}
+		$ok(
+			is_array( $__ao_run ) && array( $__ao_gtag_url ) === $__ao_run['loaded']
+			&& null !== $__ao_upd_i && 1 === count( $__ao_own_i ) && $__ao_own_i[0] > $__ao_upd_i,
+			"analytics order, $__ao_label, " . ( $__ao_opt_out ? 'stored opt out, ' : '' ) . "Accept on the page: Google's loader is added once and config runs once, after the grant" . ( is_array( $__ao_run ) ? '' : "\n" . $__ao_json )
 		);
 	}
 }

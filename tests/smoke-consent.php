@@ -86,10 +86,25 @@ $__cs_c = $__cs_cfg( $__cs_h );
 $ok( $__cs->consent_active(), 'consent-only: the consent layer is active with no measurement ID' );
 $ok( is_array( $__cs_c ) && '' === $__cs_c['id'] && 'opt_out' === $__cs_c['model'], 'consent-only: the bootstrap prints with an empty id' );
 $ok( false !== strpos( $__cs_h, 'data-cfasync="false"' ), 'consent: the bootstrap opts out of Rocket Loader deferral' );
-wp_dequeue_script( 'perdita-gtag' );
-wp_deregister_script( 'perdita-gtag' );
-$__cs->enqueue_gtag();
-$ok( ! wp_script_is( 'perdita-gtag', 'registered' ), 'consent-only: gtag.js is not loaded without a measurement ID' );
+// PHP never queues Google's loader, in either model: the bootstrap adds it in
+// the browser only while analytics is granted, since a cached page can't know
+// the visitor's choice.
+$__cs_google_queued = static function () {
+	foreach ( wp_scripts()->registered as $__cs_dep ) {
+		if ( is_string( $__cs_dep->src ) && false !== strpos( $__cs_dep->src, 'googletagmanager.com' ) ) {
+			return true;
+		}
+	}
+	return false;
+};
+foreach ( array( 'opt_in', 'opt_out' ) as $__cs_model ) {
+	$__cs_set( array( 'measurement_id' => 'G-SMOKE123', 'consent_model' => $__cs_model ) );
+	$__cs->enqueue_assets();
+	$ok( ! method_exists( $__cs, 'enqueue_gtag' ) && ! $__cs_google_queued(), "consent: $__cs_model with an ID queues no Google script from PHP" );
+	wp_dequeue_script( 'perdita-analytics-banner' );
+	wp_dequeue_style( 'perdita-analytics-banner' );
+}
+$__cs_set( array( 'measurement_id' => '', 'manage_without_id' => true, 'consent_model' => 'opt_out' ) );
 $__cs_f = $__cs_foot();
 $ok( false !== strpos( $__cs_f, 'id="perdita-consent-banner"' ) && false !== strpos( $__cs_f, 'id="perdita-consent-prefs"' ), 'consent-only: the banner and the preferences button print' );
 $__cs->enqueue_assets();
@@ -225,7 +240,6 @@ $__cs_build = static function () {
 	$inst = new Perdita_Analytics( null );
 	remove_action( 'wp_head', array( $inst, 'print_consent_bootstrap' ), Perdita_Analytics::HEAD_PRIORITY );
 	remove_action( 'wp_enqueue_scripts', array( $inst, 'enqueue_assets' ) );
-	remove_action( 'wp_enqueue_scripts', array( $inst, 'enqueue_gtag' ) );
 	remove_action( 'wp_footer', array( $inst, 'print_banner' ) );
 	return $inst;
 };
@@ -300,7 +314,6 @@ $__cs_inst = new Perdita_Analytics( null );
 $ok( 0 === has_action( 'wp_head', array( $__cs_inst, 'print_consent_bootstrap' ) ), 'consent: the bootstrap prints at wp_head 0, as early as SCM did and before any enqueued head script' );
 remove_action( 'wp_head', array( $__cs_inst, 'print_consent_bootstrap' ), Perdita_Analytics::HEAD_PRIORITY );
 remove_action( 'wp_enqueue_scripts', array( $__cs_inst, 'enqueue_assets' ) );
-remove_action( 'wp_enqueue_scripts', array( $__cs_inst, 'enqueue_gtag' ) );
 remove_action( 'wp_footer', array( $__cs_inst, 'print_banner' ) );
 
 // The admin notice says SCM can go, on the Plugins screen.

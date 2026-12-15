@@ -169,16 +169,11 @@ $chd_capture = static function ( $path, $body, array $props = array(), $during =
 	) as $name => $value ) {
 		$chd_p( $name )->setValue( $chd_cache, $value );
 	}
-	ob_start();
-	ob_start();
 	$chd_p( 'buffering' )->setValue( $chd_cache, true );
-	$chd_p( 'buffer_level' )->setValue( $chd_cache, ob_get_level() );
-	echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	if ( is_callable( $during ) ) {
 		call_user_func( $during );
 	}
-	$chd_cache->write_buffer();
-	return (string) ob_get_clean();
+	return (string) $chd_cache->capture_page( $body );
 };
 $chd_html = static function ( $tag ) {
 	return '<!doctype html><html><body>' . $tag . ' ' . str_repeat( 'x', 300 ) . '</body></html>';

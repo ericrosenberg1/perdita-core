@@ -7,10 +7,17 @@
  *
  * Opt-in (model 'opt_in'): every storage type starts denied unless the
  * visitor accepted on an earlier page. Opt-out (model 'opt_out'): analytics
- * starts granted unless the visitor opted out. In both, the visitor's state
- * goes into the consent default itself, the first command in the queue and
- * ahead of gtag('config'). config sends the page_view, and a page_view sent
- * while denied is one GA4 never reports, so no later update can fix it.
+ * starts granted unless the visitor opted out. In both, Google's tag
+ * (gtag.js) loads, and gtag('config') runs, only while analytics is granted:
+ * at page load when the state starts granted, else when the visitor accepts
+ * (cfg.grant(), called by the banner, or any consent update that grants
+ * analytics_storage, which covers Simple Consent Manager's banner). Until
+ * then nothing goes to Google: no opt-in visitor before Accept, no stored opt
+ * out, and nobody under a privacy signal. An opt out clicked after the tag
+ * loaded sends a consent update to denied. In both, the visitor's state goes into
+ * the consent default itself, the first command in the queue and ahead of
+ * gtag('config'). config sends the page_view, and a page_view sent while
+ * denied is one GA4 never reports, so no later update can fix it.
  * Global Privacy Control always keeps analytics off, and so does Do Not
  * Track when the site respects it. The three ad signals follow analytics
  * only when adSignals is on, and are denied otherwise. Every consent command
@@ -25,6 +32,8 @@
  *
  * Sets cfg.pvGranted when config sent this page's page_view with analytics
  * granted, so the banner never resends a page_view that already counted.
+ * The gtag.js URL is built here, not printed by PHP, so a cached page
+ * carries no loader and the visitor's choice decides.
  *
  * The cookie is read here, in the browser, because pages come from page
  * caches.
@@ -97,10 +106,53 @@
 	}
 	gtag( 'consent', 'default', initial );
 	gtag( 'set', 'ads_data_redaction', true );
-	if ( id ) {
+
+	function configure( s ) {
 		gtag( 'js', new Date() );
 		gtag( 'config', id );
-		cfg.pvGranted = 'granted' === state;
+		cfg.pvGranted = 'granted' === s;
+	}
+
+	// Google's tag, added only while analytics is granted.
+	function loadTag() {
+		var d = document;
+		var tag = d.createElement( 'script' );
+		tag.async = true;
+		tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent( id );
+		( d.head || d.getElementsByTagName( 'head' )[ 0 ] || d.documentElement ).appendChild( tag );
+	}
+
+	if ( id && 'granted' === state ) {
+		loadTag();
+		configure( state );
+		cfg.loaded = true;
+	} else if ( id && ! signal ) {
+		var queue = window.dataLayer;
+		var push = queue.push;
+		cfg.grant = function () {
+			if ( cfg.loaded ) {
+				return;
+			}
+			cfg.loaded = true;
+			if ( queue.push === hooked ) {
+				queue.push = push;
+			}
+			loadTag();
+			configure( 'granted' );
+		};
+		// Any consent update that grants analytics (this module's banner,
+		// Simple Consent Manager's, another consent tool's) loads the tag on
+		// this page view. The update goes into the queue first, so config
+		// below runs granted.
+		var hooked = function () {
+			var result = push.apply( queue, arguments );
+			var a = arguments[ 0 ];
+			if ( a && 'consent' === a[ 0 ] && 'update' === a[ 1 ] && a[ 2 ] && 'granted' === a[ 2 ].analytics_storage ) {
+				cfg.grant();
+			}
+			return result;
+		};
+		queue.push = hooked;
 	}
 
 	// Read by the banner, which stays hidden for 'dnt' or a stored choice.

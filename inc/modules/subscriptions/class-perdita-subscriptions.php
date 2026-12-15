@@ -695,7 +695,7 @@ class Perdita_Subscriptions {
 		if ( empty( $_GET['perdita_subscribe_confirm'] ) ) {
 			return;
 		}
-		$token = sanitize_text_field( wp_unslash( $_GET['perdita_subscribe_confirm'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$token = sanitize_text_field( wp_unslash( $_GET['perdita_subscribe_confirm'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link from the confirmation email, where the random token is the check.
 
 		// An empty token must never reach the lookup. The column defaults to
 		// '' and every already-confirmed row is left holding '' (see the

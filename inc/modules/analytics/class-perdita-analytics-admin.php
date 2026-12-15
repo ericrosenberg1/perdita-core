@@ -155,7 +155,9 @@ class Perdita_Analytics_Admin {
 		}
 		check_admin_referer( self::ACTION );
 
-		$raw   = isset( $_POST['perdita_analytics'] ) ? wp_unslash( $_POST['perdita_analytics'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized in Perdita_Analytics::sanitize().
+		// sanitize_textarea_field() keeps the banner message's line breaks,
+		// and Perdita_Analytics::sanitize() then checks each field.
+		$raw   = isset( $_POST['perdita_analytics'] ) && is_array( $_POST['perdita_analytics'] ) ? map_deep( wp_unslash( $_POST['perdita_analytics'] ), 'sanitize_textarea_field' ) : array();
 		$clean = Perdita_Analytics::sanitize( $raw );
 		update_option( Perdita_Analytics::OPTION, $clean );
 
@@ -189,9 +191,9 @@ class Perdita_Analytics_Admin {
 		}
 		$s = $this->main->get_settings();
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only notice flags, no state change.
-		$saved     = isset( $_GET['perdita_saved'] ) && '1' === $_GET['perdita_saved'];
-		$bad_id    = isset( $_GET['perdita_bad_id'] ) && '1' === $_GET['perdita_bad_id'];
-		$bad_color = isset( $_GET['perdita_bad_color'] ) && '1' === $_GET['perdita_bad_color'];
+		$saved     = isset( $_GET['perdita_saved'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_saved'] ) );
+		$bad_id    = isset( $_GET['perdita_bad_id'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_bad_id'] ) );
+		$bad_color = isset( $_GET['perdita_bad_color'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_bad_color'] ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$privacy      = Perdita_Analytics::privacy_url();
 		$scm_fallback = '' === Perdita_Analytics::sanitize_accent_color( $s['accent_color'] ) ? $this->main->accent_color() : '';

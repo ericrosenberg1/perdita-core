@@ -121,19 +121,11 @@ class Perdita_Caching {
 	private $cache_file = '';
 
 	/**
-	 * Whether we opened an output buffer for capture on this request.
+	 * Whether this request waits to capture its page or feed.
 	 *
 	 * @var bool
 	 */
 	private $buffering = false;
-
-	/**
-	 * ob_get_level() right after our capture buffer opened, so write_buffer()
-	 * reads our buffer and not one somebody opened after it.
-	 *
-	 * @var int
-	 */
-	private $buffer_level = 0;
 
 	/**
 	 * The canonical URL this request is cached under, for the sidecar and
@@ -217,6 +209,22 @@ class Perdita_Caching {
 	 * front end sees them, when they differ from the admin's.
 	 */
 	const FRONT_CONFIG_FILE = 'frontend-config.json';
+
+	/**
+	 * filter_var() options for a query arg name in significant_query():
+	 * letters, digits, "_" and "-", 64 at most. Anything else fails.
+	 */
+	const QUERY_NAME_FILTER = array(
+		'options' => array( 'regexp' => '/^[A-Za-z0-9_-]{1,64}\z/' ),
+	);
+
+	/**
+	 * filter_var() options for a query arg value in significant_query():
+	 * the widest value query_value_ok() accepts. Anything else fails.
+	 */
+	const QUERY_VALUE_FILTER = array(
+		'options' => array( 'regexp' => '/^[A-Za-z0-9_-]{1,64}\z/' ),
+	);
 
 	/**
 	 * How long a single-URL purge mark is kept, in seconds. A render that
@@ -335,9 +343,10 @@ class Perdita_Caching {
 
 		// Keep wp-content/advanced-cache.php in step with the settings: put
 		// it back after another plugin removed it, take it out when another
-		// page cache comes on. Admin and WP-CLI only, never a visitor request.
+		// page cache comes on. Admin and WP-CLI only, never a visitor request,
+		// and on admin_init only for a user who may change the settings.
 		if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
-			add_action( 'admin_init', array( __CLASS__, 'sync_dropin' ) );
+			add_action( 'admin_init', array( __CLASS__, 'sync_dropin_for_admin' ) );
 		}
 		add_action( 'activated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
 		add_action( 'deactivated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
@@ -677,8 +686,7 @@ class Perdita_Caching {
 	 */
 	public static function cache_dir() {
 		$uploads = wp_upload_dir( null, false );
-		$base    = isset( $uploads['basedir'] ) ? $uploads['basedir'] : WP_CONTENT_DIR . '/uploads';
-		return trailingslashit( $base ) . 'perdita-cache/';
+		return trailingslashit( (string) $uploads['basedir'] ) . 'perdita-cache/';
 	}
 
 	/**
@@ -801,8 +809,16 @@ class Perdita_Caching {
 	 * @return bool
 	 */
 	private static function request_is_mobile() {
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared as a whole against fixed strings, never stored or printed.
-		return self::is_mobile_request( wp_unslash( $_SERVER ) );
+		// sanitize_text_field() could flip the verdict for an odd user agent,
+		// and is_cacheable() then skips the page, since wp_is_mobile() reads
+		// the raw header and the two answers disagree.
+		$server = array();
+		foreach ( array( 'HTTP_SEC_CH_UA_MOBILE', 'HTTP_USER_AGENT' ) as $key ) {
+			if ( isset( $_SERVER[ $key ] ) ) {
+				$server[ $key ] = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+			}
+		}
+		return self::is_mobile_request( $server );
 	}
 
 	/**
@@ -873,8 +889,11 @@ class Perdita_Caching {
 	 * @return string
 	 */
 	private static function request_path() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked against a strict pattern in clean_path().
-		return self::clean_path( is_string( $uri ) ? $uri : '' );
+		if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
+			return '/';
+		}
+		$uri = Perdita_Core::request_uri_exact();
+		return '' === $uri ? '' : self::clean_path( $uri );
 	}
 
 	/**
@@ -1017,12 +1036,30 @@ class Perdita_Caching {
 	 * @return array
 	 */
 	private function significant_query() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only inspection of the query for a cache decision.
-		$get = wp_unslash( $_GET );
-		if ( empty( $get ) || ! is_array( $get ) ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only inspection of the query for a cache decision.
+		if ( empty( $_GET ) || ! is_array( $_GET ) ) {
 			return array();
 		}
-		return array_diff_key( $get, array_flip( self::ignored_query_args() ) );
+		// Every name and value is validated as it's read, never rewritten:
+		// a sanitizer that strips characters could turn ?lang=en%41 into
+		// lang=en and file that page under another URL's key. A name or a
+		// value that fails stays in the list as "\0bad" or false, and
+		// has_disallowed_query() refuses the request.
+		$ignored = array_flip( self::ignored_query_args() );
+		$out     = array();
+		foreach ( array_keys( $_GET ) as $raw_name ) {
+			$name = filter_var( (string) $raw_name, FILTER_VALIDATE_REGEXP, self::QUERY_NAME_FILTER );
+			if ( false === $name ) {
+				$out["\0bad"] = false;
+				continue;
+			}
+			if ( isset( $ignored[ $name ] ) ) {
+				continue;
+			}
+			$out[ $name ] = isset( $_GET[ $name ] ) && is_string( $_GET[ $name ] ) ? filter_var( wp_unslash( $_GET[ $name ] ), FILTER_VALIDATE_REGEXP, self::QUERY_VALUE_FILTER ) : false;
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		return $out;
 	}
 
 	/**
@@ -1156,19 +1193,24 @@ class Perdita_Caching {
 		$this->capture_started = microtime( true );
 		self::log( 'MISS', self::display_url( $this->cache_url ) );
 
-		// MISS: capture. Buffer the whole response and decide at shutdown.
-		// Cache-Control is set there too, once it's known whether the page
-		// was stored: a redirect, an error or a page that turns out to be
-		// personal must never go out marked public. WordPress's Site Health
-		// "page cache" check still sees it on every stored page.
+		// MISS: capture. A page arrives whole through WordPress's template
+		// enhancement buffer (WordPress 6.9+), after every other filter on it
+		// ran, block styles included. A feed renders inside capture_feed().
+		// Cache-Control is set once it's known whether the page was stored:
+		// a redirect, an error or a page that turns out to be personal must
+		// never go out marked public. WordPress's Site Health "page cache"
+		// check still sees it on every stored page.
 		if ( ! headers_sent() ) {
 			header( 'X-Cache: MISS' );
 			self::send_vary_headers( $settings );
 		}
 		$this->buffering = true;
-		ob_start();
-		$this->buffer_level = ob_get_level();
-		add_action( 'shutdown', array( $this, 'write_buffer' ), 0 );
+		if ( $this->is_feed_request ) {
+			add_action( 'template_redirect', array( $this, 'capture_feed' ), PHP_INT_MAX );
+		} else {
+			add_filter( 'wp_template_enhancement_output_buffer', array( $this, 'capture_page' ), PHP_INT_MAX );
+		}
+		add_action( 'shutdown', array( $this, 'finish_uncaptured' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -1413,50 +1455,90 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * On shutdown, write the buffered HTML to the cache file, but only for a
-	 * clean 200 HTML response. Anything unusual (a redirect, a non-200 status, a
-	 * non-HTML body, an empty body) is flushed to the browser without caching.
+	 * The wp_template_enhancement_output_buffer filter, last in line: store
+	 * the finished page when it's a clean 200 HTML response, and hand it on
+	 * unchanged. WordPress runs this inside its own buffer's callback, so
+	 * nothing here opens a buffer or prints.
+	 *
+	 * @param string $html The page as WordPress and every earlier filter left it.
+	 * @return string The same page.
 	 */
-	public function write_buffer() {
+	public function capture_page( $html ) {
+		if ( ! $this->buffering || $this->is_feed_request || ! is_string( $html ) ) {
+			return $html;
+		}
+		$this->buffering = false;
+		$this->settle( $html );
+		return $html;
+	}
+
+	/**
+	 * Render a cacheable feed inside one buffer this method opens and
+	 * closes, store it, and send it. Runs last on template_redirect, the
+	 * point where WordPress's template loader would call do_feed() itself.
+	 * A HEAD request or a feed type nothing renders goes back to WordPress.
+	 */
+	public function capture_feed() {
+		if ( ! $this->buffering || ! $this->is_feed_request ) {
+			return;
+		}
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : 'get';
+		if ( 'head' === $method && apply_filters( 'exit_on_http_head', true ) ) {
+			return;
+		}
+		$feed = preg_replace( '/^_+/', '', (string) get_query_var( 'feed' ) );
+		if ( '' === $feed || 'feed' === $feed ) {
+			$feed = get_default_feed();
+		}
+		if ( ! has_action( "do_feed_{$feed}" ) ) {
+			return;
+		}
+		$this->buffering = false;
+		ob_start();
+		do_feed();
+		$xml = (string) ob_get_clean();
+		$this->settle( $xml );
+		echo $xml; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the feed WordPress just rendered, sent unchanged.
+		exit;
+	}
+
+	/**
+	 * Last on shutdown: a request armed for capture whose page never reached
+	 * capture_page() (a redirect, an error, an answer that wasn't a
+	 * template). A non-200 answer means the URL isn't a page any more, so
+	 * any old copy goes. Anything else keeps the old copy.
+	 *
+	 * @param int|null $status The response status, or null to read it. The
+	 *                         tests pass one, since a CLI run can't change
+	 *                         its status once it has printed.
+	 */
+	public function finish_uncaptured( $status = null ) {
 		if ( ! $this->buffering ) {
 			return;
 		}
 		$this->buffering = false;
-
-		// Close every buffer opened after ours first, so its callback runs and
-		// its output lands in ours. WordPress 6.9+ opens one right before the
-		// template (wp_start_template_enhancement_output_buffer()) and fills
-		// its placeholders there, block styles included, so reading the
-		// innermost buffer here stored the page without them: cached pages
-		// lost WordPress's per-block CSS (buttons, groups, spacers) while the
-		// first visitor's copy had it.
-		while ( ob_get_level() > $this->buffer_level ) {
-			$status = ob_get_status();
-			if ( empty( $status['flags'] ) || ! ( $status['flags'] & PHP_OUTPUT_HANDLER_REMOVABLE ) || ! ob_end_flush() ) {
-				$this->decline( 'an output buffer could not be closed' );
-				return;
-			}
+		$this->send_final_cache_control( false );
+		if ( ! is_int( $status ) ) {
+			$status = function_exists( 'http_response_code' ) ? http_response_code() : 200;
 		}
-		// Our buffer is gone (something closed it), so whatever buffer is
-		// current now isn't the page. Don't cache it.
-		if ( ob_get_level() !== $this->buffer_level ) {
-			$this->decline( 'the capture buffer was closed early' );
+		if ( false !== $status && 200 !== (int) $status ) {
+			$this->abandon( 'status ' . (int) $status );
 			return;
 		}
+		$this->decline( 'no template output reached the cache' );
+	}
 
-		$html = ob_get_contents();
-		if ( false === $html ) {
-			$this->decline( 'nothing captured' );
-			return;
-		}
-
-		// Decide before the flush, so the response headers can still say
-		// whether this page may be shared.
+	/**
+	 * Store a captured body when verdict() says so, and set the response's
+	 * Cache-Control to match. The caller sends the body.
+	 *
+	 * @param string $html Captured body.
+	 */
+	private function settle( $html ) {
+		// Decide before the body goes out, so the response headers can
+		// still say whether this page may be shared.
 		$verdict = $this->verdict( $html );
 		$this->send_final_cache_control( 'store' === $verdict['action'] );
-
-		// Let the buffer flush to the browser whether or not it is stored.
-		ob_end_flush();
 
 		if ( 'abandon' === $verdict['action'] ) {
 			$this->abandon( $verdict['why'] );
@@ -2004,9 +2086,8 @@ class Perdita_Caching {
 	 * visitor, on purpose: the very first hit gets the page as WordPress
 	 * actually generated it, and every request from here on (a cache HIT,
 	 * which reads this file back verbatim with no further processing) gets
-	 * whatever this filter returns. This is the extension point Perdita
-	 * Pro's minification module uses, so free-tier caching behavior is
-	 * completely unchanged when Pro is not active (nothing hooks this by
+	 * whatever this filter returns. This is the extension point for a minification plugin, so caching
+	 * behavior is unchanged when nothing hooks it (nothing hooks this by
 	 * default).
 	 *
 	 * @param string $html The captured, unmodified page HTML.
@@ -2085,7 +2166,7 @@ class Perdita_Caching {
 			$uris[] = self::$raw_request_uri;
 		}
 		if ( isset( $_SERVER['REQUEST_URI'] ) ) {
-			$uris[] = (string) wp_unslash( $_SERVER['REQUEST_URI'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only parsed, never echoed.
+			$uris[] = Perdita_Core::request_uri();
 		}
 		foreach ( $uris as $uri ) {
 			$parts = explode( '?', $uri, 2 );
@@ -2272,7 +2353,7 @@ class Perdita_Caching {
 		 *   } );
 		 *
 		 * The filter is applied here (serve/capture decision) and again in
-		 * write_buffer() so a page that only becomes personalized mid-render can
+		 * capture_page() so a page that only becomes personalized mid-render can
 		 * still opt out before it is stored.
 		 *
 		 * @param bool $exclude Whether to exclude this request. Default false.
@@ -2335,8 +2416,13 @@ class Perdita_Caching {
 		if ( $allow_login ) {
 			$needles = array_diff( $needles, array( 'wordpress_logged_in' ) );
 		}
-		foreach ( array_keys( $_COOKIE ) as $name ) {
-			$name = (string) $name;
+		foreach ( array_keys( $_COOKIE ) as $raw_name ) {
+			// A name sanitize_text_field() changes (an invalid UTF-8 byte
+			// empties it) could hide a login cookie, so it refuses the page.
+			$name = sanitize_text_field( (string) $raw_name );
+			if ( $name !== (string) $raw_name ) {
+				return true;
+			}
 			foreach ( $needles as $needle ) {
 				if ( '' !== $needle && false !== stripos( $name, $needle ) ) {
 					return true;
@@ -3550,7 +3636,8 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Open the CDN rewrite buffer on a front-end page, when a CDN host is set.
+	 * Hook the CDN rewrite into WordPress's template enhancement buffer on a
+	 * front-end page, when a CDN host is set.
 	 */
 	public static function start_cdn_buffer() {
 		$settings = self::settings();
@@ -3568,7 +3655,7 @@ class Perdita_Caching {
 	 * @return string
 	 */
 	private static function log_uri() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- reduced to a path and sanitized on the next line.
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? Perdita_Core::request_uri() : '/';
 		return sanitize_text_field( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
 	}
 
@@ -4189,6 +4276,20 @@ class Perdita_Caching {
 	}
 
 	/**
+	 * sync_dropin() on admin_init, for a user who may change the caching
+	 * settings: manage_options, or manage_network_options on multisite, where
+	 * every site shares one advanced-cache.php. admin_init also fires for
+	 * subscribers and on admin-ajax.php and admin-post.php without a login,
+	 * and none of those writes the drop-in. An administrator's next admin
+	 * page still writes it, the way check_dropin_config() expects.
+	 */
+	public static function sync_dropin_for_admin() {
+		if ( current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' ) ) {
+			self::sync_dropin();
+		}
+	}
+
+	/**
 	 * Re-sync once the plugin list has changed, at the end of the request
 	 * that changed it.
 	 */
@@ -4304,7 +4405,6 @@ class Perdita_Caching {
 	public static function nginx_snippet() {
 		$up   = wp_upload_dir( null, false );
 		$path = isset( $up['baseurl'] ) ? trim( (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH ), '/' ) : '';
-		$path = '' === $path ? 'wp-content/uploads' : $path;
 		return implode(
 			"\n",
 			array(

@@ -99,9 +99,7 @@ class Perdita_Core_Admin {
 		}
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Perdita', 'perdita-core' ) . ' <span class="perdita-version">' . esc_html( PERDITA_CORE_VERSION ) . '</span></h1>';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display of a message this plugin put in the URL itself.
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		?>

@@ -204,7 +204,7 @@ class Perdita_Sales_Admin {
 		// Perdita_Sales::product_file_path(), still checks the real file at
 		// delivery time.
 		if ( current_user_can( 'manage_options' ) ) {
-			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? (string) wp_unslash( $_POST['perdita_sales_file_path'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_upload_relative_path() on the next line cleans each segment, and sanitize_text_field() would alter file names with a % sequence.
+			$file_path_raw = isset( $_POST['perdita_sales_file_path'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_sales_file_path'] ) ) : '';
 			$file_path     = $this->sanitize_upload_relative_path( $file_path_raw );
 			update_post_meta( $post_id, '_perdita_sales_file_path', $file_path );
 		}
@@ -683,8 +683,8 @@ class Perdita_Sales_Admin {
 		if ( ! empty( $_POST['remove_secret_key'] ) ) {
 			$new['secret_key'] = '';
 		} else {
-			// Opaque secret: do not run it through text sanitizers. Encrypt immediately.
-			$typed = isset( $_POST['secret_key'] ) ? trim( (string) wp_unslash( $_POST['secret_key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- opaque secret, encrypted below, never echoed.
+			// Stripe keys are token-safe, so sanitize_text_field() leaves them whole.
+			$typed = isset( $_POST['secret_key'] ) ? sanitize_text_field( wp_unslash( $_POST['secret_key'] ) ) : '';
 			if ( '' !== $typed ) {
 				$new['secret_key'] = Perdita_Crypto::encrypt( $typed );
 			}
@@ -694,7 +694,7 @@ class Perdita_Sales_Admin {
 		if ( ! empty( $_POST['remove_webhook_secret'] ) ) {
 			$new['webhook_secret'] = '';
 		} else {
-			$typed = isset( $_POST['webhook_secret'] ) ? trim( (string) wp_unslash( $_POST['webhook_secret'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- opaque secret, encrypted below, never echoed.
+			$typed = isset( $_POST['webhook_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['webhook_secret'] ) ) : '';
 			if ( '' !== $typed ) {
 				$new['webhook_secret'] = Perdita_Crypto::encrypt( $typed );
 			}

@@ -132,7 +132,7 @@ class Perdita_Forms {
 	 * a reusable block, a template part, a term description, or any archive
 	 * or 404 view, all of which cache the same stale nonce. So the render
 	 * itself also raises a flag, and the caching module re-applies this
-	 * filter after the buffer is built (see write_buffer() over in the
+	 * filter after the buffer is built (see capture_page() over in the
 	 * caching module) specifically so a page that only turns out to be
 	 * personalized mid-render can still opt out.
 	 *

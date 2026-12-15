@@ -90,7 +90,6 @@ class Perdita_Subscriptions_Admin {
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Subscriptions', 'perdita-core' ) . '</h1>';
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
@@ -236,9 +235,9 @@ class Perdita_Subscriptions_Admin {
 		global $wpdb;
 		$table = Perdita_Subscriptions::table();
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$paged  = isset( $_GET['paged'] ) ? max( 1, (int) $_GET['paged'] ) : 1;
-		$total  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a page number for the list, changes no data.
+		$paged  = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$total  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- counts Perdita's own subscriber table for the pager, read fresh.
 		$offset = ( $paged - 1 ) * self::PER_PAGE;
 		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY created DESC LIMIT %d OFFSET %d', $table, self::PER_PAGE, $offset ) ); // phpcs:ignore WordPress.DB
 
@@ -305,8 +304,8 @@ class Perdita_Subscriptions_Admin {
 	 * Remove a subscriber (manual GDPR-style removal request).
 	 */
 	public function remove_subscriber() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$id = isset( $_GET['id'] ) ? (int) $_GET['id'] : 0;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- check_admin_referer() on the next line checks a nonce bound to this id before anything changes.
+		$id = isset( $_GET['id'] ) ? absint( wp_unslash( $_GET['id'] ) ) : 0;
 		if ( ! current_user_can( 'manage_options' ) || ! $id || ! check_admin_referer( self::REMOVE_ACTION . '_' . $id ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
