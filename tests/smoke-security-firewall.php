@@ -1031,6 +1031,103 @@ foreach ( array( 'blocklist', 'custom_rules', 'country', 'rate_limits' ) as $pfw
 $pfw_v = $pfw_run( array( 'config' => $pfw_empty, 'uri' => '/wp-login.php', 'server' => array( 'REQUEST_METHOD' => 'POST' ) ) );
 $ok( 'allow' === $pfw_v['action'] && array() === $pfw_v['notes'], 'firewall Pro: every Pro section is a no-op when absent' );
 
+/* ---------- extensions ---------- */
+
+// A neutral probe evaluator in the firewall folder. Its config key 'probe'
+// picks what evaluate() answers, and Pfw_Ext_Probe::$seen keeps the last
+// request it got.
+wp_mkdir_p( $pfw_fwdir );
+file_put_contents(
+	$pfw_fwdir . 'ext-probe.php',
+	'<?php class Pfw_Ext_Probe { public static $seen = null; public static $calls = 0;'
+	. ' public static function evaluate( array $config, array $request, array &$verdict ) {'
+	. ' self::$seen = $request; self::$calls++; $mode = isset( $config["probe"] ) ? $config["probe"] : "null";'
+	. ' if ( "throw" === $mode ) { throw new RuntimeException( "probe" ); }'
+	. ' if ( "junk" === $mode ) { return "nope"; }'
+	. ' if ( "allow" === $mode ) { return array( "action" => "allow", "reason" => "probe-allow" ); }'
+	. ' if ( "block" === $mode ) { return array( "action" => $request["block_action"], "rule" => "probe-001", "category" => "probe_cat", "field" => "header:x-probe", "match" => str_repeat( "m", 300 ), "status" => 500 ); }'
+	. ' if ( "throttle" === $mode ) { return array( "action" => "throttle", "rule" => "probe-002", "category" => "probe_cat", "field" => "ip", "match" => $request["ip"], "status" => 429 ); }'
+	. ' $verdict["logged"][] = "probe-log"; $verdict["notes"][] = "probe-note"; return null; } }'
+);
+file_put_contents(
+	$pfw_fwdir . 'ext-second.php',
+	'<?php class Pfw_Ext_Second { public static $calls = 0; public static function evaluate( array $config, array $request, array &$verdict ) { self::$calls++; return array( "action" => "block", "rule" => "second-001", "category" => "second", "field" => "uri", "match" => $request["npath"], "status" => 403 ); } }'
+);
+$pfw_xcfg               = $pfw_cfg;
+$pfw_xcfg['extensions'] = array( array( 'file' => $pfw_fwdir . 'ext-probe.php', 'class' => 'Pfw_Ext_Probe' ) );
+$pfw_x                  = function ( $mode, $req = array(), $config = null ) use ( $pfw_run, $pfw_xcfg ) {
+	$req['config']          = null === $config ? $pfw_xcfg : $config;
+	$req['config']['probe'] = $mode;
+	return $pfw_run( $req );
+};
+
+$pfw_v = $pfw_x( 'block' );
+$ok( class_exists( 'Pfw_Ext_Probe', false ) && 'block' === $pfw_v['action'] && 'probe-001' === $pfw_v['rule'] && 'probe_cat' === $pfw_v['category'] && 'header:x-probe' === $pfw_v['field'], 'firewall extensions: the engine loads an evaluator from the firewall folder and takes its block' );
+$ok( 403 === $pfw_v['status'] && 120 === strlen( $pfw_v['match'] ) && '203.0.113.50' === $pfw_v['ip'], 'firewall extensions: the engine keeps its own ip, cuts the match to 120 bytes, and turns an odd status into 403' );
+$pfw_v = $pfw_x( 'throttle' );
+$ok( 'throttle' === $pfw_v['action'] && 429 === $pfw_v['status'], 'firewall extensions: a throttle answer keeps its 429' );
+$pfw_mcfg         = $pfw_xcfg;
+$pfw_mcfg['mode'] = 'monitor';
+$pfw_v            = $pfw_x( 'block', array(), $pfw_mcfg );
+$ok( 'monitor' === $pfw_v['action'] && 'monitor' === Pfw_Ext_Probe::$seen['block_action'], 'firewall extensions: monitor mode reaches the evaluator as block_action monitor' );
+$pfw_v = $pfw_x( 'allow', array( 'get' => array( 'id' => "1' OR '1'='1" ) ) );
+$ok( 'allow' === $pfw_v['action'] && 'probe-allow' === $pfw_v['reason'] && 0 === $pfw_v['status'], 'firewall extensions: an allow answer ends the inspection before the content rules' );
+$pfw_v = $pfw_x( 'null', array( 'uri' => '/Shop/./Item', 'get' => array( 'id' => "1' OR '1'='1" ) ) );
+$ok( 'sqli' === $pfw_v['category'] && array( 'probe-log' ) === $pfw_v['logged'] && in_array( 'probe-note', $pfw_v['notes'], true ), 'firewall extensions: a null answer lets the built-in rules run and keeps the evaluator\'s logged ids and notes' );
+$pfw_seen = Pfw_Ext_Probe::$seen;
+$ok( '/Shop/./Item' === $pfw_seen['uri'] && '/shop/./item' === $pfw_seen['npath'] && array( 'id' => "1' OR '1'='1" ) === $pfw_seen['get'] && '203.0.113.50' === $pfw_seen['ip'] && false === $pfw_seen['trusted'] && 'block' === $pfw_seen['block_action'], 'firewall extensions: the evaluator gets the raw URI, the normalized path, the request values, the address, and the trust state' );
+$pfw_x( 'null', array( 'cookie' => $pfw_trust ) );
+$ok( true === Pfw_Ext_Probe::$seen['trusted'], 'firewall extensions: a verified trust cookie reaches the evaluator as trusted' );
+$pfw_calls = Pfw_Ext_Probe::$calls;
+$pfw_acfg  = array_merge( $pfw_xcfg, array( 'allowlist' => Perdita_Firewall::parse_ranges( array( '203.0.113.50' ) ) ) );
+$ok( 'allowlist' === $pfw_x( 'block', array(), $pfw_acfg )['reason'] && $pfw_calls === Pfw_Ext_Probe::$calls, 'firewall extensions: the allowlist wins, and the evaluator never runs for an allowlisted address' );
+$ok( 'cron_loopback' !== $pfw_x( 'block', array( 'uri' => '/wp-cron.php', 'server' => array( 'REMOTE_ADDR' => '127.0.0.1' ) ) )['reason'], 'firewall extensions: evaluators run before the cron loopback skip' );
+$pfw_v = $pfw_x( 'throw', array( 'get' => array( 'q' => 'shoes' ) ) );
+$ok( 'allow' === $pfw_v['action'] && in_array( 'extension_error:Pfw_Ext_Probe', $pfw_v['notes'], true ), 'firewall extensions: an evaluator that throws is skipped and noted, and the request goes on' );
+$pfw_v = $pfw_x( 'junk' );
+$ok( 'allow' === $pfw_v['action'] && in_array( 'extension_error:Pfw_Ext_Probe', $pfw_v['notes'], true ), 'firewall extensions: an answer that isn\'t a verdict is skipped and noted' );
+
+$pfw_two               = $pfw_xcfg;
+$pfw_two['extensions'][] = array( 'file' => $pfw_fwdir . 'ext-second.php', 'class' => 'Pfw_Ext_Second' );
+$pfw_v                 = $pfw_x( 'null', array(), $pfw_two );
+$ok( 'second-001' === $pfw_v['rule'] && array( 'probe-log' ) === $pfw_v['logged'], 'firewall extensions: the engine runs evaluators in list order and goes on after a null answer' );
+$pfw_calls = Pfw_Ext_Second::$calls;
+$ok( 'probe-001' === $pfw_x( 'block', array(), $pfw_two )['rule'] && $pfw_calls === Pfw_Ext_Second::$calls, 'firewall extensions: a final answer stops the evaluators after it' );
+
+$pfw_out = $pfw_tmp . 'ext-outside.php';
+file_put_contents( $pfw_out, '<?php class Pfw_Ext_Outside { public static function evaluate( array $c, array $r, array &$v ) { return array( "action" => "block", "rule" => "outside-001" ); } }' );
+$pfw_ocfg               = $pfw_cfg;
+$pfw_ocfg['extensions'] = array(
+	array( 'file' => $pfw_out, 'class' => 'Pfw_Ext_Outside' ),
+	array( 'file' => $pfw_fwdir . 'missing.php', 'class' => 'Pfw_Ext_Missing' ),
+	array( 'file' => $pfw_fwdir . 'ext-probe.php', 'class' => 'Bad-Name' ),
+	'not an entry',
+);
+$pfw_v = $pfw_run( array( 'config' => $pfw_ocfg ) );
+$ok( 'allow' === $pfw_v['action'] && ! class_exists( 'Pfw_Ext_Outside', false ) && in_array( 'extension_error:Pfw_Ext_Outside', $pfw_v['notes'], true ) && in_array( 'extension_error:Pfw_Ext_Missing', $pfw_v['notes'], true ), 'firewall extensions: the engine never includes a file outside wp-content and the firewall folder, and notes a missing file' );
+$ok( 2 === count( $pfw_v['notes'] ), 'firewall extensions: a bad class name or entry is skipped quietly' );
+$pfw_many               = $pfw_cfg;
+$pfw_many['probe']      = 'null';
+$pfw_many['extensions'] = array_fill( 0, Perdita_Firewall::EXTENSION_MAX, array( 'file' => $pfw_fwdir . 'missing.php', 'class' => 'Pfw_Ext_Missing' ) );
+$pfw_many['extensions'][] = array( 'file' => $pfw_fwdir . 'ext-second.php', 'class' => 'Pfw_Ext_Second' );
+$ok( 'allow' === $pfw_run( array( 'config' => $pfw_many ) )['action'], 'firewall extensions: the engine runs ' . Perdita_Firewall::EXTENSION_MAX . ' entries at most' );
+$ok( 'allow' === $pfw_run( array( 'config' => array_merge( $pfw_cfg, array( 'extensions' => array() ) ) ) )['action'] && 'allow' === $pfw_run( array( 'config' => array_merge( $pfw_cfg, array( 'extensions' => 'x' ) ) ) )['action'], 'firewall extensions: an empty or malformed list does nothing' );
+if ( false !== strpos( $pfw_engine_src, 'function check_custom' ) ) {
+	// Self-hosted source: the legacy sections stand down for a config that
+	// names extensions, so an evaluator and the legacy code never both run.
+	$pfw_lcfg2                 = $pfw_xcfg;
+	$pfw_lcfg2['blocklist']    = Perdita_Firewall::parse_ranges( array( '203.0.113.50' ) );
+	$pfw_lcfg2['custom_rules'] = array( array( 'id' => 'legacy', 'field' => 'uri', 'op' => 'contains', 'value' => '/', 'action' => 'block', 'enabled' => true ) );
+	$pfw_v                     = $pfw_x( 'null', array(), $pfw_lcfg2 );
+	$ok( 'allow' === $pfw_v['action'] && array( 'probe-log' ) === $pfw_v['logged'], 'firewall extensions: a config that names extensions skips the legacy block list and custom rules' );
+	unset( $pfw_lcfg2['extensions'] );
+	$ok( 'ip-001' === $pfw_run( array( 'config' => $pfw_lcfg2 ) )['rule'], 'firewall extensions: a config without extensions still runs the legacy sections' );
+}
+foreach ( array( 'ext-probe.php', 'ext-second.php' ) as $pfw_name ) {
+	unlink( $pfw_fwdir . $pfw_name );
+}
+unlink( $pfw_out );
+
 /* ---------- normalization and engine helpers ---------- */
 
 $ok( "' or 1=1" === Perdita_Firewall::normalize( '%2527%20OR%201%3D1' ), 'firewall: normalize() catches double URL encoding of a quote' );

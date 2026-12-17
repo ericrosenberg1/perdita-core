@@ -55,6 +55,11 @@
  *                 'inspection_budget_reached', or 'deferred',
  * )
  *
+ * Extensions: the compiled config may name evaluator classes under
+ * 'extensions', a list of array( 'file' => path, 'class' => name ). The
+ * engine runs them after the allowlist and before the cron loopback check,
+ * in list order. See run_extensions() for the contract.
+ *
  * No ABSPATH guard: auto_prepend_file runs this file before WordPress
  * defines ABSPATH. The file holds the class and nothing else, so a direct
  * request declares the class and runs no code. tests/smoke-security-firewall.php
@@ -97,6 +102,11 @@ class Perdita_Firewall {
 	 * nonce (100) checks, so the user is the one the REST API will use.
 	 */
 	const REST_SETTLE_PRIORITY = 101;
+
+	/**
+	 * Extensions the engine runs per request, at most.
+	 */
+	const EXTENSION_MAX = 10;
 
 	// wporg-strip:start
 	/**
@@ -661,8 +671,9 @@ class Perdita_Firewall {
 	/* ---------- run ---------- */
 
 	/**
-	 * Inspect one request. No side effects except APCu counters for Pro's
-	 * rate limits.
+	 * Inspect one request. The engine itself has no side effects. An
+	 * extension (run_extensions()) may keep state of its own, such as APCu
+	 * counters.
 	 *
 	 * @param array                $config Compiled config.
 	 * @param array                $server $_SERVER.
@@ -712,12 +723,17 @@ class Perdita_Firewall {
 		$rules = isset( $config['rules'] ) && is_array( $config['rules'] ) ? $config['rules'] : array();
 
 		// wporg-strip:start
+		// Steps 2 to 5 serve a config without extensions, which a Perdita
+		// Pro older than its firewall evaluator writes. A config that names
+		// extensions gets these sections from them instead.
+		$legacy = empty( $config['extensions'] );
+
 		// 2. IP blocklist, then the auto-block file. Both block trusted
 		// visitors too.
-		if ( ! empty( $config['blocklist'] ) && '' !== $ip && self::ip_in( $ip, $config['blocklist'] ) ) {
+		if ( $legacy && ! empty( $config['blocklist'] ) && '' !== $ip && self::ip_in( $ip, $config['blocklist'] ) ) {
 			return self::hit( $verdict, $block_action, 'ip-001', 'ip_blocklist', 'ip', $ip, 403 );
 		}
-		if ( ! empty( $config['blocked_file'] ) && '' !== $ip && self::auto_blocked( $config, $ip ) ) {
+		if ( $legacy && ! empty( $config['blocked_file'] ) && '' !== $ip && self::auto_blocked( $config, $ip ) ) {
 			return self::hit( $verdict, $block_action, 'ip-002', 'ip_blocklist', 'ip', $ip, 403 );
 		}
 		// wporg-strip:end
@@ -727,7 +743,7 @@ class Perdita_Firewall {
 
 		// wporg-strip:start
 		// 3. Country rules.
-		if ( ! empty( $config['country'] ) && is_array( $config['country'] ) ) {
+		if ( $legacy && ! empty( $config['country'] ) && is_array( $config['country'] ) ) {
 			$c = self::check_country( $config, $server, $ip, $npath );
 			if ( '' !== $c ) {
 				return self::hit( $verdict, $block_action, 'country-001', 'country', 'ip', $c, 403 );
@@ -735,7 +751,7 @@ class Perdita_Firewall {
 		}
 
 		// 4. Rate limits, skipped for a trusted visitor.
-		if ( ! $trusted && ! empty( $config['rate_limits'] ) && is_array( $config['rate_limits'] ) ) {
+		if ( $legacy && ! $trusted && ! empty( $config['rate_limits'] ) && is_array( $config['rate_limits'] ) ) {
 			$r = self::check_rate_limits( $config, $server, $get, $ip, $npath, $verdict );
 			if ( null !== $r ) {
 				return $r;
@@ -743,13 +759,33 @@ class Perdita_Firewall {
 		}
 
 		// 5. Custom rules.
-		if ( ! empty( $config['custom_rules'] ) && is_array( $config['custom_rules'] ) ) {
+		if ( $legacy && ! empty( $config['custom_rules'] ) && is_array( $config['custom_rules'] ) ) {
 			$r = self::check_custom( $config['custom_rules'], $server, $get, $post, $cookie, $ip, $uri, $npath, $verdict, $block_action );
 			if ( null !== $r ) {
 				return $r;
 			}
 		}
 		// wporg-strip:end
+
+		// Extensions the compiled config names, in list order.
+		if ( ! empty( $config['extensions'] ) && is_array( $config['extensions'] ) ) {
+			$request = array(
+				'server'       => $server,
+				'get'          => $get,
+				'post'         => $post,
+				'cookie'       => $cookie,
+				'ip'           => $ip,
+				'uri'          => $uri,
+				'path'         => $path,
+				'npath'        => $npath,
+				'trusted'      => $trusted,
+				'block_action' => $block_action,
+			);
+			$r = self::run_extensions( $config, $request, $verdict );
+			if ( null !== $r ) {
+				return $r;
+			}
+		}
 
 		// 6. WordPress's own cron loopback is never inspected.
 		if ( '/wp-cron.php' === substr( $npath, -12 ) && self::is_loopback( $ip, $server ) ) {
@@ -1624,6 +1660,157 @@ class Perdita_Firewall {
 		return $out;
 	}
 
+	/* ---------- extensions ---------- */
+
+	/**
+	 * A file the compiled config asks the engine to include, resolved, only
+	 * when it's a .php file under wp-content or the firewall folder.
+	 *
+	 * @param array  $config Config (content_dir and fw_dir).
+	 * @param string $file   Path.
+	 * @return string The real path, or '' when it's missing or outside both.
+	 */
+	public static function safe_file( array $config, $file ) {
+		$real = @realpath( (string) $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- runs before WordPress.
+		if ( false === $real || ! is_file( $real ) || '.php' !== strtolower( substr( $real, -4 ) ) ) {
+			return '';
+		}
+		$roots = array();
+		foreach ( array( 'fw_dir', 'content_dir' ) as $k ) {
+			if ( ! empty( $config[ $k ] ) && is_string( $config[ $k ] ) ) {
+				$roots[] = $config[ $k ];
+			}
+		}
+		if ( defined( 'WP_CONTENT_DIR' ) ) {
+			$roots[] = (string) WP_CONTENT_DIR;
+		}
+		foreach ( $roots as $root ) {
+			$r = @realpath( $root ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- runs before WordPress.
+			if ( false !== $r && 0 === strpos( $real, rtrim( $r, '/\\' ) . DIRECTORY_SEPARATOR ) ) {
+				return $real;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Run the evaluators the compiled config names under 'extensions'.
+	 *
+	 * Each entry is array( 'file' => path, 'class' => name ). The engine
+	 * includes the file only through safe_file() (a .php file under
+	 * wp-content or the firewall folder), and only when the class isn't
+	 * declared yet, so the file must declare nothing else. It then calls
+	 *
+	 *   name::evaluate( array $config, array $request, array &$verdict )
+	 *
+	 * with the whole compiled config, and $request holding server, get,
+	 * post, cookie, ip, uri (raw REQUEST_URI), path, npath (normalize() of
+	 * the path), trusted (a verified trust cookie came with the request),
+	 * and block_action (block, or monitor in monitor mode). An evaluator
+	 * returns null to let the engine go on, or a verdict array to end the
+	 * inspection there: an action of allow (with a reason), block, monitor,
+	 * or throttle, plus rule, category, field, match, and status as in the
+	 * file docblock. It may append to $verdict['logged'] and
+	 * $verdict['notes'] before it returns null. It runs before WordPress
+	 * loads, so it may call no WordPress function.
+	 *
+	 * An entry the engine can't load, an evaluator that throws, and an
+	 * answer that isn't a verdict each count as null, and the verdict notes
+	 * extension_error:<class>, so a broken extension never stops the site.
+	 * The engine runs EXTENSION_MAX entries at most.
+	 *
+	 * @param array $config  Compiled config.
+	 * @param array $request Request parts, see above.
+	 * @param array $verdict Verdict so far, by reference.
+	 * @return array|null A final verdict, or null to go on.
+	 */
+	public static function run_extensions( array $config, array $request, array &$verdict ) {
+		foreach ( array_slice( (array) $config['extensions'], 0, self::EXTENSION_MAX ) as $ext ) {
+			$class = is_array( $ext ) && isset( $ext['class'] ) && is_string( $ext['class'] ) ? $ext['class'] : '';
+			if ( ! preg_match( '/^[A-Za-z_][A-Za-z0-9_]{0,100}$/', $class ) ) {
+				continue;
+			}
+			if ( ! class_exists( $class, false ) ) {
+				$file = isset( $ext['file'] ) && is_string( $ext['file'] ) ? self::safe_file( $config, $ext['file'] ) : '';
+				if ( '' === $file ) {
+					self::extension_note( $verdict, $class );
+					continue;
+				}
+				try {
+					include_once $file;
+				} catch ( \Throwable $e ) {
+					self::extension_note( $verdict, $class );
+					continue;
+				}
+			}
+			if ( ! class_exists( $class, false ) || ! is_callable( array( $class, 'evaluate' ) ) ) {
+				self::extension_note( $verdict, $class );
+				continue;
+			}
+			try {
+				$answer = call_user_func_array( array( $class, 'evaluate' ), array( $config, $request, &$verdict ) );
+			} catch ( \Throwable $e ) {
+				self::extension_note( $verdict, $class );
+				continue;
+			}
+			if ( null === $answer ) {
+				continue;
+			}
+			$final = self::extension_verdict( $verdict, $answer );
+			if ( null === $final ) {
+				self::extension_note( $verdict, $class );
+				continue;
+			}
+			return $final;
+		}
+		return null;
+	}
+
+	/**
+	 * An extension's answer as a verdict: the engine's own fields kept, the
+	 * rest checked and cut to size.
+	 *
+	 * @param array $verdict Verdict so far.
+	 * @param mixed $answer  What the extension returned.
+	 * @return array|null The verdict, or null when the answer isn't one.
+	 */
+	private static function extension_verdict( array $verdict, $answer ) {
+		if ( ! is_array( $answer ) || ! isset( $answer['action'] ) || ! in_array( $answer['action'], array( 'allow', 'block', 'monitor', 'throttle' ), true ) ) {
+			return null;
+		}
+		$out           = $verdict;
+		$out['action'] = $answer['action'];
+		foreach ( array( 'reason', 'rule', 'category', 'field' ) as $k ) {
+			if ( isset( $answer[ $k ] ) && is_scalar( $answer[ $k ] ) ) {
+				$out[ $k ] = substr( (string) $answer[ $k ], 0, 200 );
+			}
+		}
+		if ( isset( $answer['match'] ) && is_scalar( $answer['match'] ) ) {
+			$out['match'] = substr( (string) $answer['match'], 0, 120 );
+		}
+		foreach ( array( 'logged', 'notes' ) as $k ) {
+			if ( isset( $answer[ $k ] ) && is_array( $answer[ $k ] ) ) {
+				$out[ $k ] = array_values( array_filter( $answer[ $k ], 'is_string' ) );
+			}
+		}
+		$status        = isset( $answer['status'] ) ? (int) $answer['status'] : 0;
+		$out['status'] = 'allow' === $out['action'] ? 0 : ( in_array( $status, array( 403, 429 ), true ) ? $status : 403 );
+		return $out;
+	}
+
+	/**
+	 * Note an extension the engine skipped, once per class per request.
+	 *
+	 * @param array  $verdict Verdict, by reference.
+	 * @param string $class   Class name.
+	 */
+	private static function extension_note( array &$verdict, $class ) {
+		$note = 'extension_error:' . $class;
+		if ( ! in_array( $note, $verdict['notes'], true ) ) {
+			$verdict['notes'][] = $note;
+		}
+	}
+
 	// wporg-strip:start
 	/* ---------- optional sections ---------- */
 
@@ -1731,36 +1918,6 @@ class Perdita_Firewall {
 		return false;
 	}
 
-	/**
-	 * A file Perdita Pro asks the engine to include, resolved, only when it
-	 * sits under wp-content or the firewall folder.
-	 *
-	 * @param array  $config Config (content_dir and fw_dir).
-	 * @param string $file   Path.
-	 * @return string The real path, or '' when it's missing or outside both.
-	 */
-	public static function safe_file( array $config, $file ) {
-		$real = @realpath( (string) $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- runs before WordPress.
-		if ( false === $real || ! is_file( $real ) || '.php' !== strtolower( substr( $real, -4 ) ) ) {
-			return '';
-		}
-		$roots = array();
-		foreach ( array( 'fw_dir', 'content_dir' ) as $k ) {
-			if ( ! empty( $config[ $k ] ) && is_string( $config[ $k ] ) ) {
-				$roots[] = $config[ $k ];
-			}
-		}
-		if ( defined( 'WP_CONTENT_DIR' ) ) {
-			$roots[] = (string) WP_CONTENT_DIR;
-		}
-		foreach ( $roots as $root ) {
-			$r = @realpath( $root ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- runs before WordPress.
-			if ( false !== $r && 0 === strpos( $real, rtrim( $r, '/\\' ) . DIRECTORY_SEPARATOR ) ) {
-				return $real;
-			}
-		}
-		return '';
-	}
 
 	/**
 	 * Whether Perdita Pro's auto-block file (ip => expiry) lists an address
