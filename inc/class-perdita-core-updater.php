@@ -495,7 +495,7 @@ class Perdita_Core_Updater {
 			if ( self::package_url_is_pinned( $package ) ) {
 				return new WP_Error(
 					'perdita_core_manifest_unavailable',
-					__( 'Perdita couldn\'t fetch the update manifest, so it couldn\'t verify this package. Perdita installed nothing. Try again in a few minutes.', 'perdita-core' )
+					__( 'Perdita couldn\'t fetch the update manifest, so it couldn\'t verify this package. Perdita installed nothing. Go to Dashboard > Updates, click Check again, then run the update again.', 'perdita-core' )
 				);
 			}
 			return $reply;

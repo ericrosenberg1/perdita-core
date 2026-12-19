@@ -215,6 +215,11 @@ $ok( false !== strpos( $cip_html, 'you can turn on Trust my proxy' ) && false !=
 $ok( false === strpos( $cip_html, 'perdita-allow-offer' ) && false === strpos( $cip_html, 'id="perdita-add-my-ip"' ), 'screen: no Add my address offer and no allowlist button for the shared address' );
 $cip_req( '127.0.0.1', array( 'HTTP_X_REAL_IP' => '203.0.113.9' ) );
 $ok( false !== strpos( $cip_render(), 'Perdita reads only X-Forwarded-For' ), 'screen: with only X-Real-IP, the warning says to ask the host for X-Forwarded-For' );
+$cip_trust( true, array( 'login_limit' => true ) );
+$cip_req( '127.0.0.1', array( 'HTTP_X_REAL_IP' => '203.0.113.9' ) );
+$cip_html = $cip_render();
+$ok( false !== strpos( $cip_html, 'perdita-proxy-warning' ) && false !== strpos( $cip_html, 'You turned on Trust my proxy, but Perdita found no X-Forwarded-For' ) && false === strpos( $cip_html, 'then turn on Trust my proxy' ), 'screen: with Trust my proxy already on and no X-Forwarded-For, the warning says what to ask the host, not to turn the box on' );
+$cip_trust( false, array( 'login_limit' => true ) );
 $cip_req( '127.0.0.1' );
 $cip_html = $cip_render();
 $ok( false === strpos( $cip_html, 'perdita-proxy-warning' ), 'screen: no warning with no proxy header' );
