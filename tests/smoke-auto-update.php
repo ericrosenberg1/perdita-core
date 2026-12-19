@@ -59,6 +59,11 @@ if ( $au_fc_admin ) {
 	$ok( false === get_transient( Perdita_Core_Updater::CACHE ), 'core updater: a forced update check drops the cached manifest' );
 	wp_set_current_user( $au_fc_user );
 }
+// A failed manifest fetch stays cached, so the error sends the owner to
+// Check again (which drops the cache), never to wait "a few minutes".
+set_transient( Perdita_Core_Updater::CACHE, array(), MINUTE_IN_SECONDS );
+$au_mu = $au_updater->verify_download( false, 'https://perdita.app/updates/perdita-core-99.9.9.zip', null );
+$ok( is_wp_error( $au_mu ) && 'perdita_core_manifest_unavailable' === $au_mu->get_error_code() && false !== strpos( $au_mu->get_error_message(), 'click Check again' ) && false === strpos( $au_mu->get_error_message(), 'few minutes' ), 'core updater: with no manifest the error says to click Check again, not to wait a few minutes' );
 if ( false === $au_fc_was ) {
 	delete_transient( Perdita_Core_Updater::CACHE );
 } else {

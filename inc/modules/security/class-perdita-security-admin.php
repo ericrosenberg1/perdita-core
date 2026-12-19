@@ -186,6 +186,9 @@ class Perdita_Security_Admin {
 	 */
 	private function proxy_next_step( $s ) {
 		if ( ! Perdita_Client_IP::has_forwarded_for() ) {
+			if ( ! empty( $s['trust_proxy'] ) ) {
+				return __( 'You turned on Trust my proxy, but Perdita found no X-Forwarded-For on your request. Ask your host to add the header to your proxy.', 'perdita-core' );
+			}
 			return __( 'With Trust my proxy on, Perdita reads only X-Forwarded-For, and Perdita found none on your request. Ask your host to add the header to your proxy, then turn on Trust my proxy.', 'perdita-core' );
 		}
 		if ( ! empty( $s['trust_proxy'] ) ) {
