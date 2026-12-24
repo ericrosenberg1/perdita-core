@@ -501,7 +501,7 @@ class Perdita_Firewall {
 	public static function cookie_values( $cookies ) {
 		$out = array();
 		foreach ( self::text_values( $cookies ) as $name => $value ) {
-			if ( 0 !== strpos( (string) $name, 'wordpress' ) && 0 !== strpos( (string) $name, 'wp-postpass_' ) ) {
+			if ( 0 !== strpos( (string) $name, 'wordpress_' ) && 0 !== strpos( (string) $name, 'wp-postpass_' ) ) {
 				$out[ $name ] = $value;
 			}
 		}
