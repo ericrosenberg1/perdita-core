@@ -2539,7 +2539,9 @@ class Perdita_Firewall {
 		$status = isset( $verdict['status'] ) && 429 === (int) $verdict['status'] ? 429 : 403;
 		$ref    = isset( $verdict['ref'] ) ? (string) $verdict['ref'] : bin2hex( random_bytes( 6 ) );
 		if ( ! headers_sent() ) {
-			http_response_code( $status );
+			// A status line, not http_response_code(), which can't replace one
+			// WordPress already set when a deferred verdict settles late.
+			header( 429 === $status ? 'HTTP/1.1 429 Too Many Requests' : 'HTTP/1.1 403 Forbidden', true, $status );
 			header( 'Content-Type: text/html; charset=utf-8' );
 			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
 			header( 'X-Robots-Tag: noindex, nofollow' );

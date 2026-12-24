@@ -156,9 +156,8 @@ class Perdita_Firewall_Config {
 		add_action( 'wp_login', array( __CLASS__, 'on_login' ), 10, 2 );
 		add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
 		add_action( 'init', array( __CLASS__, 'refresh_trust_cookie' ), 1 );
-		if ( ! self::store() ) {
-			// Files an earlier version wrote, or a site copied from another
-			// folder. Late on init, once every add-on's config filter is in.
+		if ( self::needs_upgrade() ) {
+			// Late on init, once every add-on's config filter is in.
 			add_action( 'init', array( __CLASS__, 'upgrade' ), PHP_INT_MAX );
 		}
 
@@ -502,8 +501,14 @@ class Perdita_Firewall_Config {
 	 * @return string Path, or '' while the firewall is off.
 	 */
 	public static function active_config() {
-		$path = self::store() ? self::config_path() : self::old_dir() . 'config.php';
-		return is_file( $path ) ? $path : '';
+		// The old file goes as soon as the new one is written, so one that's
+		// there is the newer of the two.
+		foreach ( array( self::old_dir() . 'config.php', self::store() ? self::config_path() : '' ) as $path ) {
+			if ( '' !== $path && is_file( $path ) ) {
+				return $path;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -600,13 +605,23 @@ class Perdita_Firewall_Config {
 	/* ---------- upgrade from wp-content ---------- */
 
 	/**
-	 * init callback on a site whose firewall files don't sit where store()
-	 * says: compile once, which writes the new files, points the loader at
+	 * Whether the firewall's files have to move: an earlier version wrote
+	 * them (a site that went back to one and forward again included), or the
+	 * site came from another folder.
+	 *
+	 * @return bool
+	 */
+	private static function needs_upgrade() {
+		return ! self::store() || is_file( self::old_dir() . 'config.php' );
+	}
+
+	/**
+	 * init callback while needs_upgrade() says so: compile once, which writes the new files, points the loader at
 	 * the new bootstrap, and retires the old files. The old config keeps the
 	 * firewall running until then. A failed run waits an hour.
 	 */
 	public static function upgrade() {
-		if ( self::store() || self::on_sub_site() || ! self::active() ) {
+		if ( ! self::needs_upgrade() || self::on_sub_site() || ! self::active() ) {
 			return;
 		}
 		$since = (int) get_option( self::UPGRADE_LOCK, 0 );
@@ -619,7 +634,7 @@ class Perdita_Firewall_Config {
 			return;
 		}
 		self::compile_quiet();
-		if ( self::store() && is_file( self::config_path() ) ) {
+		if ( ! self::needs_upgrade() ) {
 			delete_option( self::UPGRADE_LOCK );
 		}
 	}

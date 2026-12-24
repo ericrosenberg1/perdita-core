@@ -335,6 +335,13 @@ $__r3_name = basename( Perdita_Firewall_Config::config_path() );
 Perdita_Firewall_Config::compile();
 $ok( basename( Perdita_Firewall_Config::config_path() ) === $__r3_name && 1 === count( glob( $__r3_base . 'firewall/config-*.json' ) ), 'review 3 upgrade: a later save keeps the config\'s name' );
 
+// Back to 0.19.43 and forward again: the config that version wrote is the
+// newer one, and it moves the same way.
+$__r3_plant();
+$ok( $__r3_old . 'config.php' === Perdita_Firewall_Config::active_config(), 'review 3 upgrade: after a rollback and an update, the engine runs the config the rollback wrote' );
+Perdita_Firewall_Config::upgrade();
+$ok( ! is_file( $__r3_old . 'config.php' ) && $__r3_name === basename( Perdita_Firewall_Config::active_config() ) && $__r3_text === file_get_contents( $__r3_ini ), 'review 3 upgrade: and that config moves over, with .user.ini back on the new bootstrap' );
+
 // The old bootstrap goes only once nothing can still name it.
 $__r3_removed = new ReflectionProperty( 'Perdita_Firewall_Loader', 'user_ini_removed' );
 if ( PHP_VERSION_ID < 80100 ) {
