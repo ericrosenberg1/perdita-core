@@ -26,9 +26,10 @@
  * around a match, each through log_text(), with the same values withheld.
  *
  * Deferred verdicts: a content block (sqli, xss, traversal, rfi, php_upload,
- * anomaly) on a request with a well-formed trust cookie that no longer
- * verifies isn't answered before WordPress loads. A request with an
- * Authorization header (application passwords) defers the same way. boot()
+ * anomaly) on a request with any cookie, or with an Authorization header
+ * (application passwords), isn't answered before WordPress loads, since only
+ * WordPress can tell whether an editor sent it. The engine asks whether the
+ * browser sent a cookie at all, never which one or its value. boot()
  * keeps the verdict and settles it first thing on init, whatever the URL
  * says. Plugins have loaded by then, so code a plugin runs earlier (on
  * plugins_loaded) runs first. A user with the trust capability gets
@@ -401,7 +402,7 @@ class Perdita_Firewall {
 		};
 		$verdict    = self::run( $config, $server, $request['get'], $request['post'], $request['cookie'], $request['files'], $body_fn );
 		self::$last = $verdict;
-		if ( self::should_defer( $verdict, $config, $request['cookie'], $server, $loader ) ) {
+		if ( self::should_defer( $verdict, $config, self::has_cookies(), $server, $loader ) ) {
 			self::defer( $config, $verdict, $server );
 			return $verdict;
 		}
@@ -444,6 +445,16 @@ class Perdita_Firewall {
 	 * came with the request.
 	 */
 	const CREDENTIAL_KEYS = array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER' );
+
+	/**
+	 * Whether the browser sent any cookie. The answer names none and reads no
+	 * value: a request with no cookie can't come from a signed-in browser.
+	 *
+	 * @return bool
+	 */
+	private static function has_cookies() {
+		return ! empty( $_SERVER['HTTP_COOKIE'] ) || ! empty( $_COOKIE );
+	}
 
 	/**
 	 * This request's parts, validated for the built-in rules: strings and
@@ -532,30 +543,50 @@ class Perdita_Firewall {
 	const WITHHELD = '(withheld)';
 
 	/**
-	 * Names whose value is a secret: passwords, nonces, keys, tokens,
-	 * sessions, one-time codes, and card numbers, as a parameter, a header,
-	 * or a cookie.
+	 * Common names for a secret: passwords, nonces, keys, tokens, sessions,
+	 * one-time codes, and card numbers, as a parameter, a header, or a
+	 * cookie. Any name that ends in _key or -key counts, apart from a few
+	 * WordPress uses for something else.
 	 */
-	const SECRET_NAMES = '/pass(?:word|wd|phrase|code)|^pass\d?(?:-text)?$|pwd|nonce|token|secret|api[-_]?key|auth(?!or)|(?:^|[-_])sess|sess(?:ion|id)|csrf|xsrf|(?:^|[-_])otp(?:$|[-_])|^(?:rp[-_])?key$|^sid$|(?:card|cc)[-_]?num|cvc|cvv/i';
+	const SECRET_NAMES = '/pass(?:word|wd|phrase|code)|^pass\d?(?:-text)?$|pwd|nonce|token|secret|jwt|(?:api|licen[cs]e|access|private|public|client|consumer|webhook|encryption|signing|account)[-_]?key|(?<!meta|sort|order|cache|field|option|group|primary|foreign)[-_]key$|auth(?!or)|(?:^|[-_])sess|sess(?:ion|id)|csrf|xsrf|(?:^|[-_])otp(?:$|[-_])|^(?:rp[-_])?key$|(?:^|[-_.])sid$|(?:card|cc)[-_]?num|cvc|cvv/i';
 
 	/**
-	 * Whether a parameter, header, or cookie name says its value is a secret.
+	 * Whether a parameter, header, or cookie name says its value is a
+	 * secret. A bracketed name counts when any part of it does, such as
+	 * user[pass].
 	 *
 	 * @param mixed $name Name.
 	 * @return bool
 	 */
 	public static function secret_name( $name ) {
-		return 1 === preg_match( self::SECRET_NAMES, preg_replace( '/^HTTP_(?:X_)?/', '', trim( rawurldecode( (string) $name ) ) ) );
+		$name = trim( rawurldecode( (string) $name ) );
+		foreach ( array_merge( array( $name ), preg_split( '/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY ) ) as $part ) {
+			if ( 1 === preg_match( self::SECRET_NAMES, preg_replace( '/^(?:HTTP_)?(?:X[-_])?/', '', $part ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
 	 * Text with the value of each secret name=value pair withheld: a URL, or
-	 * a form a script sent as one string.
+	 * a form a script sent as one string. The same for a "name":"value" pair
+	 * of JSON inside a field.
 	 *
 	 * @param string $text Text.
 	 * @return string
 	 */
 	public static function withhold_pairs( $text ) {
+		if ( false !== strpos( $text, ':' ) ) {
+			$text = (string) preg_replace_callback(
+				'/(["\'])([^"\'\\\\]{1,200})(\\\\*["\']\s*:\s*)("(?:[^"\\\\]|\\\\.)*+|\\\\+"(?:[^"\\\\]|\\\\[^"])*+|\\\\*\'[^\']*+|[^,}\]\s]+)/s',
+				static function ( $m ) {
+					$quote = substr( $m[4], 0, strcspn( $m[4], '"\'' ) + 1 );
+					return self::secret_name( $m[2] ) ? $m[1] . $m[2] . $m[3] . ( 1 === preg_match( '/^\\\\*["\']$/', $quote ) ? $quote : '' ) . self::WITHHELD : $m[0];
+				},
+				$text
+			);
+		}
 		if ( false === strpos( $text, '=' ) ) {
 			return $text;
 		}
@@ -642,23 +673,24 @@ class Perdita_Firewall {
 	const DEFERRABLE = array( 'sqli', 'xss', 'traversal', 'rfi', 'php_upload', 'anomaly' );
 
 	/**
-	 * Whether a block should wait for init: a content block, a well-formed
-	 * trust cookie that no longer verifies or an Authorization header
-	 * (WordPress may know this visitor), and (before WordPress) a request for
-	 * a WordPress entry point.
+	 * Whether a block should wait for init: a content block, a request with
+	 * any cookie or an Authorization header (WordPress may know this
+	 * visitor), and (before WordPress) a request for a WordPress entry point.
+	 * A made-up cookie gains nothing: settle() blocks everyone WordPress
+	 * doesn't trust.
 	 *
 	 * @param array  $verdict Verdict from run().
 	 * @param array  $config  Config.
-	 * @param array  $cookie  Cookies from read_request().
+	 * @param bool   $cookies Whether the request has any cookie.
 	 * @param array  $server  Server values from read_request().
 	 * @param string $loader  prepend, mu, or plugin.
 	 * @return bool
 	 */
-	public static function should_defer( array $verdict, array $config, array $cookie, array $server, $loader ) {
+	public static function should_defer( array $verdict, array $config, $cookies, array $server, $loader ) {
 		if ( 'block' !== $verdict['action'] || ! empty( $verdict['trusted'] ) || ! in_array( $verdict['category'], self::DEFERRABLE, true ) ) {
 			return false;
 		}
-		if ( ! self::is_token( isset( $cookie[ self::TRUST_COOKIE ] ) ? $cookie[ self::TRUST_COOKIE ] : '' ) && ! self::has_auth_header( $server ) ) {
+		if ( ! $cookies && ! self::has_auth_header( $server ) ) {
 			return false;
 		}
 		return 'prepend' !== $loader || self::entry_point( $config, $server );
@@ -947,7 +979,7 @@ class Perdita_Firewall {
 		// wporg-strip:end
 
 		// A trust cookie that verifies skips the content rules at step 10.
-		$trusted = isset( $cookie[ self::TRUST_COOKIE ] ) && ! empty( $config['trust_dir'] ) && 0 !== self::trust_user( (string) $config['trust_dir'], $cookie[ self::TRUST_COOKIE ] );
+		$trusted = isset( $cookie[ self::TRUST_COOKIE ] ) && ! empty( $config['trust_dir'] ) && 0 !== self::trust_user( (string) $config['trust_dir'], $cookie[ self::TRUST_COOKIE ], null, $server );
 
 		// wporg-strip:start
 		// 3. Country rules.
@@ -1831,43 +1863,76 @@ class Perdita_Firewall {
 	 *
 	 * @param string $dir   Trust folder.
 	 * @param mixed  $token Cookie value.
-	 * @return array user and expires, both 0 when the token is unknown.
+	 * @return array user and expires, both 0 when the token is unknown, and
+	 *               sites: a network site's address => expiry, for a user who
+	 *               has the capability on that site.
 	 */
 	public static function trust_record( $dir, $token ) {
 		$none = array(
 			'user'    => 0,
 			'expires' => 0,
+			'sites'   => array(),
 		);
 		if ( ! self::is_token( $token ) ) {
 			return $none;
 		}
 		$file = self::trust_file( $dir, $token );
-		$data = is_file( $file ) ? json_decode( (string) @file_get_contents( $file, false, null, 0, 256 ), true ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read before WordPress.
+		$data = is_file( $file ) ? json_decode( (string) @file_get_contents( $file, false, null, 0, 16384 ), true ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read before WordPress.
 		if ( ! is_array( $data ) || ! isset( $data['user'], $data['expires'] ) ) {
 			return $none;
 		}
 		return array(
 			'user'    => (int) $data['user'],
 			'expires' => (int) $data['expires'],
+			'sites'   => isset( $data['sites'] ) && is_array( $data['sites'] ) ? array_map( 'intval', $data['sites'] ) : array(),
 		);
 	}
 
 	/**
 	 * The user a trust token stands for. An expiry in the past, or further
-	 * out than TRUST_TTL (plus a minute of clock slack), never verifies.
+	 * out than TRUST_TTL (plus a minute of clock slack), never verifies. A
+	 * token from a network's sub-site verifies only for requests to that
+	 * site, so a user's role there earns nothing on another site.
 	 *
 	 * @param string   $dir   Trust folder.
 	 * @param mixed    $token Cookie value.
 	 * @param int|null $now   Unix time, for tests.
+	 * @param array    $server Server values.
 	 * @return int The user id, or 0.
 	 */
-	public static function trust_user( $dir, $token, $now = null ) {
+	public static function trust_user( $dir, $token, $now = null, array $server = array() ) {
 		$now    = null === $now ? time() : (int) $now;
 		$record = self::trust_record( $dir, $token );
-		if ( $record['user'] < 1 || $record['expires'] < $now || $record['expires'] > $now + self::TRUST_TTL + 60 ) {
+		$good   = static function ( $expires ) use ( $now ) {
+			return $expires >= $now && $expires <= $now + self::TRUST_TTL + 60;
+		};
+		if ( $record['user'] < 1 ) {
 			return 0;
 		}
-		return $record['user'];
+		if ( $good( $record['expires'] ) ) {
+			return $record['user'];
+		}
+		foreach ( $record['sites'] as $site => $expires ) {
+			if ( $good( $expires ) && self::is_site( (string) $site, $server ) ) {
+				return $record['user'];
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * Whether a request goes to a network site, by the same host and path
+	 * WordPress picks the site from.
+	 *
+	 * @param string $site   Domain and path, such as example.com/shop/.
+	 * @param array  $server Server values.
+	 * @return bool
+	 */
+	private static function is_site( $site, array $server ) {
+		$slash = strpos( $site, '/' );
+		$host  = isset( $server['HTTP_HOST'] ) ? preg_replace( '/:(?:80|443)$/', '', strtolower( (string) $server['HTTP_HOST'] ) ) : '';
+		$path  = isset( $server['REQUEST_URI'] ) ? strtolower( (string) $server['REQUEST_URI'] ) : '';
+		return $slash > 0 && substr( $site, 0, $slash ) === $host && 0 === strpos( $path, substr( $site, $slash ) );
 	}
 
 	/* ---------- extensions ---------- */
@@ -2463,12 +2528,16 @@ class Perdita_Firewall {
 
 	/**
 	 * A log line's excerpt: up to 120 bytes around the match, or a fixed
-	 * marker when the field's name says its value is a secret.
+	 * marker when the field's name says its value is a secret. The same for a
+	 * JSON body PHP can't decode: no field name says what's in the excerpt.
 	 *
 	 * @param array $verdict Verdict.
 	 * @return string
 	 */
 	public static function log_match( array $verdict ) {
+		if ( 'json:' === $verdict['field'] && 'anomaly' !== $verdict['category'] ) {
+			return self::WITHHELD;
+		}
 		$name = (string) preg_replace( '/^[a-z]+:/', '', (string) $verdict['field'] );
 		foreach ( preg_split( '/[.\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
 			if ( self::secret_name( $part ) ) {

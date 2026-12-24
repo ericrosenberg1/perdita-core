@@ -2,7 +2,7 @@
 * The firewall reads no WordPress sign-in cookie. It uses a random token of its own.
 * The firewall keeps its files in uploads/perdita-core/, and writes its config and logs as plain data, never PHP.
 * Form entries, order details, and list searches check a nonce.
-* An add-on to the firewall gets a sanitized copy of each request, with no password, nonce, key, or session.
-* In block mode, no header or made-up cookie gets an attack past the firewall's content rules.
+* An add-on to the firewall gets a sanitized copy of each request, without the values of common names for passwords and keys.
+* In block mode, a made-up cookie no longer gets an attack to admin-ajax.php handlers.
 * Deleting the plugin works again.
 * A backup restores into a renamed content folder.

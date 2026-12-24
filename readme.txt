@@ -117,10 +117,10 @@ Perdita Core encrypts the keys, secrets, and passwords you enter with a key deri
 == Changelog ==
 
 = 0.19.44-beta =
-* Security: the firewall reads no WordPress sign-in cookie. When you sign in, Perdita gives your browser a random token and stores only the token's hash on your server.
+* Security: the firewall reads no WordPress sign-in cookie. When you sign in, Perdita gives your browser a random token and stores only the token's hash on your server. On a network, a token from a sub-site works on that site alone.
 * Security: Perdita keeps the firewall's config and log in `wp-content/uploads/perdita-core/`, and writes the config and both debug logs as plain data, never PHP. Perdita moves your files on the first page load after the update. On nginx, replace your firewall rule with the new one on the Security screen.
-* Security: an add-on to the firewall gets a sanitized copy of each request, with no sign-in cookie, password, nonce, key, token, or session. The firewall log leaves those out as well.
-* Security: in block mode, an attack on admin-ajax.php or admin-post.php could get past the firewall's content rules with an Authorization header or a made-up cookie. The firewall now settles every request before WordPress runs its handlers.
+* Security: an add-on to the firewall gets a sanitized copy of each request, with no sign-in cookie, and with the values of common names for passwords, nonces, keys, tokens, and sessions taken out. The firewall log leaves those values out as well.
+* Security: in block mode, an attack on admin-ajax.php or admin-post.php could get past the firewall's content rules with an Authorization header or a made-up cookie. The firewall now settles every request at the start of init, before WordPress runs those handlers. A plugin that works earlier, on plugins_loaded, still runs first when a request has a cookie or that header.
 * Fix: deleting Perdita Core from the Plugins screen no longer stops with a fatal error.
 * Fix: with your uploads on remote storage, the firewall keeps its files in a folder on your server's own disk, and the Security screen names the folder.
 * Security: Form entries, order details, the subscriber list's pages, and the cached page search ask for a WordPress nonce. On Form entries, pick a form and click View.

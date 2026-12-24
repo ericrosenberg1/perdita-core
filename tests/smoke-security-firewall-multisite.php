@@ -387,6 +387,33 @@ if ( is_wp_error( $pfms_admin ) ) {
 } else {
 	wp_set_current_user( $pfms_admin );
 	$ok( ! is_super_admin() && current_user_can( 'manage_options' ), 'firewall multisite: the handler checks run as a sub-site administrator who isn\'t a super admin' );
+	// A trust token from a sub-site is good for that site alone.
+	$pfms_ck   = $_COOKIE;
+	$pfms_tdir = Perdita_Firewall_Config::trust_dir();
+	wp_mkdir_p( $pfms_tdir );
+	$_COOKIE = array( 'x' => '1' );
+	Perdita_Firewall_Config::refresh_trust_cookie();
+	$pfms_tok  = isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) ? $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] : '';
+	$pfms_here = get_site();
+	$pfms_at   = static function ( $host, $uri ) use ( $pfms_tdir, &$pfms_tok ) {
+		return Perdita_Firewall::trust_user( $pfms_tdir, $pfms_tok, null, array( 'HTTP_HOST' => $host, 'REQUEST_URI' => $uri ) );
+	};
+	$ok( $pfms_admin === $pfms_at( $pfms_here->domain, $pfms_here->path . 'wp-admin/admin-ajax.php' ), 'firewall multisite: init gives a sub-site\'s own editor a token that verifies on that site' );
+	$ok( 0 === $pfms_at( 'other.example', $pfms_here->path ) && 0 === $pfms_at( $pfms_here->domain, '/pfms-other/' ) && 0 === Perdita_Firewall::trust_user( $pfms_tdir, $pfms_tok ), 'firewall multisite: and on no other site, so a role on one site earns nothing on another' );
+	$pfms_rec = Perdita_Firewall::trust_record( $pfms_tdir, $pfms_tok );
+	switch_to_blog( $pfms_main );
+	Perdita_Firewall_Config::refresh_trust_cookie();
+	restore_current_blog();
+	$ok( $pfms_rec['sites'] && $pfms_rec === Perdita_Firewall::trust_record( $pfms_tdir, $pfms_tok ) && isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ), 'firewall multisite: a visit to a site where the user has no role keeps the token for the first one' );
+	wp_update_user( array( 'ID' => $pfms_admin, 'role' => 'subscriber' ) );
+	wp_set_current_user( 0 );
+	wp_set_current_user( $pfms_admin );
+	Perdita_Firewall_Config::refresh_trust_cookie();
+	$ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) && 0 === $pfms_at( $pfms_here->domain, $pfms_here->path ), 'firewall multisite: a user who lost the role loses the token' );
+	wp_update_user( array( 'ID' => $pfms_admin, 'role' => 'administrator' ) );
+	wp_set_current_user( 0 );
+	wp_set_current_user( $pfms_admin );
+	$_COOKIE = $pfms_ck;
 	$pfms_before   = $pfms_snap();
 	$pfms_own      = get_option( 'perdita_security_settings', array() );
 	$pfms_own_keys = array();

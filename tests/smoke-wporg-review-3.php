@@ -211,8 +211,9 @@ if ( '' !== $__r3_php ) {
 		$src .= 'require ' . var_export( Perdita_Firewall_Config::engine_path(), true ) . ";\n"
 			. '$c = Perdita_Firewall::read_config( ' . var_export( $__r3_tmp . 'boot.json', true ) . " );\n"
 			. "\$m = new ReflectionMethod( 'Perdita_Firewall', 'read_request' );\nif ( PHP_VERSION_ID < 80100 ) { \$m->setAccessible( true ); }\n\$r = \$m->invoke( null );\n"
+			. "\$m = new ReflectionMethod( 'Perdita_Firewall', 'has_cookies' );\nif ( PHP_VERSION_ID < 80100 ) { \$m->setAccessible( true ); }\n\$k = \$m->invoke( null );\n"
 			. "\$v = Perdita_Firewall::run( \$c, \$r['server'], \$r['get'], \$r['post'], \$r['cookie'], \$r['files'] );\nPerdita_Firewall::log( \$c, \$v, \$r['server'] );\n"
-			. "echo json_encode( array( 'v' => \$v, 'cookie' => array_keys( \$r['cookie'] ), 'defer' => Perdita_Firewall::should_defer( \$v, \$c, \$r['cookie'], \$r['server'], 'plugin' ) ) );\n";
+			. "echo json_encode( array( 'v' => \$v, 'cookie' => array_keys( \$r['cookie'] ), 'defer' => Perdita_Firewall::should_defer( \$v, \$c, \$k, \$r['server'], 'plugin' ) ) );\n";
 		file_put_contents( $__r3_tmp . 'boot.php', $src );
 		return json_decode( (string) shell_exec( escapeshellarg( $__r3_php ) . ' -n ' . escapeshellarg( $__r3_tmp . 'boot.php' ) . ' 2>&1' ), true );
 	};
@@ -224,7 +225,9 @@ if ( '' !== $__r3_php ) {
 		'_COOKIE' => array( 'wordpress_logged_in_abc' => 'admin|1|tok|mac' ),
 	);
 	$__r3_r = $__r3_boot( $__r3_req, $__r3_c2 );
-	$ok( 'block' === ( $__r3_r['v']['action'] ?? '' ) && array() === $__r3_r['cookie'] && false === $__r3_r['defer'], 'review 3: from the superglobals, a SQL injection blocks, and a WordPress sign-in cookie changes nothing' );
+	$ok( 'block' === ( $__r3_r['v']['action'] ?? '' ) && array() === $__r3_r['cookie'] && false === $__r3_r['v']['trusted'] && true === $__r3_r['defer'], 'third pass 1: an editor with no trust cookie waits for WordPress, and the sign-in cookie never enters the engine' );
+	$__r3_r = $__r3_boot( array_merge( $__r3_req, array( '_COOKIE' => array() ) ), $__r3_c2 );
+	$ok( 'block' === ( $__r3_r['v']['action'] ?? '' ) && false === $__r3_r['defer'], 'third pass 1: with no cookie at all, the block is immediate' );
 	$__r3_req['_COOKIE'][ Perdita_Firewall::TRUST_COOKIE ] = str_repeat( 'b', 64 );
 	$__r3_r = $__r3_boot( $__r3_req, $__r3_c2 );
 	$ok( 'block' === ( $__r3_r['v']['action'] ?? '' ) && true === $__r3_r['defer'], 'review 3: a trust cookie the server no longer knows waits for WordPress to identify the visitor' );
@@ -547,7 +550,9 @@ remove_filter( 'option_perdita_security_settings', $__r3_mode );
 $__r3_attack = array( 'id' => '1 UNION SELECT user_login,user_pass FROM wp_users' );
 $__r3_scfg   = array_merge( $__r3_cfg, array( 'mode' => 'block', 'abspath' => ABSPATH ) );
 foreach ( array(
-	'admin-ajax.php with a junk trust cookie' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array( Perdita_Firewall::TRUST_COOKIE => '1' ), array(), false ),
+	'admin-ajax.php with no cookie'           => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array(), array(), false ),
+	'admin-ajax.php with a junk trust cookie' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array( Perdita_Firewall::TRUST_COOKIE => '1' ), array(), true ),
+	'admin-ajax.php with an old-format trust cookie' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x', array( Perdita_Firewall::TRUST_COOKIE => '1|1798119761|' . str_repeat( 'c', 64 ) ), array(), true ),
 	'admin-ajax.php with a well-formed one'   => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array( Perdita_Firewall::TRUST_COOKIE => str_repeat( 'a', 64 ) ), array(), true ),
 	'admin-ajax.php with a REST path after it' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php/wp-json/?action=x', array(), array( 'HTTP_AUTHORIZATION' => 'Basic eDp5' ), true ),
 	'admin-post.php with a Basic header'      => array( 'wp-admin/admin-post.php', '/wp-admin/admin-post.php?rest_route=/', array(), array( 'PHP_AUTH_USER' => 'x', 'PHP_AUTH_PW' => 'y' ), true ),
@@ -556,7 +561,7 @@ foreach ( array(
 ) as $__r3_n => $__r3_c ) {
 	$__r3_srv = array_merge( array( 'REMOTE_ADDR' => '203.0.113.9', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $__r3_c[1], 'QUERY_STRING' => (string) wp_parse_url( $__r3_c[1], PHP_URL_QUERY ), 'SCRIPT_FILENAME' => ABSPATH . $__r3_c[0], 'HTTP_USER_AGENT' => 'Mozilla/5.0' ), $__r3_c[3] );
 	$__r3_v   = Perdita_Firewall::run( $__r3_scfg, $__r3_srv, $__r3_attack, array(), $__r3_c[2], array() );
-	$__r3_d   = Perdita_Firewall::should_defer( $__r3_v, $__r3_scfg, $__r3_c[2], $__r3_srv, 'plugin' );
+	$__r3_d   = Perdita_Firewall::should_defer( $__r3_v, $__r3_scfg, ! empty( $__r3_c[2] ), $__r3_srv, 'plugin' );
 	$__r3_at  = true;
 	if ( $__r3_d ) {
 		Perdita_Firewall::defer( $__r3_scfg, $__r3_v, $__r3_srv );
@@ -595,6 +600,25 @@ $__r3_v    = array( 'action' => 'block', 'reason' => '', 'rule' => 'sqli-001', '
 Perdita_Firewall::log( array( 'log_dir' => $__r3_ldir ), $__r3_v, array( 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/?action=rp&key=S3CRET', 'HTTP_USER_AGENT' => 'ua' ) );
 $__r3_line = (string) file_get_contents( Perdita_Firewall::log_files( $__r3_ldir )[0] );
 $ok( '' !== $__r3_line && false === strpos( $__r3_line, 'S3CRET' ), 're-review 4: nor a reset key in the URL' );
+
+$__r3_miss = array();
+foreach ( array( 'license_key', 'licenseKey', 'access_key', 'private_key', 'HTTP_X_WEBHOOK_KEY', 'x-webhook-key', 'jwt', 'connect.sid', 'connect_sid', 'user[pass]', 'user%5Bpass%5D' ) as $__r3_n ) {
+	if ( ! Perdita_Firewall::secret_name( $__r3_n ) ) {
+		$__r3_miss[] = $__r3_n;
+	}
+}
+foreach ( array( 'keyword', 'meta_key', 'sort_key', 'orderby', 'author', 'page', 'shop', 'inside', 'passenger', 'monkey' ) as $__r3_n ) {
+	if ( Perdita_Firewall::secret_name( $__r3_n ) ) {
+		$__r3_miss[] = 'not ' . $__r3_n;
+	}
+}
+$ok( array() === $__r3_miss, 'third pass 2: common names for a key, a token, or a session count as secret, and ordinary names don\'t (' . implode( ', ', $__r3_miss ) . ')' );
+$ok( '/?user[pass]=(withheld)&a=1' === Perdita_Firewall::withhold_pairs( '/?user[pass]=S3CRET&a=1' ) && '/?user%5Bpass%5D=(withheld)&a=1' === Perdita_Firewall::withhold_pairs( '/?user%5Bpass%5D=S3CRET&a=1' ), 'third pass 2: a bracketed name in a URL counts part by part' );
+$ok( '{"password":"(withheld)","b":1}' === Perdita_Firewall::withhold_pairs( '{"password":"a\\"S3CRET","b":1}' ) && '{\\"jwt\\":\\"(withheld)\\"}' === Perdita_Firewall::withhold_pairs( '{\\"jwt\\":\\"S3CRET\\"}' ), 'third pass 2: so does a name in JSON inside a field' );
+$__r3_v = Perdita_Firewall::run( $__r3_scfg, array( 'REMOTE_ADDR' => '203.0.113.9', 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/wp-json/x', 'CONTENT_TYPE' => 'application/json', 'HTTP_USER_AGENT' => 'Mozilla/5.0' ), array(), array(), array(), array(), "{password:\"x' or 'hunter2'='hunter2'\"" );
+Perdita_Firewall::log( array( 'log_dir' => $__r3_ldir ), $__r3_v, array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/wp-json/x' ) );
+$__r3_line = (string) file_get_contents( Perdita_Firewall::log_files( $__r3_ldir )[0] );
+$ok( 'block' === $__r3_v['action'] && 'json:' === $__r3_v['field'] && false !== strpos( $__r3_line, '/wp-json/x' ) && false === strpos( $__r3_line, 'hunter2' ), 'third pass 2: the log leaves out a JSON body PHP can\'t decode' );
 
 // The build refuses a hint of another build that sits across a line break.
 if ( '' !== $__r3_python ) {

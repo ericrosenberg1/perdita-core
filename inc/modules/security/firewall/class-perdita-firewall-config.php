@@ -70,9 +70,7 @@ class Perdita_Firewall_Config {
 
 	/**
 	 * How long the browser keeps the trust cookie. The token in it verifies
-	 * for Perdita_Firewall::TRUST_TTL at most. After that, the cookie only
-	 * tells the engine to let WordPress identify the visitor before it
-	 * answers a block.
+	 * for Perdita_Firewall::TRUST_TTL at most, and init renews it.
 	 */
 	const COOKIE_LIFE = 1209600;
 
@@ -135,11 +133,12 @@ class Perdita_Firewall_Config {
 
 		if ( self::on_sub_site() ) {
 			// The main site's settings built this network's config, so a
-			// sub-site runs it whatever its own settings say. A sub-site issues
-			// no trust token, since the main site's verifies on every site, but
-			// a sign-out here still drops it.
+			// sub-site runs it whatever its own settings say. A trust token
+			// from here verifies on this site alone.
 			$config = self::active_config();
 			if ( '' !== $config ) {
+				add_action( 'wp_login', array( __CLASS__, 'on_login' ), 10, 2 );
+				add_action( 'init', array( __CLASS__, 'refresh_trust_cookie' ), 1 );
 				add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
 				if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) ) {
 					self::load_engine();
@@ -1267,7 +1266,7 @@ class Perdita_Firewall_Config {
 	 * @return string
 	 */
 	public static function trust_cap() {
-		$settings = get_option( 'perdita_security_settings', array() );
+		$settings = self::on_sub_site() ? get_blog_option( self::main_site_id(), 'perdita_security_settings', array() ) : get_option( 'perdita_security_settings', array() );
 		$cap      = is_array( $settings ) && ! empty( $settings['fw_trust_roles'] ) && is_string( $settings['fw_trust_roles'] ) ? $settings['fw_trust_roles'] : 'edit_posts';
 		return sanitize_key( $cap );
 	}
@@ -1290,23 +1289,42 @@ class Perdita_Firewall_Config {
 	 * On init, once WordPress knows the user: drop the token of a visitor who
 	 * isn't signed in or lost the capability, extend a token older than
 	 * TRUST_RENEW, and issue one when the browser has none that belongs to
-	 * this user.
+	 * this user. On a network, one token can name several sites, each with
+	 * its own expiry, and a user without the capability here loses this site
+	 * alone.
 	 */
 	public static function refresh_trust_cookie() {
 		$have    = self::cookie_token();
 		$user_id = get_current_user_id();
+		self::load_engine();
+		$now    = time();
+		$site   = self::trust_site();
+		$record = Perdita_Firewall::trust_record( self::trust_dir(), $have );
+		$mine   = $user_id > 0 && $record['user'] === $user_id;
 		if ( $user_id < 1 || ! user_can( $user_id, self::trust_cap() ) ) {
+			if ( $mine && is_multisite() ) {
+				$left = $record;
+				if ( '' === $site ) {
+					$left['expires'] = 0;
+				} else {
+					unset( $left['sites'][ $site ] );
+				}
+				if ( max( array_merge( array( $left['expires'] ), array_values( $left['sites'] ) ) ) > $now ) {
+					if ( $left !== $record ) {
+						self::store_record( $have, $left );
+					}
+					return;
+				}
+			}
 			if ( isset( $_COOKIE[ self::cookie_name() ] ) ) {
 				self::clear_trust_cookie();
 			}
 			return;
 		}
-		self::load_engine();
-		$now    = time();
-		$record = Perdita_Firewall::trust_record( self::trust_dir(), $have );
-		if ( $record['user'] === $user_id ) {
-			if ( $record['expires'] - $now <= Perdita_Firewall::TRUST_TTL - Perdita_Firewall::TRUST_RENEW ) {
-				self::write_trust( $have, $user_id );
+		if ( $mine ) {
+			$expires = '' === $site ? $record['expires'] : ( isset( $record['sites'][ $site ] ) ? $record['sites'][ $site ] : 0 );
+			if ( $expires - $now <= Perdita_Firewall::TRUST_TTL - Perdita_Firewall::TRUST_RENEW ) {
+				self::write_trust( $have, $user_id, $record );
 				self::send_cookie( $have, $now + self::COOKIE_LIFE );
 			}
 			return;
@@ -1342,22 +1360,65 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * Store a token's user and expiry, TRUST_TTL seconds out.
+	 * The network site a token from this request is good for.
+	 *
+	 * @return string Domain and path, or '' on the main site and outside
+	 *                multisite: that token verifies on every site.
+	 */
+	private static function trust_site() {
+		if ( ! self::on_sub_site() ) {
+			return '';
+		}
+		$site = get_site();
+		return $site ? strtolower( preg_replace( '/:(?:80|443)$/', '', $site->domain ) . $site->path ) : '-';
+	}
+
+	/**
+	 * Store a token's user and expiry, TRUST_TTL seconds out, for this site.
 	 *
 	 * @param string $token   Token.
 	 * @param int    $user_id User id.
+	 * @param array  $record  What the server already has for the token.
 	 * @return bool
 	 */
-	private static function write_trust( $token, $user_id ) {
+	private static function write_trust( $token, $user_id, array $record = array() ) {
+		$site    = self::trust_site();
+		$expires = time() + Perdita_Firewall::TRUST_TTL;
+		$sites   = array_filter(
+			isset( $record['sites'] ) ? $record['sites'] : array(),
+			static function ( $until ) {
+				return $until > time();
+			}
+		);
+		if ( '' !== $site ) {
+			unset( $sites[ $site ] );
+			$sites[ $site ] = $expires;
+		}
+		return self::store_record(
+			$token,
+			array(
+				'user'    => (int) $user_id,
+				'expires' => '' === $site ? $expires : ( isset( $record['expires'] ) ? (int) $record['expires'] : 0 ),
+				'sites'   => array_slice( $sites, -20, null, true ),
+			)
+		);
+	}
+
+	/**
+	 * Write a token's record.
+	 *
+	 * @param string $token  Token.
+	 * @param array  $record user, expires, and sites.
+	 * @return bool
+	 */
+	private static function store_record( $token, array $record ) {
 		self::load_engine();
+		if ( empty( $record['sites'] ) ) {
+			unset( $record['sites'] );
+		}
 		return self::write_atomic(
 			Perdita_Firewall::trust_file( self::trust_dir(), $token ),
-			(string) wp_json_encode(
-				array(
-					'user'    => (int) $user_id,
-					'expires' => time() + Perdita_Firewall::TRUST_TTL,
-				)
-			)
+			(string) wp_json_encode( $record, JSON_UNESCAPED_SLASHES )
 		);
 	}
 
@@ -1366,8 +1427,7 @@ class Perdita_Firewall_Config {
 	 * has the capability: random bytes in the browser's cookie, and a file
 	 * named for their SHA-256 on the server, which has the expiry. When the
 	 * server can't store the file, the browser still gets the cookie: it
-	 * verifies nothing, and it tells the engine to ask WordPress who this is
-	 * before it answers a block.
+	 * verifies nothing, and it keeps later requests from asking for another token.
 	 *
 	 * @param int $user_id User id.
 	 * @return string The token, or '' when the server stored none.

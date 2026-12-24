@@ -617,7 +617,7 @@ foreach ( array( 'an unknown token' => str_repeat( 'a', 64 ), 'the token\'s own 
 }
 $ok( 'block' === $pfw_run( array( 'cookie' => $pfw_li, 'get' => $pfw_sqli ) )['action'], 'firewall trust: the engine never trusts a token it can\'t verify' );
 $pfw_v = $pfw_run( array( 'cookie' => array( 'wordpress_logged_in_x' => 'admin|9999999999|' . str_repeat( 'a', 43 ) . '|' . str_repeat( 'd', 64 ) ), 'get' => $pfw_sqli ) );
-$ok( 'block' === $pfw_v['action'] && ! Perdita_Firewall::should_defer( $pfw_v, $pfw_cfg, array( 'wordpress_logged_in_x' => 'x' ), array(), 'plugin' ), 'firewall trust: a WordPress sign-in cookie counts for nothing in the engine' );
+$ok( 'block' === $pfw_v['action'] && ! $pfw_v['trusted'], 'firewall trust: a WordPress sign-in cookie earns no trust in the engine' );
 
 $pfw_admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 $pfw_admin  = $pfw_admins ? (int) $pfw_admins[0] : 0;
@@ -774,8 +774,8 @@ $pfw_editor = $pfw_run(
 	)
 );
 $pfw_jsrv_full = $pfw_server( '/wp-json/wp/v2/posts/42', $pfw_jsrv );
-$ok( 'block' === $pfw_editor['action'] && Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, $pfw_li, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: a block editor save with SQL in a code block, a trust cookie that no longer verifies waits for init' );
-$ok( ! Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, array(), $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: with no trust cookie the block is immediate' );
+$ok( 'block' === $pfw_editor['action'] && Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, true, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: a block editor save with SQL in a code block and any cookie waits for init' );
+$ok( ! Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, false, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: with no cookie at all the block is immediate' );
 $pfw_mon = $pfw_editor;
 $pfw_mon['action'] = 'monitor';
 $ok( ! Perdita_Firewall::should_defer( $pfw_mon, $pfw_cfg, $pfw_li, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: monitor mode never defers' );
