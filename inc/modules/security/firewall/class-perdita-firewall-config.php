@@ -656,11 +656,13 @@ class Perdita_Firewall_Config {
 	 */
 	private static function retire_old_files() {
 		delete_option( self::KEY_OPTION );
+		self::load_engine();
 		$old = self::old_dir();
 		if ( ! is_dir( $old ) || $old === self::dir() ) {
 			return;
 		}
-		foreach ( (array) glob( $old . 'log/*.log.php' ) as $file ) {
+		// The second list: requests this version logged under the old config.
+		foreach ( array_merge( (array) glob( $old . 'log/*.log.php' ), Perdita_Firewall::log_files( $old . 'log/' ) ) as $file ) {
 			self::convert_log( (string) $file );
 		}
 		self::delete_file( $old . 'config.php' );
@@ -678,10 +680,10 @@ class Perdita_Firewall_Config {
 	 * Copy one old log file's entries into a plain text file under a random
 	 * name, then delete the old file. A day past LOG_DAYS only goes.
 	 *
-	 * @param string $file Old file, named Y-m-d.log.php.
+	 * @param string $file Old file, named Y-m-d.log.php, or a file log()
+	 *                     wrote beside it.
 	 */
 	private static function convert_log( $file ) {
-		self::load_engine();
 		$day = substr( basename( $file ), 0, 10 );
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}\z/', $day ) && strcmp( $day, gmdate( 'Y-m-d', time() - Perdita_Firewall::LOG_DAYS * DAY_IN_SECONDS ) ) >= 0 ) {
 			$rows = array_filter(
@@ -1577,7 +1579,7 @@ class Perdita_Firewall_Config {
 			return;
 		}
 		self::load_engine();
-		foreach ( array_merge( Perdita_Firewall::log_files( self::log_dir() ), (array) glob( self::dir() . 'config-*.json' ), (array) glob( self::old_dir() . 'log/*.log.php' ) ) as $file ) {
+		foreach ( array_merge( Perdita_Firewall::log_files( self::log_dir() ), (array) glob( self::dir() . 'config-*.json' ), (array) glob( self::old_dir() . 'log/*.log.php' ), Perdita_Firewall::log_files( self::old_dir() . 'log/' ) ) as $file ) {
 			wp_delete_file( (string) $file );
 		}
 		foreach ( array( self::log_dir(), self::trust_dir(), self::dir(), self::old_dir() . 'log/', self::old_dir() ) as $folder ) {

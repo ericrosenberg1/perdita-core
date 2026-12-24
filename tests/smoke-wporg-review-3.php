@@ -318,6 +318,8 @@ $__r3_plant = static function () use ( $__r3_old, $__r3_oldb, $__r3_ini, $__r3_o
 	file_put_contents( $__r3_ini, "memory_limit = 256M\n; BEGIN Perdita Firewall\nauto_prepend_file = '" . $__r3_oldb . "'\n; END Perdita Firewall\n" );
 };
 $__r3_plant();
+// One request between the update and the move: the new engine logs under the old config.
+file_put_contents( $__r3_old . 'log/' . $__r3_today . '-' . str_repeat( 'e', 32 ) . '.log', '{"ref":"dddddddddddd","rule":"sqli-001","time":3}' . "\n" );
 update_option( Perdita_Firewall_Config::KEY_OPTION, str_repeat( 'd', 64 ) );
 $ok( $__r3_old . 'config.php' === Perdita_Firewall_Config::active_config() && ! empty( Perdita_Firewall::read_config( $__r3_old . 'config.php' )['enabled'] ), 'review 3 upgrade: until the move, the engine runs the config the old version wrote' );
 Perdita_Firewall_Config::upgrade();
@@ -329,7 +331,7 @@ $ok( is_file( $__r3_oldb ) && $__r3_state['old_bootstrap_until'] >= time() + HOU
 $ok( ! is_file( $__r3_old . 'config.php' ) && ! is_dir( $__r3_old . 'log' ) && false === get_option( Perdita_Firewall_Config::KEY_OPTION, false ), 'review 3 upgrade: the old config, the old log folder, and the old cookie key are gone' );
 $__r3_logs = Perdita_Firewall_Config::log_files();
 $ok( 1 === count( $__r3_logs ) && 0 === strpos( basename( $__r3_logs[0] ), $__r3_today . '-' ) && 0 === strpos( (string) file_get_contents( $__r3_logs[0] ), '{"ref":"aaaaaaaaaaaa"' ), 'review 3 upgrade: the log moved over as plain text, without its PHP line, and a day past 14 days did not' );
-$ok( array( 'bbbbbbbbbbbb', 'aaaaaaaaaaaa' ) === wp_list_pluck( Perdita_Firewall_Config::recent( 10 ), 'ref' ), 'review 3 upgrade: the Security screen still lists the old entries, newest first' );
+$ok( array( 'dddddddddddd', 'bbbbbbbbbbbb', 'aaaaaaaaaaaa' ) === wp_list_pluck( Perdita_Firewall_Config::recent( 10 ), 'ref' ), 'review 3 upgrade: the Security screen still lists the old entries, newest first' );
 $ok( is_file( $__r3_base . 'firewall/blocked.php' ) && is_file( $__r3_old . 'geo/db.mmdb' ), 'review 3 upgrade: a file an add-on kept there moves along, and an add-on\'s own subfolder stays where its settings point' );
 $__r3_name = basename( Perdita_Firewall_Config::config_path() );
 Perdita_Firewall_Config::compile();
