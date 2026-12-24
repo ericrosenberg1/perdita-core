@@ -646,8 +646,7 @@ class Perdita_Backups {
 			return new WP_Error( 'perdita_backups_no_zip', __( 'PHP\'s ZipArchive extension isn\'t available, so Perdita can\'t create a files backup. A database-only backup still works.', 'perdita-core' ) );
 		}
 
-		$source = defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : ( ABSPATH . 'wp-content' );
-		$source = untrailingslashit( $source );
+		$source = untrailingslashit( WP_CONTENT_DIR );
 		if ( ! is_dir( $source ) ) {
 			return new WP_Error( 'perdita_backups_no_source', __( 'Perdita couldn\'t find the wp-content directory.', 'perdita-core' ) );
 		}
@@ -945,7 +944,10 @@ class Perdita_Backups {
 	}
 
 	/**
-	 * Restore files by extracting the archive over wp-content.
+	 * Restore files by extracting the archive over the content folder. The
+	 * archive names every file wp-content/..., whatever this site calls the
+	 * folder, so each one goes to its place under WP_CONTENT_DIR. An entry
+	 * outside wp-content/, or with a .. in its path, is skipped.
 	 *
 	 * @param string $zip_path Absolute .zip path (already validated).
 	 * @return true|WP_Error
@@ -960,17 +962,51 @@ class Perdita_Backups {
 			return new WP_Error( 'perdita_backups_import_zip', __( 'Perdita couldn\'t open the backup archive.', 'perdita-core' ) );
 		}
 
-		// Archive paths are stored relative to ABSPATH as wp-content/... so we
-		// extract into ABSPATH. extractTo protects against Zip-slip in modern PHP,
-		// but we still confirm the target base.
-		$target = untrailingslashit( ABSPATH );
-		$ok     = $zip->extractTo( trailingslashit( $target ) );
+		$ok = self::extract_content( $zip, WP_CONTENT_DIR );
 		$zip->close();
 
 		if ( ! $ok ) {
 			return new WP_Error( 'perdita_backups_import_extract', __( 'Perdita couldn\'t extract the backup archive. Check file permissions and free disk space.', 'perdita-core' ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Write an archive's wp-content/ entries under a folder.
+	 *
+	 * @param ZipArchive $zip    Open archive.
+	 * @param string     $target The content folder.
+	 * @return bool Whether every entry was written.
+	 */
+	public static function extract_content( ZipArchive $zip, $target ) {
+		$target = trailingslashit( $target );
+		$ok     = true;
+		for ( $i = 0; $i < $zip->numFiles; $i++ ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- ZipArchive's own property.
+			$name = str_replace( '\\', '/', (string) $zip->getNameIndex( $i ) );
+			$rel  = 0 === strpos( $name, 'wp-content/' ) ? substr( $name, 11 ) : '';
+			if ( '' === $rel || 0 !== validate_file( $rel ) || in_array( '..', explode( '/', $rel ), true ) ) {
+				continue;
+			}
+			if ( '/' === substr( $rel, -1 ) ) {
+				$ok = wp_mkdir_p( $target . $rel ) && $ok;
+				continue;
+			}
+			$from = wp_mkdir_p( dirname( $target . $rel ) ) ? $zip->getStream( $zip->getNameIndex( $i ) ) : false;
+			$to   = $from ? @fopen( $target . $rel, 'wb' ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streams a large file, and an unwritable one is reported below.
+			if ( $to ) {
+				$ok = false !== stream_copy_to_stream( $from, $to ) && $ok;
+				fclose( $to ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- the stream above.
+				if ( function_exists( 'opcache_invalidate' ) && '.php' === substr( $rel, -4 ) ) {
+					@opcache_invalidate( $target . $rel, true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- opcache may be restricted.
+				}
+			} else {
+				$ok = false;
+			}
+			if ( $from ) {
+				fclose( $from ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- the archive's stream.
+			}
+		}
+		return $ok;
 	}
 
 	/* ---------------------------------------------------------------------

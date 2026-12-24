@@ -199,6 +199,7 @@ final class Perdita_Core {
 		return (bool) did_action( 'perdita_core_booted' );
 	}
 
+	// wporg-strip:start
 	/**
 	 * A test's override for is_directory_build(), or null for none.
 	 *
@@ -207,28 +208,17 @@ final class Perdita_Core {
 	private static $directory_build_override = null;
 
 	/**
-	 * Whether this is the wordpress.org directory build. The build decides
-	 * it: the self-hosted source sets the answer to false between strip
-	 * markers, and bin/build-release.sh --wporg deletes that region, which
-	 * leaves true. No file on disk changes the answer, so an owner who
-	 * deletes the self-hosted updater to stop the update check keeps the
-	 * self-hosted behavior.
-	 *
-	 * Code that behaves differently in the directory build branches on this,
-	 * and only the self-hosted branch sits between strip markers, so the
-	 * source suite can run the directory branch too.
+	 * Whether to behave as the wordpress.org directory build: always false
+	 * here, unless a test forces the answer. bin/build-release.sh --wporg
+	 * deletes this method and every call to it, so the directory zip holds
+	 * one behavior and no build check. Write a self-hosted branch as an
+	 * early return (or an override) between strip markers, with the
+	 * directory code after the markers, so the source suite can run both.
 	 *
 	 * @return bool
 	 */
 	public static function is_directory_build() {
-		if ( null !== self::$directory_build_override ) {
-			return self::$directory_build_override;
-		}
-		$directory = true;
-		// wporg-strip:start
-		$directory = false;
-		// wporg-strip:end
-		return $directory;
+		return null !== self::$directory_build_override && self::$directory_build_override;
 	}
 
 	/**
@@ -239,6 +229,39 @@ final class Perdita_Core {
 	 */
 	public static function force_directory_build( $flag ) {
 		self::$directory_build_override = null === $flag ? null : (bool) $flag;
+	}
+	// wporg-strip:end
+
+	/**
+	 * Option with this site's own random secret. The _token suffix keeps
+	 * the page cache from purging when it's written.
+	 */
+	const SECRET_OPTION = 'perdita_core_secret_token';
+
+	/**
+	 * A random secret of this site's own, made on first use. For file names
+	 * nobody should guess and for short-lived links, so none of them needs
+	 * WordPress's authentication keys or salts.
+	 *
+	 * @return string 64 hex characters.
+	 */
+	public static function secret() {
+		$secret = get_option( self::SECRET_OPTION, '' );
+		if ( is_string( $secret ) && preg_match( '/^[0-9a-f]{64}\z/', $secret ) ) {
+			return $secret;
+		}
+		$secret = bin2hex( random_bytes( 32 ) );
+		if ( ! add_option( self::SECRET_OPTION, $secret, '', true ) ) {
+			// Another request made one first, or a damaged value is in the way.
+			wp_cache_delete( self::SECRET_OPTION, 'options' );
+			wp_cache_delete( 'alloptions', 'options' );
+			$stored = get_option( self::SECRET_OPTION, '' );
+			if ( is_string( $stored ) && preg_match( '/^[0-9a-f]{64}\z/', $stored ) ) {
+				return $stored;
+			}
+			update_option( self::SECRET_OPTION, $secret, true );
+		}
+		return $secret;
 	}
 
 	/**
@@ -282,10 +305,9 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * Whether a notice limited to a few screens may print on this one. The
-	 * self-hosted build prints its notices everywhere it always has. The
-	 * directory build keeps them to the Dashboard, the Plugins screen, and
-	 * the screens whose id holds one of $ours.
+	 * Whether a notice limited to a few screens may print on this one: the
+	 * Dashboard, the Plugins screen, and the screens whose id holds one of
+	 * $ours.
 	 *
 	 * @param string[] $ours Screen id fragments where the notice matters.
 	 * @return bool
@@ -562,17 +584,25 @@ final class Perdita_Core {
 				self::on_activate( false );
 				restore_current_blog();
 			}
+			// wporg-strip:start
+			if ( ! self::is_directory_build() ) {
+				return;
+			}
+			// wporg-strip:end
 			// The root .htaccess serves every site, so a network
 			// activation puts the browser cache block back once, from the
 			// main site's settings, and no per-site pass writes it.
-			if ( self::is_directory_build() ) {
-				self::restore_network_browser_cache_block();
-			}
+			self::restore_network_browser_cache_block();
 			return;
 		}
 		self::migrate_module_state();
 		self::install_modules();
-		if ( self::is_directory_build() && ! is_multisite() ) {
+		// wporg-strip:start
+		if ( ! self::is_directory_build() ) {
+			return;
+		}
+		// wporg-strip:end
+		if ( ! is_multisite() ) {
 			self::restore_browser_cache_block();
 		}
 	}
@@ -605,9 +635,12 @@ final class Perdita_Core {
 			if ( $firewall ) {
 				Perdita_Firewall_Config::deactivate_network();
 			}
-			if ( self::is_directory_build() ) {
-				self::undo_config_writes();
+			// wporg-strip:start
+			if ( ! self::is_directory_build() ) {
+				return;
 			}
+			// wporg-strip:end
+			self::undo_config_writes();
 			return;
 		}
 		foreach ( self::CRON_HOOKS as $hook ) {
@@ -619,19 +652,21 @@ final class Perdita_Core {
 		}
 		// wporg-strip:start
 		delete_transient( 'perdita_core_update_manifest' );
+		if ( ! self::is_directory_build() ) {
+			return;
+		}
 		// wporg-strip:end
 		// wp-config.php and the root .htaccess serve every site on a
 		// network, so only a single site or a network deactivation (above)
 		// takes back what Perdita wrote there.
-		if ( self::is_directory_build() && ! is_multisite() ) {
+		if ( ! is_multisite() ) {
 			self::undo_config_writes();
 		}
 	}
 
 	/**
 	 * Take back the lines Perdita wrote into wp-config.php and the site's
-	 * .htaccess, on deactivation in the directory build. Each goes only when
-	 * Perdita can prove it wrote it:
+	 * .htaccess, on deactivation. Each goes only when Perdita can prove it wrote it:
 	 *
 	 * - The WP_CACHE line goes when it is Perdita's exact line (it ends
 	 *   "Added by Perdita, Switch to Perdita."), it sits in the file once,
@@ -751,8 +786,7 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * Put the browser cache block back after a network activation in the
-	 * directory build. The root .htaccess serves every site on the network,
+	 * Put the browser cache block back after a network activation. The root .htaccess serves every site on the network,
 	 * so the main site's caching settings decide, and the block goes in once
 	 * through restore_browser_cache_block(), the same writer a settings
 	 * save uses. A single site goes straight to restore_browser_cache_block().

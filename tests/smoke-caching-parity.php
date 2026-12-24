@@ -239,7 +239,7 @@ $cpar_e = $cpar_page( '/parity-e/' );
 file_put_contents( $cpar_e . '.gz', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 file_put_contents( $cpar_e . '.json', '[]' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 file_put_contents( $cpar_e . '.lock', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-$cpar_log_keep = $cpar_dir . 'debug-parity-keep.log.php';
+$cpar_log_keep = $cpar_dir . 'debug-parity-keep.log';
 file_put_contents( $cpar_log_keep, 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 $cpar_events  = array();
 $cpar_removed = $cpar_cache->purge_all();
@@ -557,7 +557,7 @@ remove_filter( 'perdita_cache_exclude', $cpar_pin, PHP_INT_MAX );
 /* 7. The drop-in, in its own PHP process.                              */
 /* ------------------------------------------------------------------ */
 
-$ok( '5' === Perdita_Caching::DROPIN_VERSION, 'cache parity: the drop-in version moved to 5 with s-maxage and the LiteSpeed headers' );
+$ok( '6' === Perdita_Caching::DROPIN_VERSION, 'cache parity: the drop-in version moved to 6 with the plain text debug log' );
 if ( ! file_exists( $cpar_dropin ) ) {
 	$cpar_made_dropin = true;
 	file_put_contents( $cpar_dropin, "<?php\n/**\n * " . Perdita_Caching::DROPIN_MARKER . " v1.\n */\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
@@ -1019,7 +1019,7 @@ Perdita_Caching::purge_everything();
 /* ------------------------------------------------------------------ */
 
 $cpar_log = Perdita_Caching::log_path();
-$ok( 0 === strpos( $cpar_log, $cpar_dir ) && 1 === preg_match( '/^debug-[a-f0-9]{16}\.log\.php$/', basename( $cpar_log ) ), 'cache parity log: the log sits in the cache directory under a keyed name that ends in .php' );
+$ok( 0 === strpos( $cpar_log, $cpar_dir ) && 1 === preg_match( '/^debug-[a-f0-9]{32}\.log$/', basename( $cpar_log ) ) && Perdita_Caching::log_path() === $cpar_log, 'cache parity log: the log sits in the cache directory under a random name that ends in .log and stays the same' );
 $cpar_had_log = is_file( $cpar_log ) ? file_get_contents( $cpar_log ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 if ( null !== $cpar_had_log ) {
 	unlink( $cpar_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
@@ -1043,16 +1043,16 @@ $cpar_set(
 );
 Perdita_Caching::log( 'HIT', "/a-page/ <?php echo 'x'; ?>\nINJECTED line" );
 $cpar_text = (string) file_get_contents( $cpar_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-$ok( 0 === strpos( $cpar_text, "<?php exit; ?>\n[" ), 'cache parity log: the file opens with a line that exits, so a direct request shows nothing' );
-$ok( 1 === substr_count( $cpar_text, '<?' ) && 2 === substr_count( $cpar_text, "\n" ) && false !== strpos( $cpar_text, 'HIT /a-page/' ), 'cache parity log: a line can not open a PHP tag or start a second line' );
-$ok( false !== strpos( Perdita_Caching_Tools::log_tail( 10 ), 'HIT /a-page/' ) && false === strpos( Perdita_Caching_Tools::log_tail( 10 ), 'exit' ), 'cache parity log: the tail shows log lines and never the guard line' );
+$ok( 0 === strpos( $cpar_text, '[' ) && false === strpos( $cpar_text, 'exit;' ), 'cache parity log: the file is plain text from its first byte, with no PHP guard line' );
+$ok( 1 === substr_count( $cpar_text, "\n" ) && false !== strpos( $cpar_text, 'HIT /a-page/' ), 'cache parity log: a line can not start a second line' );
+$ok( false !== strpos( Perdita_Caching_Tools::log_tail( 10 ), 'HIT /a-page/' ) && false === strpos( Perdita_Caching_Tools::log_tail( 10 ), 'exit' ), 'cache parity log: the tail shows log lines' );
 // Rotation.
 file_put_contents( $cpar_log, str_repeat( 'x', Perdita_Caching_Tools::LOG_MAX_BYTES + 10 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 clearstatcache();
 Perdita_Caching::log( 'MISS', 'after rotation' );
 clearstatcache();
-$cpar_old_log = substr( $cpar_log, 0, -8 ) . '.old.log.php';
-$ok( is_file( $cpar_old_log ) && filesize( $cpar_log ) < 200 && 0 === strpos( (string) file_get_contents( $cpar_log ), '<?php exit; ?>' ), 'cache parity log: at 1 MB the log rotates into one older file and starts again' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+$cpar_old_log = Perdita_Caching::old_log_path();
+$ok( is_file( $cpar_old_log ) && filesize( $cpar_log ) < 200 && 0 === strpos( (string) file_get_contents( $cpar_log ), '[' ), 'cache parity log: at 1 MB the log rotates into one older file and starts again' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 Perdita_Caching::purge_everything();
 $ok( is_file( $cpar_log ), 'cache parity log: a full purge leaves the log in place' );
 Perdita_Caching_Tools::log_clear();

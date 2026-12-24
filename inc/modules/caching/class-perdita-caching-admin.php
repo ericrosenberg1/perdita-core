@@ -397,8 +397,7 @@ class Perdita_Caching_Admin {
 		$cfg_path  = class_exists( 'Perdita_Switch_Leftovers' ) ? Perdita_Switch_Leftovers::config_path() : '';
 		$cfg_body  = '' !== $cfg_path && is_readable( $cfg_path ) ? (string) file_get_contents( $cfg_path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php, read only.
 		$line_ours = $wp_cache && '' !== $cfg_body && false !== strpos( $cfg_body, Perdita_Switch_Leftovers::WP_CACHE_LINE );
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only flag echoed after a redirect.
-		$show_line = isset( $_GET['perdita_wpc'] ) && class_exists( 'Perdita_Switch_Leftovers' );
+		$show_line = '' !== perdita_notice_text( 'perdita_wpc' ) && class_exists( 'Perdita_Switch_Leftovers' );
 		$probe     = Perdita_Caching_Tools::last_probe();
 		$no_apache = ! $apache && ! $litespeed;
 		$edge_ages = array(
@@ -424,10 +423,13 @@ class Perdita_Caching_Admin {
 			'twicedaily' => __( 'Twice a day', 'perdita-core' ),
 			'daily'      => __( 'Once a day', 'perdita-core' ),
 		);
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- a read-only search and page number for the cached pages list.
-		$list_search = isset( $_GET['cache_s'] ) ? sanitize_text_field( wp_unslash( $_GET['cache_s'] ) ) : '';
-		$list_paged  = isset( $_GET['cache_paged'] ) ? max( 1, absint( $_GET['cache_paged'] ) ) : 1;
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$list_nonce  = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		$list_search = '';
+		$list_paged  = 1;
+		if ( wp_verify_nonce( $list_nonce, 'perdita_view_cache' ) ) {
+			$list_search = isset( $_GET['cache_s'] ) ? sanitize_text_field( wp_unslash( $_GET['cache_s'] ) ) : '';
+			$list_paged  = isset( $_GET['cache_paged'] ) ? max( 1, absint( wp_unslash( $_GET['cache_paged'] ) ) ) : 1;
+		}
 		$list     = Perdita_Caching_Tools::list_pages( $list_search, $list_paged, 20 );
 		$list_url = admin_url( 'admin.php?page=' . self::PAGE );
 		$log_tail = ( $s['debug_log'] || is_file( Perdita_Caching::log_path() ) ) ? Perdita_Caching_Tools::log_tail( 200 ) : '';
@@ -436,7 +438,6 @@ class Perdita_Caching_Admin {
 			<h1><?php esc_html_e( 'Caching', 'perdita-core' ); ?></h1>
 
 			<?php
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status message echoed after a redirect.
 			if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 			}
@@ -801,11 +802,13 @@ class Perdita_Caching_Admin {
 							<label>
 								<input type="checkbox" name="cdn_enabled" value="1" <?php checked( $s['cdn_enabled'] ); ?> />
 								<?php
-								if ( Perdita_Core::is_directory_build() ) {
-									esc_html_e( 'Load images, fonts, and media from a CDN', 'perdita-core' );
-								} else {
-									esc_html_e( 'Load stylesheets, scripts, images, and fonts from a CDN', 'perdita-core' );
+								$cdn_label = __( 'Load images, fonts, and media from a CDN', 'perdita-core' );
+								// wporg-strip:start
+								if ( ! Perdita_Core::is_directory_build() ) {
+									$cdn_label = __( 'Load stylesheets, scripts, images, and fonts from a CDN', 'perdita-core' );
 								}
+								// wporg-strip:end
+								echo esc_html( $cdn_label );
 								?>
 							</label>
 							<p class="description"><?php esc_html_e( 'Set your CDN to pull from this site first. You still get files from this site on admin screens, in previews, and in the Customizer.', 'perdita-core' ); ?></p>
@@ -901,6 +904,7 @@ class Perdita_Caching_Admin {
 				<h2 class="perdita-cache-card-title"><?php esc_html_e( 'Cached pages', 'perdita-core' ); ?></h2>
 				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="perdita-cache-search">
 					<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>" />
+					<?php wp_nonce_field( 'perdita_view_cache', '_wpnonce', false ); ?>
 					<label class="screen-reader-text" for="perdita-cache-search"><?php esc_html_e( 'Search cached pages', 'perdita-core' ); ?></label>
 					<input type="search" id="perdita-cache-search" name="cache_s" value="<?php echo esc_attr( $list_search ); ?>" class="regular-text" placeholder="<?php esc_attr_e( 'Part of a URL, or a full URL', 'perdita-core' ); ?>" />
 					<?php submit_button( __( 'Search', 'perdita-core' ), 'secondary', '', false ); ?>
@@ -975,7 +979,10 @@ class Perdita_Caching_Admin {
 							esc_html( number_format_i18n( (int) $list['pages'] ) ),
 							esc_html( number_format_i18n( (int) $list['total'] ) )
 						);
-						$list_args = '' !== $list_search ? array( 'cache_s' => $list_search ) : array();
+						$list_args = array( '_wpnonce' => wp_create_nonce( 'perdita_view_cache' ) );
+						if ( '' !== $list_search ) {
+							$list_args['cache_s'] = rawurlencode( $list_search );
+						}
 						if ( $list['paged'] > 1 ) {
 							echo ' &nbsp; <a href="' . esc_url( add_query_arg( array_merge( $list_args, array( 'cache_paged' => $list['paged'] - 1 ) ), $list_url ) ) . '">' . esc_html__( 'Previous', 'perdita-core' ) . '</a>';
 						}

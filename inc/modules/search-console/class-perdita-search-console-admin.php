@@ -135,9 +135,7 @@ class Perdita_Search_Console_Admin {
 	 * Render redirect-carried success/error notices.
 	 */
 	private function render_notices() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flags on a redirect, no state change.
-		$status = isset( $_GET['perdita_sc_status'] ) ? sanitize_key( wp_unslash( $_GET['perdita_sc_status'] ) ) : '';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status message on a redirect, no state change.
+		$status = sanitize_key( perdita_notice_text( 'perdita_sc_status' ) );
 		$msg = perdita_notice_text( 'perdita_sc_msg' );
 
 		if ( '' === $status && '' === $msg ) {

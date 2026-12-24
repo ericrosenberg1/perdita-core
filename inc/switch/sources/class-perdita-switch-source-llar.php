@@ -124,14 +124,14 @@ class Perdita_Switch_Source_LLAR extends Perdita_Switch_Security_Source {
 		}
 		$deny = self::lines( 'blacklist' );
 		if ( $deny ) {
-			$this->pro_row( 'blocklist', __( 'Denylist IPs', 'perdita-core' ), $deny );
+			$this->unmatched_row( 'blocklist', __( 'Denylist IPs', 'perdita-core' ), $deny );
 		}
 		$names = self::lines( 'blacklist_usernames' );
 		if ( $names ) {
-			$this->pro_row( 'usernames', __( 'Denylist usernames', 'perdita-core' ), $names );
+			$this->unmatched_row( 'usernames', __( 'Denylist usernames', 'perdita-core' ), $names );
 		}
 		if ( self::on( (string) self::stored( 'mfa_enabled' ) ) ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
 		}
 		$origins = self::stored( 'trusted_ip_origins' );
 		if ( is_array( $origins ) && array_diff( $origins, array( 'REMOTE_ADDR' ) ) ) {

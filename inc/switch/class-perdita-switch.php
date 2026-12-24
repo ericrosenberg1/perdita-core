@@ -5,10 +5,8 @@
  *
  * Sources register through the `perdita_switch_sources` filter (see
  * class-perdita-switch-source.php for the contract). Everything here is
- * read-only toward the other plugin: Perdita reads its settings. The
- * self-hosted build can also turn the plugin off and back on, each on an
- * owner's confirmed click. The directory build never changes which plugins
- * are active, and sends the owner to the Plugins screen instead.
+ * read-only toward the other plugin: Perdita reads its settings, and sends
+ * the owner to the Plugins screen to turn it off or back on.
  *
  * Stored state:
  *   option perdita_switch_state      id => imported, skipped, deactivated,
@@ -506,9 +504,8 @@ class Perdita_Switch {
 	}
 
 	/**
-	 * Deactivate the source plugin, in the self-hosted build. The directory
-	 * build changes no plugin's activation, and answers with where the owner
-	 * deactivates it instead.
+	 * Answer a request to deactivate the source plugin: with where the owner
+	 * deactivates it.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
@@ -523,8 +520,8 @@ class Perdita_Switch {
 	}
 
 	/**
-	 * Reactivate a plugin this screen deactivated, in the self-hosted build.
-	 * The directory build answers with where the owner activates it instead.
+	 * Answer a request to turn the source plugin back on: with where the
+	 * owner activates it.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
@@ -539,7 +536,7 @@ class Perdita_Switch {
 	}
 
 	/**
-	 * The directory build's answer to a deactivate or reactivate request:
+	 * The answer to a deactivate or reactivate request:
 	 * Perdita changes no plugin's activation, so the owner does it on the
 	 * Plugins screen.
 	 *

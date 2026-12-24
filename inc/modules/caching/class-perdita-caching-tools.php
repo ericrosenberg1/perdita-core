@@ -305,12 +305,6 @@ class Perdita_Caching_Tools {
 	/* ---------- debug log ---------- */
 
 	/**
-	 * The first line of the log file. The file ends in .php, so a direct
-	 * request runs this line and shows nothing.
-	 */
-	const LOG_GUARD = "<?php exit; ?>\n";
-
-	/**
 	 * Append one line to the debug log, rotating it when it has grown past
 	 * LOG_MAX_BYTES. One older generation is kept.
 	 *
@@ -327,28 +321,15 @@ class Perdita_Caching_Tools {
 			}
 		}
 		if ( is_file( $path ) && (int) filesize( $path ) > self::LOG_MAX_BYTES ) {
-			@rename( $path, self::old_log_path() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- rotating our own log inside the cache dir.
+			@rename( $path, Perdita_Caching::old_log_path() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- rotating our own log inside the cache dir.
 			clearstatcache( true, $path );
 		}
-		// Printable ASCII only, so nothing a visitor sends can break a line or
-		// open a PHP tag in a file that ends in .php.
+		// Printable ASCII only, so nothing a visitor sends can break a line.
 		$line = '[' . gmdate( 'Y-m-d H:i:s' ) . '] ' . $event . ' ' . $detail;
-		$line = str_replace( array( '<?', '?>' ), '', (string) preg_replace( '/[^\x20-\x7E]/', '', $line ) );
+		$line = (string) preg_replace( '/[^\x20-\x7E]/', '', $line );
 		$line = substr( $line, 0, 500 ) . "\n";
-		if ( ! is_file( $path ) ) {
-			$line = self::LOG_GUARD . $line;
-		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- appending to our own log inside the cache dir.
 		@file_put_contents( $path, $line, FILE_APPEND | LOCK_EX );
-	}
-
-	/**
-	 * Where the previous generation of the log lives.
-	 *
-	 * @return string
-	 */
-	private static function old_log_path() {
-		return substr( Perdita_Caching::log_path(), 0, -8 ) . '.old.log.php';
 	}
 
 	/**
@@ -380,7 +361,7 @@ class Perdita_Caching_Tools {
 	 * Delete the debug log and its older generation.
 	 */
 	public static function log_clear() {
-		foreach ( array( Perdita_Caching::log_path(), self::old_log_path() ) as $path ) {
+		foreach ( array( Perdita_Caching::log_path(), Perdita_Caching::old_log_path() ) as $path ) {
 			if ( is_file( $path ) ) {
 				wp_delete_file( $path );
 			}

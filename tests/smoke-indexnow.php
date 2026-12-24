@@ -87,7 +87,7 @@ update_option( 'blog_public', 1 );
 
 $__in_desc = include PERDITA_CORE_DIR . 'inc/modules/indexnow/module.php';
 $ok( is_array( $__in_desc ) && 'indexnow' === $__in_desc['id'], 'indexnow: module.php returns a descriptor with id indexnow' );
-$ok( 'seo' === $__in_desc['group'] && true === $__in_desc['default'], 'indexnow: it lands in the seo group and is on out of the box' );
+$ok( 'seo' === $__in_desc['group'] && false === $__in_desc['default'] && true === $__in_desc['self_hosted_default'], 'indexnow: it lands in the seo group, off by default in the directory build and on in the self-hosted one' );
 $ok(
 	array() === array_diff( array( 'front', 'admin', 'rest', 'cron' ), (array) $__in_desc['contexts'] ),
 	'indexnow: it runs in all four contexts, so a WP-CLI publish, a block editor save, and the debounced cron all reach it'

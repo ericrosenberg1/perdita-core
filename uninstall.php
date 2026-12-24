@@ -66,12 +66,14 @@ function perdita_core_uninstall_options() {
 	return array(
 		// This plugin's own state: module toggles, migration stamp, schema version.
 		'perdita_core',
+		'perdita_core_secret_token', // The random secret behind variant file names and unlock links.
 
 		// Module settings.
 		'perdita_analytics_settings', // Every consent setting, model included. Visitors' perdita_consent cookies live in their browsers.
 		'perdita_backups_settings',
 		'perdita_caching_settings',
 		'perdita_cache_preload',     // Preload progress.
+		'perdita_cache_log_name',    // The debug log's random file name.
 		'perdita_cache_litespeed',   // LiteSpeed live check result.
 		'perdita_cache_folder_probe', // Cache folder exposure check.
 		// perdita_forms_settings is kept, like perdita_seo: notification recipients and
@@ -135,7 +137,7 @@ function perdita_core_uninstall_options() {
  */
 function perdita_core_uninstall_transient_prefixes() {
 	return array(
-		'perdita_core_',   // Core's own transients, including any a self-hosted build left.
+		'perdita_core_',   // Core's own transients.
 		'perdita_mcp_',    // API keys, OAuth pending/consent/claim records, rate limiters.
 		'perdita_mcpat_',  // MCP OAuth access tokens.
 		'perdita_mcprt_',  // MCP OAuth refresh tokens.
@@ -203,8 +205,8 @@ function perdita_core_uninstall_site() {
 		);
 	}
 
-	// The firewall: its mu-plugin, its prepend block, its folder and log,
-	// its key, and the security module's own server config and cron.
+	// The firewall: its mu-plugin, its prepend block, its folder, log, and
+	// trust tokens, and the security module's own server config and cron.
 	$firewall = __DIR__ . '/inc/modules/security/firewall/class-perdita-firewall-config.php';
 	if ( is_readable( $firewall ) ) {
 		require_once $firewall;
@@ -235,9 +237,8 @@ if ( is_multisite() ) {
 	perdita_core_uninstall_site();
 }
 
-// A leftover from a site that once ran the self-hosted build, which records
-// here that it turned automatic updates on once. The directory build never
-// writes it, and deleting it on uninstall leaves no trace of that build.
+// Written by some versions of this plugin outside the directory, once, when
+// they turned automatic updates on.
 delete_site_option( 'perdita_core_auto_updates_defaulted' );
 
 // Plugin notices each person dismissed on the Switch to Perdita screen.

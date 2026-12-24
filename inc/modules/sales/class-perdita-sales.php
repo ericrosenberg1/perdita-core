@@ -415,6 +415,7 @@ class Perdita_Sales {
 	 * - perdita-backups: database dumps and file archives from Backups.
 	 * - perdita-switch-backups: copies of .htaccess and other plugins' config
 	 *   files that Switch to Perdita edited.
+	 * - perdita-core: the firewall's config, trust tokens, and log.
 	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
 	 *   and the cache debug log.
 	 * - perdita-forms-pro-uploads: files visitors sent through Perdita Pro's
@@ -423,6 +424,7 @@ class Perdita_Sales {
 	const PRIVATE_UPLOAD_DIRS = array(
 		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
 		'Perdita_Switch_Backups::DIR'         => 'perdita-switch-backups',
+		'Perdita_Firewall_Config::FOLDER'     => 'perdita-core',
 		''                                    => 'perdita-cache',
 		'Perdita_Forms_Pro_Uploads::DIR_NAME' => 'perdita-forms-pro-uploads',
 	);

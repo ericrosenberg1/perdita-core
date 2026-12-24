@@ -235,8 +235,8 @@ class Perdita_Subscriptions_Admin {
 		global $wpdb;
 		$table = Perdita_Subscriptions::table();
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a page number for the list, changes no data.
-		$paged  = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$nonce  = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		$paged  = isset( $_GET['paged'] ) && wp_verify_nonce( $nonce, 'perdita_view_subscribers' ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 		$total  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- counts Perdita's own subscriber table for the pager, read fresh.
 		$offset = ( $paged - 1 ) * self::PER_PAGE;
 		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY created DESC LIMIT %d OFFSET %d', $table, self::PER_PAGE, $offset ) ); // phpcs:ignore WordPress.DB
@@ -286,7 +286,14 @@ class Perdita_Subscriptions_Admin {
 		if ( $total_pages > 1 ) {
 			$links = paginate_links(
 				array(
-					'base'      => add_query_arg( 'paged', '%#%' ),
+					'base'      => add_query_arg(
+						array(
+							'page'     => self::PAGE,
+							'_wpnonce' => wp_create_nonce( 'perdita_view_subscribers' ),
+							'paged'    => '%#%',
+						),
+						admin_url( 'admin.php' )
+					),
 					'format'    => '',
 					'current'   => $paged,
 					'total'     => $total_pages,
@@ -304,7 +311,6 @@ class Perdita_Subscriptions_Admin {
 	 * Remove a subscriber (manual GDPR-style removal request).
 	 */
 	public function remove_subscriber() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- check_admin_referer() on the next line checks a nonce bound to this id before anything changes.
 		$id = isset( $_GET['id'] ) ? absint( wp_unslash( $_GET['id'] ) ) : 0;
 		if ( ! current_user_can( 'manage_options' ) || ! $id || ! check_admin_referer( self::REMOVE_ACTION . '_' . $id ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
@@ -336,7 +342,7 @@ class Perdita_Subscriptions_Admin {
 			return;
 		}
 		// wporg-strip:end
-		// The directory build's one mention of the add-on on this screen,
+		// The one mention of the add-on on this screen,
 		// and none once the add-on runs.
 		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
 			return;

@@ -2,8 +2,11 @@
 /**
  * FluentSMTP. Its connections are in the fluentmail-settings option, and
  * the default connection is the one Perdita imports. It can encrypt the
- * password with AES-256-CTR, keyed on FLUENTMAIL_ENCRYPT_KEY or
- * LOGGED_IN_KEY. Perdita decrypts it in memory only to encrypt it again.
+ * password with AES-256-CTR. With FluentSMTP's own FLUENTMAIL_ENCRYPT_KEY
+ * and FLUENTMAIL_ENCRYPT_SALT in wp-config.php, Perdita decrypts it in memory
+ * only to encrypt it again. Without them, FluentSMTP uses WordPress's
+ * authentication keys, which Perdita doesn't read, so the owner types the
+ * password in.
  *
  * @package Perdita_Core
  */
@@ -36,11 +39,11 @@ class Perdita_Switch_Source_FluentSMTP extends Perdita_Switch_SMTP_Source {
 	 * @return string|null
 	 */
 	public static function decrypt( $stored ) {
-		if ( ! function_exists( 'openssl_decrypt' ) ) {
+		if ( ! function_exists( 'openssl_decrypt' ) || ! defined( 'FLUENTMAIL_ENCRYPT_KEY' ) || ! defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ) {
 			return null;
 		}
-		$key  = defined( 'FLUENTMAIL_ENCRYPT_KEY' ) ? (string) constant( 'FLUENTMAIL_ENCRYPT_KEY' ) : ( defined( 'LOGGED_IN_KEY' ) ? (string) constant( 'LOGGED_IN_KEY' ) : '' );
-		$salt = defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ? (string) constant( 'FLUENTMAIL_ENCRYPT_SALT' ) : ( defined( 'LOGGED_IN_SALT' ) ? (string) constant( 'LOGGED_IN_SALT' ) : '' );
+		$key  = (string) constant( 'FLUENTMAIL_ENCRYPT_KEY' );
+		$salt = (string) constant( 'FLUENTMAIL_ENCRYPT_SALT' );
 		$raw  = base64_decode( (string) $stored, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- FluentSMTP's stored format.
 		$len  = openssl_cipher_iv_length( 'aes-256-ctr' );
 		if ( false === $raw || ! $len || strlen( $raw ) <= $len ) {

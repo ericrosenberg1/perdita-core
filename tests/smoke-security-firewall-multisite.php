@@ -41,31 +41,36 @@ $pfms_call = static function ( $method, ...$args ) {
 
 /* ---------- nginx rule (every install) ---------- */
 
-// The folder's URL path at the origin: the site's path plus wp-content's
-// place under ABSPATH, or content_url()'s path for a folder outside ABSPATH.
+// The folder's URL path at the origin: the home path plus the folder's
+// place under the site root, or its public URL's path outside the root.
 $pfms_site_url = is_multisite() ? get_site_url( get_main_site_id( get_main_network_id() ), '/' ) : site_url( '/' );
 $pfms_abs      = trailingslashit( wp_normalize_path( ABSPATH ) );
 $pfms_cdir     = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
 $pfms_content  = 0 === strpos( $pfms_cdir, $pfms_abs ) ? trim( trim( (string) wp_parse_url( $pfms_site_url, PHP_URL_PATH ), '/' ) . '/' . substr( $pfms_cdir, strlen( $pfms_abs ) ), '/' ) : trim( (string) wp_parse_url( content_url( '/' ), PHP_URL_PATH ), '/' );
-$pfms_prefix   = '/' . ( '' === $pfms_content ? '' : $pfms_content . '/' ) . 'perdita-firewall/';
+$pfms_updir    = wp_get_upload_dir();
+$pfms_root     = Perdita_Core::site_root();
+$pfms_base     = Perdita_Firewall_Config::base_dir();
+$pfms_prefix   = '/' !== $pfms_root && 0 === strpos( $pfms_base, $pfms_root ) ? '/' . trim( trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' ) . '/' . substr( $pfms_base, strlen( $pfms_root ) ), '/' ) . '/' : trailingslashit( (string) wp_parse_url( $pfms_updir['baseurl'], PHP_URL_PATH ) ) . 'perdita-core/';
 $pfms_rule     = (string) $pfms_call( 'nginx_rule' );
 $ok( 'location ^~ ' . $pfms_prefix . ' { deny all; }' === $pfms_rule, 'firewall nginx: the rule denies ' . $pfms_prefix . ', the folder at the origin' );
-$ok( 0 !== strpos( '/' . ( '' === $pfms_content ? '' : $pfms_content . '/' ) . 'perdita-firewall-bootstrap.php', $pfms_prefix ), 'firewall nginx: the rule leaves the bootstrap beside the folder alone' );
-$pfms_cdn = static function ( $url, $path ) {
-	return 'https://cdn.example.test' . ( '' === (string) $path ? '' : '/' . ltrim( (string) $path, '/' ) );
+$ok( '/perdita-core/' === substr( $pfms_prefix, -14 ) && 0 === strpos( Perdita_Firewall_Config::bootstrap_path(), $pfms_base ), 'firewall nginx: the one rule covers the bootstrap, the config, the tokens, and the log' );
+$pfms_cdn = static function ( $dirs ) {
+	$dirs['baseurl'] = 'https://cdn.example.test';
+	return $dirs;
 };
-add_filter( 'content_url', $pfms_cdn, 10, 2 );
+add_filter( 'upload_dir', $pfms_cdn );
 $pfms_rule_cdn = (string) $pfms_call( 'nginx_rule' );
-remove_filter( 'content_url', $pfms_cdn, 10 );
-$ok( 0 !== strpos( $pfms_cdir, $pfms_abs ) || $pfms_rule === $pfms_rule_cdn, 'firewall nginx: a CDN content URL with no /wp-content keeps the rule on the origin\'s folder (' . $pfms_rule_cdn . ')' );
+remove_filter( 'upload_dir', $pfms_cdn );
+$ok( '/' === $pfms_root || 0 !== strpos( $pfms_base, $pfms_root ) || $pfms_rule === $pfms_rule_cdn, 'firewall nginx: a CDN uploads URL keeps the rule on the origin\'s folder (' . $pfms_rule_cdn . ')' );
 $pfms_layouts = array(
-	'/wp-content/'    => array( '/', '/srv/www/', '/srv/www/wp-content', '' ),
-	'/wp/wp-content/' => array( '/wp/', '/srv/www/wp/', '/srv/www/wp/wp-content', '/wp/wp-content/' ),
-	'/blog/content/'  => array( '/blog', '/srv/www/blog/', '/srv/www/blog/content/', '/' ),
-	'/app/'           => array( '/wp/', '/srv/web/wp/', '/srv/web/app', '/app/' ),
+	'/wp-content/uploads/perdita-core/'    => array( '/', '/srv/www/', '/srv/www/wp-content/uploads/perdita-core', '' ),
+	'/wp/wp-content/uploads/perdita-core/' => array( '/', '/srv/www/', '/srv/www/wp/wp-content/uploads/perdita-core/', '/x/' ),
+	'/blog/content/up/perdita-core/'       => array( '/blog', '/srv/www/blog/', '/srv/www/blog/content/up/perdita-core/', '/' ),
+	'/media/perdita-core/'                 => array( '/', '/srv/web/', '/srv/media/perdita-core/', '/media/perdita-core/' ),
+	'/up/perdita-core/'                    => array( '/', '/', '/srv/web/up/perdita-core/', '/up/perdita-core/' ),
 );
 foreach ( $pfms_layouts as $pfms_want => $pfms_args ) {
-	$ok( $pfms_want === $pfms_call( 'content_prefix', ...$pfms_args ), 'firewall nginx: content folder ' . $pfms_args[2] . ' under ABSPATH ' . $pfms_args[1] . ' and site path ' . $pfms_args[0] . ' serves at ' . $pfms_want );
+	$ok( $pfms_want === $pfms_call( 'url_path', ...$pfms_args ), 'firewall nginx: ' . $pfms_args[2] . ' under the site root ' . $pfms_args[1] . ' and home path ' . $pfms_args[0] . ' serves at ' . $pfms_want );
 }
 
 ob_start();
@@ -126,11 +131,14 @@ $pfms_force   = function ( $value ) {
 	return $value;
 };
 $pfms_filters = array(
-	'perdita_firewall_dir'            => function () use ( $pfms_tmp ) {
-		return $pfms_tmp . 'perdita-firewall/';
+	'perdita_firewall_base_dir'       => function () use ( $pfms_tmp ) {
+		return $pfms_tmp . 'uploads/perdita-core/';
 	},
-	'perdita_firewall_bootstrap_path' => function () use ( $pfms_tmp ) {
-		return $pfms_tmp . 'perdita-firewall-bootstrap.php';
+	'perdita_firewall_old_dir'        => function () use ( $pfms_tmp ) {
+		return $pfms_tmp . 'content/perdita-firewall/';
+	},
+	'perdita_firewall_old_bootstrap_path' => function () use ( $pfms_tmp ) {
+		return $pfms_tmp . 'content/perdita-firewall-bootstrap.php';
 	},
 	'perdita_firewall_mu_dir'         => function () use ( $pfms_tmp ) {
 		return $pfms_tmp . 'mu';
@@ -148,12 +156,19 @@ foreach ( $pfms_filters as $pfms_hook => $pfms_cb ) {
 // Security on for every site, whatever each site stored.
 add_filter( 'option_perdita_core', $pfms_force );
 $pfms_mu     = $pfms_tmp . 'mu/0-perdita-firewall.php';
+// The network option that names the config, made ahead so the path is known.
+$pfms_store_was = get_network_option( get_main_network_id(), Perdita_Firewall_Config::STORE_OPTION, '__pfms_absent__' );
+$pfms_store_mk  = new ReflectionMethod( 'Perdita_Firewall_Config', 'save_store' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$pfms_store_mk->setAccessible( true );
+}
+$pfms_store_mk->invoke( null );
 $pfms_cfg    = Perdita_Firewall_Config::config_path();
 $pfms_hash   = static function () use ( $pfms_cfg ) {
 	return is_file( $pfms_cfg ) ? md5_file( $pfms_cfg ) : '';
 };
 $pfms_config = static function () use ( $pfms_cfg ) {
-	$c = is_file( $pfms_cfg ) ? include $pfms_cfg : array();
+	$c = is_file( $pfms_cfg ) ? Perdita_Firewall::read_config( $pfms_cfg ) : array();
 	return is_array( $c ) ? $c : array();
 };
 $pfms_save   = static function ( array $values ) {
@@ -185,7 +200,7 @@ $pfms_save(
 );
 Perdita_Firewall_Config::compile();
 $pfms_main_hash = $pfms_hash();
-$ok( '' !== $pfms_main_hash && is_file( $pfms_mu ) && false !== strpos( (string) file_get_contents( $pfms_cfg ), "'mode' => 'block'" ), 'firewall multisite: the main site writes the config in block mode and the mu-plugin' );
+$ok( '' !== $pfms_main_hash && is_file( $pfms_mu ) && false !== strpos( (string) file_get_contents( $pfms_cfg ), '"mode":"block"' ), 'firewall multisite: the main site writes the config in block mode and the mu-plugin' );
 $pfms_hosts = isset( $pfms_config()['hosts'] ) ? (array) $pfms_config()['hosts'] : array();
 $pfms_miss  = array();
 foreach ( $pfms_ids as $pfms_id ) {
@@ -342,7 +357,7 @@ restore_current_blog();
 $pfms_log = Perdita_Firewall_Config::log_dir();
 wp_mkdir_p( $pfms_log );
 $pfms_ref = 'a1b2c3d4e5f6';
-file_put_contents( $pfms_log . gmdate( 'Y-m-d' ) . '.log.php', "<?php exit; ?>\n" . wp_json_encode( array( 'ref' => $pfms_ref, 'time' => time(), 'action' => 'block', 'rule' => 'sqli-001', 'category' => 'sqli', 'field' => 'query:id', 'match' => 'union select', 'ip' => '198.51.100.50', 'method' => 'GET', 'uri' => '/?id=1', 'ua' => 'smoke' ) ) . "\n" );
+file_put_contents( $pfms_log . gmdate( 'Y-m-d' ) . '-' . str_repeat( 'b', 32 ) . '.log', wp_json_encode( array( 'ref' => $pfms_ref, 'time' => time(), 'action' => 'block', 'rule' => 'sqli-001', 'category' => 'sqli', 'field' => 'query:id', 'match' => 'union select', 'ip' => '198.51.100.50', 'method' => 'GET', 'uri' => '/?id=1', 'ua' => 'smoke' ) ) . "\n" );
 $pfms_snap = static function () use ( $pfms_main, $pfms_mu ) {
 	$f = array();
 	foreach ( array( Perdita_Firewall_Config::config_path(), $pfms_mu, Perdita_Firewall_Config::bootstrap_path(), Perdita_Firewall_Config::dir() . '.htaccess' ) as $p ) {
@@ -498,7 +513,7 @@ if ( is_wp_error( $pfms_admin ) ) {
 	wpmu_delete_user( $pfms_admin );
 }
 restore_current_blog();
-foreach ( (array) glob( $pfms_log . '*.log.php' ) as $pfms_f ) {
+foreach ( (array) glob( $pfms_log . '*.log' ) as $pfms_f ) {
 	unlink( $pfms_f );
 }
 
@@ -651,6 +666,11 @@ $pfms_rm = function ( $dir ) use ( &$pfms_rm ) {
 	@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- test cleanup.
 };
 $pfms_rm( $pfms_tmp );
+if ( '__pfms_absent__' === $pfms_store_was ) {
+	delete_network_option( get_main_network_id(), Perdita_Firewall_Config::STORE_OPTION );
+} else {
+	update_network_option( get_main_network_id(), Perdita_Firewall_Config::STORE_OPTION, $pfms_store_was );
+}
 
 $pfms_drift = array();
 foreach ( $pfms_ids as $pfms_id ) {

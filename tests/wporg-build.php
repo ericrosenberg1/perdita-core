@@ -34,14 +34,7 @@ $wc_ok   = static function ( $cond, $label ) use ( &$wc_pass, &$wc_fail ) {
 
 // --- the build itself ------------------------------------------------------------
 $wc_ok( function_exists( 'perdita_core' ) && Perdita_Core::is_booted(), 'Perdita Core boots' );
-$wc_ok( Perdita_Core::is_directory_build(), 'Perdita Core knows it is the directory build' );
-Perdita_Core::force_directory_build( false );
-$wc_forced = Perdita_Core::is_directory_build();
-Perdita_Core::force_directory_build( null );
-$wc_ok( false === $wc_forced && Perdita_Core::is_directory_build(), 'force_directory_build() still overrides the answer, and null returns to true' );
-$wc_method = new ReflectionMethod( 'Perdita_Core', 'is_directory_build' );
-$wc_body   = implode( '', array_slice( (array) file( $wc_method->getFileName() ), $wc_method->getStartLine() - 1, $wc_method->getEndLine() - $wc_method->getStartLine() + 1 ) );
-$wc_ok( false === strpos( $wc_body, 'file_exists' ) && false === strpos( $wc_body, '$directory = false' ) && false !== strpos( $wc_body, '$directory = true' ), 'is_directory_build() answers true from the build itself, with no file check and no self-hosted answer left' );
+$wc_ok( ! method_exists( 'Perdita_Core', 'is_directory_build' ), 'build: one behavior, with no build check in the code' );
 $wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' ) && ! class_exists( 'Perdita_Core_Updater' ), 'stripped: the updater file and class' );
 foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
 	$wc_ok( ! file_exists( PERDITA_CORE_DIR . $wc_path ), "stripped: $wc_path is not in the build" );
@@ -117,7 +110,9 @@ $wc_ok( 'allow' === Perdita_Firewall::run( $wc_old, $wc_srv, array(), array(), a
 unlink( $wc_probe ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
 $wc_ok( array() === Perdita_Switch_Catalog::module_labels() || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: the Switch catalog names no Pro group' );
 require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-cdn.php';
-$wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ), 'build: the CDN rewrite moves no script, stylesheet, or SVG' );
+$wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ) && ! method_exists( 'Perdita_Caching_CDN', 'code_extensions' ), 'build: the CDN rewrite covers media, with no list of file types it leaves out' );
+require_once PERDITA_CORE_DIR . 'inc/modules/analytics/class-perdita-analytics.php';
+$wc_ok( ! defined( 'Perdita_Analytics::MODEL_OPT_OUT' ) && 'opt_in' === Perdita_Analytics::sanitize( array( 'consent_model' => 'opt_out' ) )['consent_model'], 'build: consent is opt-in, whatever a site stored or posts' );
 
 // --- IndexNow is opt-in ------------------------------------------------------------
 $wc_state = Perdita_Core::state();

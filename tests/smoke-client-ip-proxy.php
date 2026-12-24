@@ -34,7 +34,7 @@ $cip_has_new = method_exists( 'Perdita_Client_IP', 'forwarded_for' ) && method_e
 
 /* ---------- save state ---------- */
 
-$cip_opts = array( 'perdita_security_settings', Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION );
+$cip_opts = array( 'perdita_security_settings', Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION );
 $cip_orig = array();
 foreach ( $cip_opts as $cip_name ) {
 	$cip_orig[ $cip_name ] = get_option( $cip_name, '__cip_absent__' );
@@ -56,11 +56,14 @@ wp_mkdir_p( $cip_tmp . 'root' );
 wp_mkdir_p( $cip_tmp . 'mu' );
 wp_mkdir_p( $cip_tmp . 'docroot' );
 $cip_filters = array(
-	'perdita_firewall_dir'            => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'perdita-firewall/';
+	'perdita_firewall_base_dir'       => function () use ( $cip_tmp ) {
+		return $cip_tmp . 'uploads/perdita-core/';
 	},
-	'perdita_firewall_bootstrap_path' => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'perdita-firewall-bootstrap.php';
+	'perdita_firewall_old_dir'        => function () use ( $cip_tmp ) {
+		return $cip_tmp . 'content/perdita-firewall/';
+	},
+	'perdita_firewall_old_bootstrap_path' => function () use ( $cip_tmp ) {
+		return $cip_tmp . 'content/perdita-firewall-bootstrap.php';
 	},
 	'perdita_firewall_mu_dir'         => function () use ( $cip_tmp ) {
 		return $cip_tmp . 'mu';
@@ -428,7 +431,7 @@ add_filter( 'option_perdita_core', $cip_module_on );
 update_option( 'perdita_security_settings', array_merge( Perdita_Security::defaults(), $cip_fw_settings, array( 'firewall_load' => 'plugin' ) ) );
 Perdita_Firewall_Config::compile();
 $cip_cfg_path = Perdita_Firewall_Config::config_path();
-$cip_disk     = is_file( $cip_cfg_path ) ? include $cip_cfg_path : null;
+$cip_disk     = Perdita_Firewall::read_config( $cip_cfg_path );
 $ok( is_array( $cip_disk ) && isset( $cip_disk['trust_proxy'] ) && true === $cip_disk['trust_proxy'] && '203.0.113.9' === Perdita_Firewall::client_ip( $cip_disk, $cip_srv ), 'firewall: config.php on disk carries Trust my proxy, and the engine reads the same address from it' );
 $cip_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
 if ( '' !== $cip_php && function_exists( 'proc_open' ) && is_file( $cip_cfg_path ) ) {
@@ -508,7 +511,7 @@ foreach ( $cip_opts as $cip_name ) {
 }
 // The settings restore recompiles, which may write the key and the state
 // again, so those two go back once more.
-foreach ( array( Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION ) as $cip_name ) {
+foreach ( array( Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION ) as $cip_name ) {
 	if ( '__cip_absent__' === $cip_orig[ $cip_name ] ) {
 		delete_option( $cip_name );
 	} else {

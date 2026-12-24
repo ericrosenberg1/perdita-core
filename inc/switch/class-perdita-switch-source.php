@@ -42,7 +42,7 @@
  *                       put them back. Defaults to the module's option.
  *   can_deactivate()    true, or a sentence saying why not.
  *   conflict_note()     One sentence for the card about running both at once.
- *   pro_note()          One plain sentence when Perdita Pro covers what this
+ *   pro_note()          One plain sentence when an add-on covers what this
  *                       import can't, or ''.
  *   leftovers()         Files the plugin leaves after deactivation, from
  *                       Perdita_Switch_Leftovers, and fix_leftover( $item )
@@ -278,7 +278,7 @@ abstract class Perdita_Switch_Source {
 	}
 
 	/**
-	 * One plain line when Perdita Pro covers what this import can't.
+	 * One plain line when an add-on covers what this import can't.
 	 *
 	 * @return string
 	 */
@@ -286,6 +286,7 @@ abstract class Perdita_Switch_Source {
 		return '';
 	}
 
+	// wporg-strip:start
 	/**
 	 * Whether this runs as the self-hosted build, where a card may name what
 	 * Perdita Pro adds. The directory build names only what it does itself.
@@ -295,6 +296,7 @@ abstract class Perdita_Switch_Source {
 	protected static function self_hosted() {
 		return ! ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() );
 	}
+	// wporg-strip:end
 
 	/**
 	 * Files this plugin leaves behind, once it's inactive.

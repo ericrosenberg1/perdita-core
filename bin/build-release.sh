@@ -300,6 +300,13 @@ PY
 	hits="$(grep -rnE "\\b(deactivate_plugins|activate_plugins?)[[:space:]]*\\(|update_(site_|network_)?option\\([[:space:]]*'active_(sitewide_)?plugins'" "$work/$slug" --include='*.php' || true)"
 	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree changes another plugin's activation"; }
 	ok "--wporg: no call changes a plugin's activation status"
+	# One behavior: the zip holds no build check, no word of another build,
+	# no consent model that measures first, no WordPress sign-in cookie or
+	# session token, and one use of an authentication salt (Perdita_Crypto's
+	# key, through wp_salt()). 2026-12-20 review.
+	hits="$(grep -rnE "directory_build|self_hosted|[Ss]elf-hosted (build|copy|source)|directory build|opt_out|OPT_OUT|session_tokens|wp_get_session_token|set_logged_in_cookie|\\b(LOGGED_IN|SECURE_AUTH|AUTH|NONCE)_(KEY|SALT|COOKIE)\\b|wp_hash\\(|wp_salt\\(|<\\?php exit" "$work/$slug" --include='*.php' --include='*.js' | grep -v "$slug/inc/class-perdita-crypto.php:" || true)"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree still holds a build check, an opt-out model, or an authentication secret"; }
+	ok "--wporg: no build check, opt-out model, session token, or authentication secret"
 	# Every JS file still parses once its regions are gone.
 	if command -v node >/dev/null 2>&1; then
 		n=0

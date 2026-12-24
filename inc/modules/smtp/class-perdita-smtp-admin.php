@@ -171,8 +171,7 @@ class Perdita_SMTP_Admin {
 	 * Render success/error notices from a redirect.
 	 */
 	private function render_notices() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag on a redirect, no state change.
-		$status = isset( $_GET['perdita_smtp_msg'] ) ? sanitize_key( wp_unslash( $_GET['perdita_smtp_msg'] ) ) : '';
+		$status = perdita_notice_text( 'perdita_smtp_msg' );
 		if ( '' === $status ) {
 			return;
 		}
@@ -183,7 +182,6 @@ class Perdita_SMTP_Admin {
 		} elseif ( 'test_ok' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Test email sent. Check your inbox.', 'perdita-core' ) . '</p></div>';
 		} elseif ( 'test_failed' === $status ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display of an error string on a redirect.
 			$detail = perdita_notice_text( 'perdita_smtp_err' );
 			$line   = __( 'Test email failed to send.', 'perdita-core' );
 			if ( '' !== $detail ) {

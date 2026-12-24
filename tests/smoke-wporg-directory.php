@@ -150,7 +150,7 @@ if ( ! is_multisite() ) {
 	// A single site can't run the network branch, so read its source.
 	$__wd_m    = new ReflectionMethod( 'Perdita_Core', 'on_activate' );
 	$__wd_body = implode( '', array_slice( (array) file( $__wd_m->getFileName() ), $__wd_m->getStartLine() - 1, $__wd_m->getEndLine() - $__wd_m->getStartLine() + 1 ) );
-	$ok( (bool) preg_match( '/restore_current_blog\(\);\s*\}.*?if \( self::is_directory_build\(\) \) \{\s*self::restore_network_browser_cache_block\(\);\s*\}\s*return;/s', $__wd_body ) && false !== strpos( $__wd_body, 'self::is_directory_build() && ! is_multisite()' ), 'wporg: on_activate() restores the block once after the network loop, and a per-site pass on a network never writes it' );
+	$ok( (bool) preg_match( '/restore_current_blog\(\);\s*\}.*?if \( ! self::is_directory_build\(\) \) \{\s*return;\s*\}.*?self::restore_network_browser_cache_block\(\);\s*return;/s', $__wd_body ) && (bool) preg_match( '/if \( ! is_multisite\(\) \) \{\s*self::restore_browser_cache_block\(\);/', $__wd_body ), 'wporg: on_activate() restores the block once after the network loop, and a per-site pass on a network never writes it' );
 	echo "SKIP  wporg: network activation checks (single site)\n";
 } else {
 	$__wd_main = (int) get_main_site_id();
@@ -238,7 +238,7 @@ $ok( false === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: a stor
 update_option( Perdita_Core::OPTION, $__wd_state_before, true );
 
 $__wd_desc = include PERDITA_CORE_DIR . 'inc/modules/indexnow/module.php';
-$ok( isset( $__wd_desc['directory_default'] ) && false === $__wd_desc['directory_default'], 'wporg: the IndexNow descriptor sets directory_default to false' );
+$ok( false === $__wd_desc['default'], 'wporg: the IndexNow descriptor is off by default' );
 $ok( isset( $__wd_desc['disclosure']['link'] ) && 'https://www.indexnow.org/' === $__wd_desc['disclosure']['link'] && false !== strpos( $__wd_desc['disclosure']['text'], 'URL of each post you publish or update' ), 'wporg: the Modules screen says what IndexNow sends and to whom, with a link to indexnow.org' );
 
 /* ------------------------------------------------------------------ */
@@ -327,7 +327,7 @@ delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
 // one link to the theme's download page, since the Add Themes search finds
 // nothing until the directory lists the theme.
 ob_start();
-perdita_core_directory_theme_notice();
+perdita_core_missing_theme_notice();
 $__wd_tn = (string) ob_get_clean();
 $ok( false !== strpos( $__wd_tn, 'themes.php?search=perdita' ) || false !== strpos( $__wd_tn, 'theme-install.php?search=perdita' ), 'wporg: the theme notice links to this site\'s theme screens' );
 preg_match_all( '/href="([^"]+)"/', $__wd_tn, $__wd_hrefs );
@@ -528,11 +528,11 @@ if ( '' !== $__wd_node && '' !== $__wd_python ) {
 
 // Each copy of the class loads in a child PHP process from a folder with no
 // updater file. The self-hosted source still answers false there, and the
-// copy the strip step cut answers true. force_directory_build() flips both.
+// copy the strip step cut has no build check left at all.
 $__wd_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
 if ( '' !== $__wd_php && '' !== $__wd_python ) {
-	$__wd_runner = "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ndefine( 'PERDITA_CORE_DIR', __DIR__ . '/' );\nrequire __DIR__ . '/inc/class-perdita-core.php';\n\$a = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( ! \$a );\n\$b = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( null );\necho var_export( \$a, true ) . ' ' . var_export( \$b, true ) . ' ' . var_export( Perdita_Core::is_directory_build(), true );\n";
-	foreach ( array( 'selfhosted' => 'false true false', 'wporg' => 'true false true' ) as $__wd_variant => $__wd_want ) {
+	$__wd_runner = "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ndefine( 'PERDITA_CORE_DIR', __DIR__ . '/' );\nrequire __DIR__ . '/inc/class-perdita-core.php';\nif ( ! method_exists( 'Perdita_Core', 'is_directory_build' ) ) {\n\techo 'none';\n\texit;\n}\n\$a = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( ! \$a );\n\$b = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( null );\necho var_export( \$a, true ) . ' ' . var_export( \$b, true ) . ' ' . var_export( Perdita_Core::is_directory_build(), true );\n";
+	foreach ( array( 'selfhosted' => 'false true false', 'wporg' => 'none' ) as $__wd_variant => $__wd_want ) {
 		$__wd_dir = $__wd_tmp . 'build-' . $__wd_variant . '/';
 		wp_mkdir_p( $__wd_dir . 'inc' );
 		copy( PERDITA_CORE_DIR . 'inc/class-perdita-core.php', $__wd_dir . 'inc/class-perdita-core.php' );
@@ -548,9 +548,9 @@ if ( '' !== $__wd_php && '' !== $__wd_python ) {
 		exec( escapeshellarg( $__wd_php ) . ' -l ' . escapeshellarg( $__wd_dir . 'inc/class-perdita-core.php' ) . ' 2>&1', $__wd_out, $__wd_lint );
 		$__wd_got = trim( (string) shell_exec( escapeshellarg( $__wd_php ) . ' ' . escapeshellarg( $__wd_dir . 'run.php' ) . ' 2>&1' ) );
 		$ok( 0 === $__wd_code && 0 === $__wd_lint && ! file_exists( $__wd_dir . 'inc/class-perdita-core-updater.php' ), 'wporg: the ' . $__wd_variant . ' copy of the core class passes php -l with no updater file beside it' );
-		$ok( $__wd_want === $__wd_got, 'wporg: with no updater file, the ' . $__wd_variant . ' build answers is_directory_build() ' . strtok( $__wd_want, ' ' ) . ' and force_directory_build() still flips it (got ' . $__wd_got . ')' );
+		$ok( $__wd_want === $__wd_got, 'wporg: with no updater file, the ' . $__wd_variant . ' copy ' . ( 'none' === $__wd_want ? 'has no is_directory_build() left' : 'answers is_directory_build() false, and force_directory_build() flips it' ) . ' (got ' . $__wd_got . ')' );
 		if ( 'wporg' === $__wd_variant ) {
-			$ok( false === strpos( $__wd_src, 'wporg-strip' ) && false === strpos( $__wd_src, '$directory = false;' ), 'wporg: the strip step leaves no marker text and no self-hosted answer in the core class' );
+			$ok( false === strpos( $__wd_src, 'wporg-strip' ) && false === strpos( $__wd_src, 'directory_build' ), 'wporg: the strip step leaves no marker text and no build check in the core class' );
 		}
 		foreach ( array( 'inc/class-perdita-core.php', 'run.php' ) as $__wd_f ) {
 			if ( is_file( $__wd_dir . $__wd_f ) ) {

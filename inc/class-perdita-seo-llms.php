@@ -97,6 +97,7 @@ class Perdita_SEO_Llms {
 		exit;
 	}
 
+	// wporg-strip:start
 	/**
 	 * Delete an llms.txt or llms-full.txt another SEO plugin wrote into the
 	 * site root, once that plugin is gone.
@@ -114,18 +115,15 @@ class Perdita_SEO_Llms {
 	 * @return string[] Files removed, relative to the site root.
 	 */
 	public static function remove_foreign_static_files( $deactivating = false ) {
-		// wporg-strip:start
 		if ( ! Perdita_Core::is_directory_build() ) {
 			return self::delete_foreign_static_files( $deactivating );
 		}
-		// wporg-strip:end
 		// The directory build deletes no file Perdita didn't write, and
 		// Perdita never writes llms.txt. The SEO Tools tab names the file
 		// and its generator so the owner can delete it.
 		return array();
 	}
 
-	// wporg-strip:start
 	/**
 	 * The self-hosted build's deletion of a marked file.
 	 *

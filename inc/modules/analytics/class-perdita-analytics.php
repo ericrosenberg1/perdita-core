@@ -2,13 +2,11 @@
 /**
  * Analytics module: Google Analytics 4 and cookie consent with Consent Mode v2.
  *
- * Two consent models. Opt-in (the default): every storage type starts denied,
- * and Google's tag loads only when the visitor agrees, from a stored choice
- * in the perdita_consent cookie (tag and config at page load) or by clicking
- * Accept on the banner (tag and config on that page view, no reload). Until
- * then the page sends nothing to Google. Opt-out: analytics storage starts
- * granted, gtag.js loads with the page, and the banner offers an opt out. A
- * stored opt out loads nothing from Google. In both, Global Privacy Control
+ * Opt-in consent: every storage type starts denied, and Google's tag loads
+ * only when the visitor agrees, from a stored choice in the perdita_consent
+ * cookie (tag and config at page load) or by clicking Accept on the banner
+ * (tag and config on that page view, no reload). Until then the page sends
+ * nothing to Google. Global Privacy Control
  * always keeps analytics off and loads nothing from Google, and so does Do
  * Not Track when the site respects it, and then the banner is not shown.
  * The bootstrap adds Google's loader in the browser, never PHP, because a
@@ -51,10 +49,19 @@ class Perdita_Analytics {
 	const SCM_COOKIE = 'scm_consent';
 
 	/**
-	 * Consent models.
+	 * The consent model: nothing is measured until a visitor accepts.
 	 */
-	const MODEL_OPT_IN  = 'opt_in';
+	const MODEL_OPT_IN = 'opt_in';
+
+	// wporg-strip:start
+	/**
+	 * The self-hosted build's second model: measured until a visitor opts
+	 * out. The wordpress.org directory allows no tracking before consent, so
+	 * the directory build has no trace of this one, and a site that stored it
+	 * reads as opt-in there.
+	 */
 	const MODEL_OPT_OUT = 'opt_out';
+	// wporg-strip:end
 
 	/**
 	 * Fragment that reopens the banner from any link, e.g. a footer menu item.
@@ -135,15 +142,49 @@ class Perdita_Analytics {
 	}
 
 	/**
+	 * The consent model for a stored or submitted value. Anything this build
+	 * doesn't offer is opt-in, so a site that stored another model measures
+	 * nothing until a visitor accepts.
+	 *
+	 * @param mixed $model Stored value.
+	 * @return string
+	 */
+	public static function consent_model( $model ) {
+		// wporg-strip:start
+		if ( self::MODEL_OPT_OUT === $model && ! Perdita_Core::is_directory_build() ) {
+			return self::MODEL_OPT_OUT;
+		}
+		// wporg-strip:end
+		unset( $model );
+		return self::MODEL_OPT_IN;
+	}
+
+	/**
+	 * Default wording an earlier version stored for a site that measured
+	 * visitors before asking. An unedited copy reads as the current default.
+	 *
+	 * @return array message and decline.
+	 */
+	private static function retired_wording() {
+		return array(
+			'message' => __( 'We use cookies to see how visitors use the site. You can opt out at any time.', 'perdita-core' ),
+			'decline' => __( 'Opt out', 'perdita-core' ),
+		);
+	}
+
+	/**
 	 * The default banner message for a consent model.
 	 *
 	 * @param string $model Consent model.
 	 * @return string
 	 */
 	public static function default_message( $model ) {
+		// wporg-strip:start
 		if ( self::MODEL_OPT_OUT === $model ) {
-			return __( 'We use cookies to see how visitors use the site. You can opt out at any time.', 'perdita-core' );
+			return self::retired_wording()['message'];
 		}
+		// wporg-strip:end
+		unset( $model );
 		return __( 'We use cookies to understand how visitors use this site. You can accept or decline analytics cookies.', 'perdita-core' );
 	}
 
@@ -154,7 +195,13 @@ class Perdita_Analytics {
 	 * @return string
 	 */
 	public static function default_decline_label( $model ) {
-		return self::MODEL_OPT_OUT === $model ? __( 'Opt out', 'perdita-core' ) : __( 'Decline', 'perdita-core' );
+		// wporg-strip:start
+		if ( self::MODEL_OPT_OUT === $model ) {
+			return self::retired_wording()['decline'];
+		}
+		// wporg-strip:end
+		unset( $model );
+		return __( 'Decline', 'perdita-core' );
 	}
 
 	/**
@@ -175,19 +222,17 @@ class Perdita_Analytics {
 		}
 		$s = array_merge( self::defaults(), $stored );
 
-		$s['consent_model'] = self::MODEL_OPT_OUT === $s['consent_model'] ? self::MODEL_OPT_OUT : self::MODEL_OPT_IN;
+		$s['consent_model'] = self::consent_model( $s['consent_model'] );
 
 		// The message and decline label default per model. A stored copy of
-		// either model's unedited default follows the current model, so
-		// switching models never leaves "Decline" on an opt-out banner.
-		$models = array( self::MODEL_OPT_IN, self::MODEL_OPT_OUT );
-		foreach ( $models as $m ) {
-			if ( trim( (string) $s['banner_message'] ) === self::default_message( $m ) ) {
-				$s['banner_message'] = self::default_message( $s['consent_model'] );
-			}
-			if ( trim( (string) $s['decline_label'] ) === self::default_decline_label( $m ) ) {
-				$s['decline_label'] = self::default_decline_label( $s['consent_model'] );
-			}
+		// another model's unedited default follows the current model, so the
+		// banner's words always match what it does.
+		$retired = self::retired_wording();
+		if ( in_array( trim( (string) $s['banner_message'] ), array( self::default_message( self::MODEL_OPT_IN ), $retired['message'] ), true ) ) {
+			$s['banner_message'] = self::default_message( $s['consent_model'] );
+		}
+		if ( in_array( trim( (string) $s['decline_label'] ), array( self::default_decline_label( self::MODEL_OPT_IN ), $retired['decline'] ), true ) ) {
+			$s['decline_label'] = self::default_decline_label( $s['consent_model'] );
 		}
 		return $s;
 	}
@@ -332,7 +377,7 @@ class Perdita_Analytics {
 		// typo never ends up printed into the page.
 		$id = self::is_valid_measurement_id( $id ) ? strtoupper( $id ) : '';
 
-		$model = isset( $input['consent_model'] ) && self::MODEL_OPT_OUT === $input['consent_model'] ? self::MODEL_OPT_OUT : self::MODEL_OPT_IN;
+		$model = self::consent_model( isset( $input['consent_model'] ) ? $input['consent_model'] : '' );
 
 		$text = function ( $key, $fallback ) use ( $input ) {
 			return isset( $input[ $key ] ) && '' !== trim( (string) $input[ $key ] ) ? sanitize_text_field( (string) $input[ $key ] ) : $fallback;
@@ -413,9 +458,8 @@ class Perdita_Analytics {
 
 	/**
 	 * On a site that runs Simple Consent Manager and never chose a consent
-	 * model here, adopt SCM's behavior once and store it: opt-out with all
-	 * four signals granted by default (what SCM did, so ad tags keep working),
-	 * managing whatever Google tags are on the page, in SCM's accent color.
+	 * model here, take over once and store it: managing whatever Google tags
+	 * are on the page, in SCM's accent color.
 	 * Stored, not derived, so the site keeps it after SCM is deactivated. A
 	 * site that already ran its own GA4 through this module keeps opt-in and
 	 * its ad signal setting, which is what its visitors were given, and needs
@@ -449,10 +493,17 @@ class Perdita_Analytics {
 		}
 		$had_id = isset( $stored['measurement_id'] ) && self::is_valid_measurement_id( $stored['measurement_id'] );
 		if ( ! array_key_exists( 'consent_model', $stored ) ) {
-			$stored['consent_model'] = $had_id ? self::MODEL_OPT_IN : self::MODEL_OPT_OUT;
-			if ( self::MODEL_OPT_OUT === $stored['consent_model'] && ! array_key_exists( 'ad_signals', $stored ) ) {
-				$stored['ad_signals'] = true;
+			$stored['consent_model'] = self::MODEL_OPT_IN;
+			// wporg-strip:start
+			// SCM measured, ad signals included, until a visitor opted out,
+			// and the self-hosted build keeps what the site had.
+			if ( ! $had_id && ! Perdita_Core::is_directory_build() ) {
+				$stored['consent_model'] = self::MODEL_OPT_OUT;
+				if ( ! array_key_exists( 'ad_signals', $stored ) ) {
+					$stored['ad_signals'] = true;
+				}
 			}
+			// wporg-strip:end
 		}
 		if ( ! array_key_exists( 'manage_without_id', $stored ) ) {
 			$stored['manage_without_id'] = ! $had_id;
@@ -522,6 +573,9 @@ class Perdita_Analytics {
 		if ( null === $js ) {
 			$js = (string) file_get_contents( __DIR__ . '/assets/consent-bootstrap.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file shipped in this plugin, inlined so it runs before gtag.js.
 			$js = (string) preg_replace( '#\A\s*/\*\*.*?\*/\s*#s', '', $js, 1 );
+			// wporg-strip:start
+			$js = (string) preg_replace( '#^\s*/\* wporg-' . 'strip:(?:start|end) \*/\n#m', '', $js );
+			// wporg-strip:end
 		}
 		return $js;
 	}
@@ -583,7 +637,7 @@ class Perdita_Analytics {
 		 * Filters the consent banner message.
 		 *
 		 * @param string $message Message from the settings screen.
-		 * @param string $model   Consent model, opt_in or opt_out.
+		 * @param string $model   Consent model.
 		 */
 		$message = (string) apply_filters( 'perdita_consent_message', (string) $settings['banner_message'], $settings['consent_model'] );
 		/**

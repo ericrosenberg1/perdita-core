@@ -92,9 +92,7 @@ class Perdita_Image_SEO_Admin {
 		$missing = Perdita_Image_SEO::count_missing_alt();
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Image SEO', 'perdita-core' ) . '</h1>';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display of a flash message set by our own redirect().
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same flash message.
 			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		echo '<p>' . esc_html__( 'Generated alt text is a floor, not a ceiling. It\'s better than an empty alt attribute for screen readers and image search, and a description you write is best.', 'perdita-core' ) . '</p>';

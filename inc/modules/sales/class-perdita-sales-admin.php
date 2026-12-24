@@ -303,8 +303,13 @@ class Perdita_Sales_Admin {
 			wp_die( esc_html__( 'You do not have permission to view this page.', 'perdita-core' ) );
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view selector, no state change.
-		$order_id = isset( $_GET['order'] ) ? (int) $_GET['order'] : 0;
+		// An order holds a customer's details, so its link carries a nonce
+		// (order_url()). Without one, the list shows.
+		$nonce    = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		$order_id = isset( $_GET['order'] ) ? absint( wp_unslash( $_GET['order'] ) ) : 0;
+		if ( $order_id > 0 && ! wp_verify_nonce( $nonce, 'perdita_view_order_' . $order_id ) ) {
+			$order_id = 0;
+		}
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Orders', 'perdita-core' ) . '</h1>';
@@ -318,6 +323,24 @@ class Perdita_Sales_Admin {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * The link to one order's detail, with the nonce the screen asks for.
+	 *
+	 * @param int $order_id Order id.
+	 * @return string Unescaped URL.
+	 */
+	public static function order_url( $order_id ) {
+		return add_query_arg(
+			array(
+				'post_type' => Perdita_Sales::CPT_PRODUCT,
+				'page'      => self::PAGE_ORDERS,
+				'order'     => (int) $order_id,
+				'_wpnonce'  => wp_create_nonce( 'perdita_view_order_' . (int) $order_id ),
+			),
+			admin_url( 'edit.php' )
+		);
 	}
 
 	/**
@@ -376,14 +399,7 @@ class Perdita_Sales_Admin {
 			$currency = (string) get_post_meta( $id, '_perdita_sales_currency', true );
 			$status   = (string) get_post_meta( $id, '_perdita_sales_status', true );
 			$created  = (string) get_post_meta( $id, '_perdita_sales_created', true );
-			$view_url = add_query_arg(
-				array(
-					'post_type' => Perdita_Sales::CPT_PRODUCT,
-					'page'      => self::PAGE_ORDERS,
-					'order'     => $id,
-				),
-				admin_url( 'edit.php' )
-			);
+			$view_url = self::order_url( $id );
 
 			echo '<tr>';
 			echo '<td data-label="' . esc_attr__( 'Order', 'perdita-core' ) . '"><a href="' . esc_url( $view_url ) . '">#' . esc_html( (string) $id ) . '</a></td>';
@@ -627,8 +643,7 @@ class Perdita_Sales_Admin {
 	 * Render a saved notice after a settings save redirect.
 	 */
 	private function render_settings_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag on a redirect.
-		$status = isset( $_GET['perdita_sales_msg'] ) ? sanitize_key( wp_unslash( $_GET['perdita_sales_msg'] ) ) : '';
+		$status = perdita_notice_text( 'perdita_sales_msg' );
 		if ( 'saved' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved.', 'perdita-core' ) . '</p></div>';
 		}

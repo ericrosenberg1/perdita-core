@@ -20,7 +20,7 @@ require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-fir
 require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-loader.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security-firewall-admin.php';
 
-$pfw_opt_names = array( 'perdita_security_settings', Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION );
+$pfw_opt_names = array( 'perdita_security_settings', Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION, Perdita_Firewall_Config::UPGRADE_LOCK );
 $pfw_orig      = array();
 foreach ( $pfw_opt_names as $pfw_name ) {
 	$pfw_orig[ $pfw_name ] = get_option( $pfw_name, '__pfw_absent__' );
@@ -40,11 +40,14 @@ $pfw_tmp = trailingslashit( get_temp_dir() ) . 'pfw-smoke-' . wp_generate_passwo
 wp_mkdir_p( $pfw_tmp . 'root' );
 wp_mkdir_p( $pfw_tmp . 'mu' );
 $pfw_filters = array(
-	'perdita_firewall_dir'            => function () use ( $pfw_tmp ) {
-		return $pfw_tmp . 'perdita-firewall/';
+	'perdita_firewall_base_dir'       => function () use ( $pfw_tmp ) {
+		return $pfw_tmp . 'uploads/perdita-core/';
 	},
-	'perdita_firewall_bootstrap_path' => function () use ( $pfw_tmp ) {
-		return $pfw_tmp . 'perdita-firewall-bootstrap.php';
+	'perdita_firewall_old_dir'        => function () use ( $pfw_tmp ) {
+		return $pfw_tmp . 'content/perdita-firewall/';
+	},
+	'perdita_firewall_old_bootstrap_path' => function () use ( $pfw_tmp ) {
+		return $pfw_tmp . 'content/perdita-firewall-bootstrap.php';
 	},
 	'perdita_firewall_mu_dir'         => function () use ( $pfw_tmp ) {
 		return $pfw_tmp . 'mu';
@@ -93,7 +96,7 @@ $pfw_cfg = Perdita_Firewall_Config::build( $pfw_settings, true );
 $ok( ! empty( $pfw_cfg['enabled'] ) && 'block' === $pfw_cfg['mode'], 'firewall: build() turns the firewall on in block mode from the settings' );
 $ok( false === Perdita_Firewall_Config::build( $pfw_settings, false )['enabled'], 'firewall: build() keeps the firewall off while the security module is off' );
 $ok( 8 === count( array_filter( $pfw_cfg['rules'] ) ), 'firewall: every rule category is on once the firewall is on' );
-$ok( preg_match( '/^[0-9a-f]{64}$/', $pfw_cfg['key'] ) && $pfw_cfg['key'] === get_option( Perdita_Firewall_Config::KEY_OPTION ), 'firewall: the trust key is 64 hex characters, stored in an option' );
+$ok( ! array_key_exists( 'key', $pfw_cfg ) && Perdita_Firewall_Config::trust_dir() === $pfw_cfg['trust_dir'], 'firewall: the config names the trust folder and holds no key' );
 $ok( ABSPATH === $pfw_cfg['abspath'] && 'edit_posts' === $pfw_cfg['trust_cap'], 'firewall: the config carries ABSPATH and the trust capability for deferred verdicts' );
 $ok( ! empty( $pfw_cfg['cf_ranges']['v4'] ) && ! empty( $pfw_cfg['cf_ranges']['v6'] ), 'firewall: the Cloudflare ranges compile into the config' );
 
@@ -110,9 +113,16 @@ $pfw_server = function ( $uri = '/', $extra = array() ) use ( $pfw_ua ) {
 		$extra
 	);
 };
-$pfw_token = 'Tk' . str_repeat( 'a1B2', 10 ) . 'z';
-$pfw_li    = array( 'wordpress_logged_in_' . md5( 'smoke' ) => 'admin|' . ( time() + DAY_IN_SECONDS ) . '|' . $pfw_token . '|' . str_repeat( 'c', 64 ) );
-$pfw_trust = array( Perdita_Firewall::TRUST_COOKIE => Perdita_Firewall::trust_value( 1, time() + 3600, $pfw_cfg['key'], $pfw_token ) ) + $pfw_li;
+// A trust token the server knows, and one it doesn't (expired, or from
+// before the last compile).
+wp_mkdir_p( $pfw_cfg['trust_dir'] );
+$pfw_grant = function ( $user, $expires ) use ( $pfw_cfg ) {
+	$token = bin2hex( random_bytes( 32 ) );
+	file_put_contents( Perdita_Firewall::trust_file( $pfw_cfg['trust_dir'], $token ), wp_json_encode( array( 'user' => $user, 'expires' => $expires ) ) );
+	return $token;
+};
+$pfw_trust = array( Perdita_Firewall::TRUST_COOKIE => $pfw_grant( 1, time() + 3600 ) );
+$pfw_li    = array( Perdita_Firewall::TRUST_COOKIE => str_repeat( '0', 64 ) );
 $pfw_unhook = function () {
 	remove_action( 'init', array( 'Perdita_Firewall', 'settle' ), Perdita_Firewall::SETTLE_PRIORITY );
 	remove_action( 'init', array( 'Perdita_Firewall', 'settle_if_trusted' ), Perdita_Firewall::SETTLE_PRIORITY );
@@ -594,87 +604,80 @@ $ok( 'allow' === $pfw_run( array( 'config' => $pfw_ex, 'uri' => '/wp-admin/admin
 
 /* ---------- trust cookie ---------- */
 
-$pfw_key  = $pfw_cfg['key'];
-$pfw_tok  = array( $pfw_token );
-$pfw_good = Perdita_Firewall::trust_value( 7, time() + 600, $pfw_key, $pfw_token );
-$ok( 7 === Perdita_Firewall::verify_trust( $pfw_good, $pfw_key, null, $pfw_tok ), 'firewall trust: a signed cookie verifies to its user id next to its session token' );
-$ok( false === Perdita_Firewall::verify_trust( $pfw_good, str_repeat( 'b', 64 ), null, $pfw_tok ), 'firewall trust: a cookie signed with another key fails' );
-$ok( false === Perdita_Firewall::verify_trust( Perdita_Firewall::trust_value( 7, time() - 1, $pfw_key, $pfw_token ), $pfw_key, null, $pfw_tok ), 'firewall trust: an expired cookie fails' );
-$pfw_parts    = explode( '.', $pfw_good );
-$pfw_parts[0] = '1';
-$ok( false === Perdita_Firewall::verify_trust( implode( '.', $pfw_parts ), $pfw_key, null, $pfw_tok ), 'firewall trust: changing the user id breaks the signature' );
-$pfw_parts    = explode( '.', $pfw_good );
-$pfw_parts[1] = (string) ( (int) $pfw_parts[1] + 999999 );
-$ok( false === Perdita_Firewall::verify_trust( implode( '.', $pfw_parts ), $pfw_key, null, $pfw_tok ), 'firewall trust: extending the expiry breaks the signature' );
-$ok( false === Perdita_Firewall::verify_trust( '1.9999999999.' . str_repeat( '0', 64 ), $pfw_key, null, $pfw_tok ) && false === Perdita_Firewall::verify_trust( $pfw_good, '', null, $pfw_tok ), 'firewall trust: a forged signature or an empty key fails' );
-$ok( 'block' === $pfw_run( array( 'cookie' => array( Perdita_Firewall::TRUST_COOKIE => '1.9999999999.' . str_repeat( 'a', 64 ) ) + $pfw_li, 'get' => array( 'id' => "1' OR '1'='1" ) ) )['action'], 'firewall trust: the engine never trusts a cookie it can\'t verify' );
-
-// Review finding 4: a trust cookie works only beside the login session it was signed for.
-$ok( false === Perdita_Firewall::verify_trust( $pfw_good, $pfw_key ), 'firewall trust: a trust cookie without a wordpress_logged_in_* session token never verifies' );
-$ok( false === Perdita_Firewall::verify_trust( $pfw_good, $pfw_key, null, array( 'Other' . str_repeat( 'x', 38 ) ) ), 'firewall trust: a trust cookie replayed beside another session token fails' );
-$pfw_replay = array( Perdita_Firewall::TRUST_COOKIE => $pfw_trust[ Perdita_Firewall::TRUST_COOKIE ] );
-$pfw_v      = $pfw_run( array( 'cookie' => $pfw_replay, 'get' => array( 'id' => "1' OR '1'='1" ) ) );
-$ok( 'block' === $pfw_v['action'] && false === $pfw_v['trusted'], 'firewall trust: a replayed trust cookie with no logged-in cookie (after logout) blocks' );
-$pfw_v = $pfw_run( array( 'cookie' => $pfw_replay + array( 'wordpress_logged_in_x' => 'admin|1|Fresh' . str_repeat( 'y', 38 ) . '|' . str_repeat( 'd', 64 ) ), 'get' => array( 'id' => "1' OR '1'='1" ) ) );
-$ok( 'block' === $pfw_v['action'], 'firewall trust: a replayed trust cookie beside a new session blocks' );
-$ok( false === Perdita_Firewall::verify_trust( Perdita_Firewall::trust_value( 7, time() + 13 * DAY_IN_SECONDS, $pfw_key, $pfw_token ), $pfw_key, null, $pfw_tok ), 'firewall trust: an expiry past the one-hour lifetime never verifies, even with a good signature' );
-$ok( 3600 === Perdita_Firewall::TRUST_TTL && 7 === Perdita_Firewall::verify_trust( Perdita_Firewall::trust_value( 7, time() + 3600, $pfw_key, $pfw_token ), $pfw_key, null, $pfw_tok ), 'firewall trust: a fresh one-hour cookie verifies' );
-$ok( array( $pfw_token ) === Perdita_Firewall::session_tokens( $pfw_li + array( 'wordpress_logged_in_bad' => 'a|b|c', 'other' => 'x|y|' . $pfw_token . '|z' ) ), 'firewall trust: session_tokens() reads the token from wordpress_logged_in_* cookies only' );
+$pfw_tdir = $pfw_cfg['trust_dir'];
+$pfw_sqli = array( 'id' => "1' OR '1'='1" );
+$pfw_good = $pfw_grant( 7, time() + 600 );
+$ok( 7 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_good ), 'firewall trust: a token the server issued verifies to its user id' );
+$ok( ! is_file( $pfw_tdir . $pfw_good . '.json' ) && false === strpos( implode( ' ', scandir( $pfw_tdir ) ) . file_get_contents( Perdita_Firewall::trust_file( $pfw_tdir, $pfw_good ) ), $pfw_good ), 'firewall trust: the server keeps only the token\'s SHA-256, never the token' );
+$ok( 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_grant( 7, time() - 1 ) ), 'firewall trust: an expired token fails' );
+$ok( 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_grant( 7, time() + 13 * DAY_IN_SECONDS ) ), 'firewall trust: an expiry past the one-hour lifetime never verifies' );
+$ok( 3600 === Perdita_Firewall::TRUST_TTL && 7 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_grant( 7, time() + 3600 ) ), 'firewall trust: a fresh one-hour token verifies' );
+foreach ( array( 'an unknown token' => str_repeat( 'a', 64 ), 'the token\'s own hash' => hash( 'sha256', $pfw_good ), 'the cookie format before 0.19.44' => '1.9999999999.' . str_repeat( 'a', 64 ), 'a path' => '../../' . $pfw_good, 'a token with a line break' => $pfw_good . "\n", 'an array' => array( $pfw_good ), 'an empty value' => '' ) as $pfw_what => $pfw_bad ) {
+	$ok( 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_bad ), 'firewall trust: ' . $pfw_what . ' never verifies' );
+}
+$ok( 'block' === $pfw_run( array( 'cookie' => $pfw_li, 'get' => $pfw_sqli ) )['action'], 'firewall trust: the engine never trusts a token it can\'t verify' );
+$pfw_v = $pfw_run( array( 'cookie' => array( 'wordpress_logged_in_x' => 'admin|9999999999|' . str_repeat( 'a', 43 ) . '|' . str_repeat( 'd', 64 ) ), 'get' => $pfw_sqli ) );
+$ok( 'block' === $pfw_v['action'] && ! Perdita_Firewall::should_defer( $pfw_v, $pfw_cfg, array( 'wordpress_logged_in_x' => 'x' ), array(), 'plugin' ), 'firewall trust: a WordPress sign-in cookie counts for nothing in the engine' );
 
 $pfw_admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 $pfw_admin  = $pfw_admins ? (int) $pfw_admins[0] : 0;
 $pfw_sub    = wp_insert_user( array( 'user_login' => 'perdita_smoke_fw_sub', 'user_email' => 'perdita-smoke-fw-sub@example.com', 'user_pass' => wp_generate_password(), 'role' => 'subscriber' ) );
-$pfw_cookie_before = isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) ? $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] : null;
-$pfw_val = Perdita_Firewall_Config::maybe_set_trust_cookie( $pfw_admin, $pfw_token );
-$ok( $pfw_admin > 0 && $pfw_admin === Perdita_Firewall::verify_trust( $pfw_val, Perdita_Firewall_Config::key(), null, $pfw_tok ), 'firewall trust: an administrator gets a cookie the engine verifies' );
-$ok( '' === Perdita_Firewall_Config::maybe_set_trust_cookie( is_int( $pfw_sub ) ? $pfw_sub : 0, $pfw_token ), 'firewall trust: a subscriber gets no trust cookie under edit_posts' );
-$ok( '' === Perdita_Firewall_Config::maybe_set_trust_cookie( $pfw_admin, '' ), 'firewall trust: no session token, no trust cookie' );
+$pfw_cookies_before = $_COOKIE;
+$pfw_cookie_before  = isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) ? $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] : null;
+$pfw_val            = Perdita_Firewall_Config::issue_trust( $pfw_admin );
+$ok( $pfw_admin > 0 && $pfw_admin === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_val ), 'firewall trust: an administrator gets a token the engine verifies' );
+$ok( $pfw_val !== Perdita_Firewall_Config::issue_trust( $pfw_admin ), 'firewall trust: two tokens for one user are different random values' );
+$ok( '' === Perdita_Firewall_Config::issue_trust( is_int( $pfw_sub ) ? $pfw_sub : 0 ), 'firewall trust: a subscriber gets no token under edit_posts' );
+$ok( '' === Perdita_Firewall_Config::issue_trust( 0 ), 'firewall trust: a visitor who isn\'t signed in gets no token' );
 
-// Sliding renewal on init, and the cookie goes away with the capability or the login.
-$pfw_user_before  = get_current_user_id();
-$pfw_li_name      = LOGGED_IN_COOKIE;
-$pfw_li_before    = isset( $_COOKIE[ $pfw_li_name ] ) ? $_COOKIE[ $pfw_li_name ] : null;
-$pfw_meta_before  = get_user_meta( $pfw_admin, 'session_tokens', true );
-$pfw_session      = WP_Session_Tokens::get_instance( $pfw_admin );
-$pfw_session_tok  = $pfw_session->create( time() + HOUR_IN_SECONDS );
-$_COOKIE[ $pfw_li_name ] = wp_generate_auth_cookie( $pfw_admin, time() + HOUR_IN_SECONDS, 'logged_in', $pfw_session_tok );
+// Sign-in: WordPress checked the password, and a token from before goes.
+$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = $pfw_val;
+Perdita_Firewall_Config::on_login( 'admin', get_user_by( 'id', $pfw_admin ) );
+$pfw_new = (string) $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ];
+$ok( $pfw_new !== $pfw_val && $pfw_admin === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_new ) && 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_val ), 'firewall trust: a sign-in issues a new token and drops the browser\'s old one' );
+
+// Sliding renewal on init, and the token goes away with the capability or the login.
+$pfw_user_before = get_current_user_id();
 wp_set_current_user( $pfw_admin );
-unset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] );
+$_COOKIE = array( 'other' => '1' );
 Perdita_Firewall_Config::refresh_trust_cookie();
 $pfw_new = isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) ? $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] : '';
-$ok( $pfw_admin === Perdita_Firewall::verify_trust( $pfw_new, Perdita_Firewall_Config::key(), null, array( $pfw_session_tok ) ), 'firewall trust: init issues a cookie bound to the signed-in session' );
+$ok( $pfw_admin === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_new ), 'firewall trust: init issues a token to a signed-in user without one' );
 Perdita_Firewall_Config::refresh_trust_cookie();
-$ok( $pfw_new === $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ], 'firewall trust: init leaves a fresh cookie alone (no Set-Cookie on every page)' );
-$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = Perdita_Firewall::trust_value( $pfw_admin, time() + 600, Perdita_Firewall_Config::key(), $pfw_session_tok );
+$ok( $pfw_new === $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ], 'firewall trust: init leaves a fresh token alone' );
+file_put_contents( Perdita_Firewall::trust_file( $pfw_tdir, $pfw_new ), wp_json_encode( array( 'user' => $pfw_admin, 'expires' => time() + 600 ) ) );
 Perdita_Firewall_Config::refresh_trust_cookie();
-$pfw_parts = explode( '.', (string) $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] );
-$ok( (int) $pfw_parts[1] >= time() + 3500, 'firewall trust: init reissues a cookie older than 15 minutes for another hour' );
-$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = Perdita_Firewall::trust_value( $pfw_admin, time() + 3600, str_repeat( 'e', 64 ), $pfw_session_tok );
+$ok( $pfw_new === $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] && Perdita_Firewall::trust_record( $pfw_tdir, $pfw_new )['expires'] >= time() + 3500, 'firewall trust: init extends a token older than 15 minutes for another hour' );
+file_put_contents( Perdita_Firewall::trust_file( $pfw_tdir, $pfw_new ), wp_json_encode( array( 'user' => $pfw_admin + 1000, 'expires' => time() + 3600 ) ) );
 Perdita_Firewall_Config::refresh_trust_cookie();
-$ok( $pfw_admin === Perdita_Firewall::verify_trust( (string) $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ], Perdita_Firewall_Config::key(), null, array( $pfw_session_tok ) ), 'firewall trust: init replaces a cookie signed with an old key' );
+$ok( $pfw_new !== $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] && 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_new ) && $pfw_admin === Perdita_Firewall::trust_user( $pfw_tdir, $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ), 'firewall trust: init replaces a token that belongs to another user' );
+$pfw_files = count( glob( $pfw_tdir . '*.json' ) );
+$_COOKIE   = array();
+Perdita_Firewall_Config::refresh_trust_cookie();
+$_COOKIE                       = array( 'other' => '1' );
+$_SERVER['HTTP_AUTHORIZATION'] = 'Basic eDp5';
+Perdita_Firewall_Config::refresh_trust_cookie();
+unset( $_SERVER['HTTP_AUTHORIZATION'] );
+$ok( count( glob( $pfw_tdir . '*.json' ) ) === $pfw_files, 'firewall trust: an API client with no cookies, or with an Authorization header, piles up no tokens' );
+$pfw_stale_file = Perdita_Firewall::trust_file( $pfw_tdir, $pfw_grant( $pfw_admin, time() - 60 ) );
+touch( $pfw_stale_file, time() - 2 * HOUR_IN_SECONDS );
+clearstatcache();
+$pfw_new = Perdita_Firewall_Config::issue_trust( $pfw_admin );
+$ok( ! is_file( $pfw_stale_file ), 'firewall trust: issuing a token deletes expired ones' );
 if ( is_int( $pfw_sub ) ) {
 	wp_set_current_user( $pfw_sub );
 	Perdita_Firewall_Config::refresh_trust_cookie();
-	$ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ), 'firewall trust: init clears the cookie for a user without the capability' );
+	$ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) && 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_new ), 'firewall trust: init clears the cookie and the token for a user without the capability' );
 }
-$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = $pfw_new;
 wp_set_current_user( 0 );
+$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = 'not a token';
 Perdita_Firewall_Config::refresh_trust_cookie();
 $ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ), 'firewall trust: init clears the cookie for a visitor who isn\'t signed in' );
-$pfw_session->destroy( $pfw_session_tok );
-if ( '' === $pfw_meta_before ) {
-	delete_user_meta( $pfw_admin, 'session_tokens' );
-} else {
-	update_user_meta( $pfw_admin, 'session_tokens', $pfw_meta_before );
-}
-if ( null === $pfw_li_before ) {
-	unset( $_COOKIE[ $pfw_li_name ] );
-} else {
-	$_COOKIE[ $pfw_li_name ] = $pfw_li_before;
-}
 wp_set_current_user( $pfw_user_before );
+$pfw_new = Perdita_Firewall_Config::issue_trust( $pfw_admin );
 Perdita_Firewall_Config::clear_trust_cookie();
-$ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ), 'firewall trust: logout clears the cookie' );
+$ok( ! isset( $_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] ) && 'block' === $pfw_run( array( 'cookie' => array( Perdita_Firewall::TRUST_COOKIE => $pfw_new ), 'get' => $pfw_sqli ) )['action'], 'firewall trust: logout clears the cookie, and a replayed copy of it blocks' );
+$_COOKIE = $pfw_cookies_before;
 if ( null !== $pfw_cookie_before ) {
 	$_COOKIE[ Perdita_Firewall::TRUST_COOKIE ] = $pfw_cookie_before;
 }
@@ -771,8 +774,8 @@ $pfw_editor = $pfw_run(
 	)
 );
 $pfw_jsrv_full = $pfw_server( '/wp-json/wp/v2/posts/42', $pfw_jsrv );
-$ok( 'block' === $pfw_editor['action'] && Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, $pfw_li, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: a block editor save with SQL in a code block, a logged-in cookie, and no trust cookie waits for init' );
-$ok( ! Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, array(), $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: with no logged-in cookie the block is immediate' );
+$ok( 'block' === $pfw_editor['action'] && Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, $pfw_li, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: a block editor save with SQL in a code block, a trust cookie that no longer verifies waits for init' );
+$ok( ! Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, array(), $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: with no trust cookie the block is immediate' );
 $pfw_mon = $pfw_editor;
 $pfw_mon['action'] = 'monitor';
 $ok( ! Perdita_Firewall::should_defer( $pfw_mon, $pfw_cfg, $pfw_li, $pfw_jsrv_full, 'plugin' ), 'firewall finding 5: monitor mode never defers' );
@@ -785,8 +788,9 @@ $ok( ! Perdita_Firewall::should_defer( $pfw_editor, $pfw_cfg, $pfw_li, array( 'S
 $pfw_logcfg2            = $pfw_cfg;
 $pfw_logcfg2['log_dir'] = Perdita_Firewall_Config::log_dir();
 wp_mkdir_p( $pfw_logcfg2['log_dir'] );
-$pfw_logfile2 = $pfw_logcfg2['log_dir'] . gmdate( 'Y-m-d' ) . '.log.php';
-$pfw_size     = is_file( $pfw_logfile2 ) ? filesize( $pfw_logfile2 ) : 0;
+$pfw_today    = Perdita_Firewall::log_files( $pfw_logcfg2['log_dir'], gmdate( 'Y-m-d' ) );
+$pfw_logfile2 = $pfw_today ? $pfw_today[0] : '';
+$pfw_size     = '' !== $pfw_logfile2 ? filesize( $pfw_logfile2 ) : 0;
 Perdita_Firewall::defer( $pfw_logcfg2, $pfw_editor, $pfw_jsrv_full );
 $ok( Perdita_Firewall::has_pending() && Perdita_Firewall::REST_SETTLE_PRIORITY === has_filter( 'rest_authentication_errors', array( 'Perdita_Firewall', 'settle_rest' ) ) && false === has_action( 'init', array( 'Perdita_Firewall', 'settle' ) ), 'firewall finding 5: defer() keeps a REST verdict and settles it on rest_authentication_errors, after the REST API knows the user' );
 $pfw_v = Perdita_Firewall::resolve_pending( true );
@@ -795,7 +799,9 @@ $ok( 'allow' === $pfw_v['action'] && true === $pfw_v['trusted'] && ( is_file( $p
 Perdita_Firewall::defer( $pfw_logcfg2, $pfw_editor, $pfw_jsrv_full );
 $pfw_v = Perdita_Firewall::resolve_pending( false );
 clearstatcache();
-$pfw_last = is_file( $pfw_logfile2 ) ? json_decode( (string) array_slice( file( $pfw_logfile2, FILE_IGNORE_NEW_LINES ), -1 )[0], true ) : null;
+$pfw_today    = Perdita_Firewall::log_files( $pfw_logcfg2['log_dir'], gmdate( 'Y-m-d' ) );
+$pfw_logfile2 = $pfw_today ? $pfw_today[0] : '';
+$pfw_last     = is_file( $pfw_logfile2 ) ? json_decode( (string) array_slice( file( $pfw_logfile2, FILE_IGNORE_NEW_LINES ), -1 )[0], true ) : null;
 $ok( 'block' === $pfw_v['action'] && 403 === $pfw_v['status'] && is_array( $pfw_last ) && $pfw_editor['rule'] === $pfw_last['rule'] && 'block' === $pfw_last['action'] && $pfw_v['ref'] === $pfw_last['ref'], 'firewall finding 5: anyone else gets the same block and the same log line' );
 $pfw_unhook();
 $pfw_cap_cfg              = $pfw_logcfg2;
@@ -834,7 +840,7 @@ $ok( 'block' === $pfw_run( array( 'config' => $pfw_seg, 'uri' => '/wp-json/myplu
 $ok( Perdita_Firewall::path_covers( '/', '/anything' ) && Perdita_Firewall::path_covers( '', '/anything' ) && Perdita_Firewall::path_covers( '/a/', '/a/b' ) && ! Perdita_Firewall::path_covers( '/a/', '/ab' ), 'firewall finding 6: path_covers() handles the root, an empty path, and a trailing slash' );
 $ok( '/wp-json/my-plugin' === Perdita_Firewall::exclusion_path( '/WP-JSON//my-plugin/./?x=1#top' ) && '/' === Perdita_Firewall::exclusion_path( '/' ) && '/a/b' === Perdita_Firewall::exclusion_path( 'a/%62/' ), 'firewall finding 6: exclusion_path() normalizes case, slashes, encoding, and the query' );
 
-// Finding 7: every compile writes a new trust key.
+// Finding 7: every compile forgets the trust tokens.
 add_filter( 'option_perdita_core', $pfw_mod7 = function ( $value ) {
 	$value                        = is_array( $value ) ? $value : array();
 	$value['modules']['security'] = true;
@@ -844,15 +850,14 @@ add_filter( 'pre_option_perdita_security_settings', $pfw_fw_on = function () use
 	return array_merge( $pfw_settings, array( 'firewall_load' => 'plugin' ) );
 } );
 Perdita_Firewall_Config::compile();
-$pfw_k1 = get_option( Perdita_Firewall_Config::KEY_OPTION );
+$pfw_k1 = $pfw_grant( 1, time() + 3600 );
+$pfw_ok = 1 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_k1 );
 Perdita_Firewall_Config::compile();
-$pfw_k2   = get_option( Perdita_Firewall_Config::KEY_OPTION );
-$pfw_disk = is_file( Perdita_Firewall_Config::config_path() ) ? include Perdita_Firewall_Config::config_path() : array();
-$ok( preg_match( '/^[0-9a-f]{64}$/', (string) $pfw_k2 ) && $pfw_k1 !== $pfw_k2 && isset( $pfw_disk['key'] ) && $pfw_k2 === $pfw_disk['key'], 'firewall finding 7: each compile writes a new trust key to the option and config.php' );
-$ok( false === Perdita_Firewall::verify_trust( Perdita_Firewall::trust_value( 1, time() + 600, $pfw_k1, $pfw_token ), $pfw_k2, null, $pfw_tok ), 'firewall finding 7: a cookie signed before the compile stops verifying' );
+$ok( $pfw_ok && 0 === Perdita_Firewall::trust_user( $pfw_tdir, $pfw_k1 ), 'firewall finding 7: a token issued before a compile stops verifying' );
 remove_filter( 'pre_option_perdita_security_settings', $pfw_fw_on );
 remove_filter( 'option_perdita_core', $pfw_mod7 );
 Perdita_Firewall_Config::delete_file( Perdita_Firewall_Config::config_path() );
+$pfw_trust[ Perdita_Firewall::TRUST_COOKIE ] = $pfw_grant( 1, time() + 3600 );
 
 /* ---------- Pro sections ---------- */
 
@@ -1075,7 +1080,7 @@ $ok( 'allow' === $pfw_v['action'] && 'probe-allow' === $pfw_v['reason'] && 0 ===
 $pfw_v = $pfw_x( 'null', array( 'uri' => '/Shop/./Item', 'get' => array( 'id' => "1' OR '1'='1" ) ) );
 $ok( 'sqli' === $pfw_v['category'] && array( 'probe-log' ) === $pfw_v['logged'] && in_array( 'probe-note', $pfw_v['notes'], true ), 'firewall extensions: a null answer lets the built-in rules run and keeps the evaluator\'s logged ids and notes' );
 $pfw_seen = Pfw_Ext_Probe::$seen;
-$ok( '/Shop/./Item' === $pfw_seen['uri'] && '/shop/./item' === $pfw_seen['npath'] && array( 'id' => "1' OR '1'='1" ) === $pfw_seen['get'] && '203.0.113.50' === $pfw_seen['ip'] && false === $pfw_seen['trusted'] && 'block' === $pfw_seen['block_action'], 'firewall extensions: the evaluator gets the raw URI, the normalized path, the request values, the address, and the trust state' );
+$ok( '/Shop/./Item' === $pfw_seen['uri'] && '/shop/./item' === $pfw_seen['npath'] && array( 'id' => "1' OR '1'='1" ) === $pfw_seen['get'] && '203.0.113.50' === $pfw_seen['ip'] && false === $pfw_seen['trusted'] && 'block' === $pfw_seen['block_action'], 'firewall extensions: the evaluator gets the URI, the normalized path, the request values, the address, and the trust state' );
 $pfw_x( 'null', array( 'cookie' => $pfw_trust ) );
 $ok( true === Pfw_Ext_Probe::$seen['trusted'], 'firewall extensions: a verified trust cookie reaches the evaluator as trusted' );
 $pfw_calls = Pfw_Ext_Probe::$calls;
@@ -1184,7 +1189,7 @@ $ok( ! Perdita_Firewall::should_defer( $pfw_v, $pfw_cfg, array(), $pfw_server( '
 $pfw_huge = array( 'content' => str_repeat( 'lorem ipsum ', 131072 ) );
 $ok( 'allow' === $pfw_run( array( 'server' => $pfw_post, 'post' => $pfw_huge, 'cookie' => $pfw_trust ) )['action'], 'firewall anomaly-003: a trusted editor\'s 1.5 MB post saves' );
 $pfw_v = $pfw_run( array( 'server' => $pfw_post, 'post' => $pfw_huge, 'cookie' => $pfw_li ) );
-$ok( 'anomaly-003' === $pfw_v['rule'] && Perdita_Firewall::should_defer( $pfw_v, $pfw_cfg, $pfw_li, $pfw_server( '/wp-admin/post.php', $pfw_post ), 'plugin' ), 'firewall anomaly-003: a signed-in 1.5 MB post with no trust cookie waits for WordPress' );
+$ok( 'anomaly-003' === $pfw_v['rule'] && Perdita_Firewall::should_defer( $pfw_v, $pfw_cfg, $pfw_li, $pfw_server( '/wp-admin/post.php', $pfw_post ), 'plugin' ), 'firewall anomaly-003: a 1.5 MB post with a trust cookie that no longer verifies waits for WordPress' );
 $pfw_mcfg         = $pfw_cfg;
 $pfw_mcfg['mode'] = 'monitor';
 $ok( 'monitor' === Perdita_Firewall::run( $pfw_mcfg, $pfw_server( '/', $pfw_post ), array(), $pfw_huge, array(), array() )['action'], 'firewall anomaly-003: monitor mode only records the anomaly' );
@@ -1255,12 +1260,13 @@ $pfw_logcfg['log_dir'] = Perdita_Firewall_Config::log_dir();
 wp_mkdir_p( $pfw_logcfg['log_dir'] );
 $pfw_v   = $pfw_run( array( 'uri' => '/wp-json/x/v1/search?q=1', 'get' => array( 'q' => "1' OR '1'='1" ) ) );
 $pfw_ref = Perdita_Firewall::log( $pfw_logcfg, $pfw_v, $pfw_server( '/wp-json/x/v1/search?q=1' ) );
-$pfw_logfile = $pfw_logcfg['log_dir'] . gmdate( 'Y-m-d' ) . '.log.php';
-$ok( '' !== $pfw_ref && 0 === strpos( (string) file_get_contents( $pfw_logfile ), "<?php exit; ?>\n" ), 'firewall log: a match writes today\'s file, which starts with an exit line' );
-file_put_contents( $pfw_logcfg['log_dir'] . gmdate( 'Y-m-d', time() - 20 * DAY_IN_SECONDS ) . '.log.php', "<?php exit; ?>\n{}\n" );
+$pfw_logfile = Perdita_Firewall::log_files( $pfw_logcfg['log_dir'], gmdate( 'Y-m-d' ) )[0];
+$ok( '' !== $pfw_ref && 1 === preg_match( '/^' . gmdate( 'Y-m-d' ) . '-[0-9a-f]{32}\.log$/', basename( $pfw_logfile ) ), 'firewall log: a match writes today\'s file under a random name that ends in .log' );
+$ok( false === strpos( (string) file_get_contents( $pfw_logfile ), '<?' ) && 0 === strpos( (string) file_get_contents( $pfw_logfile ), '{' ), 'firewall log: the file is plain JSON lines, with no PHP in it' );
+file_put_contents( $pfw_logcfg['log_dir'] . gmdate( 'Y-m-d', time() - 20 * DAY_IN_SECONDS ) . '-' . str_repeat( 'a', 32 ) . '.log', "{}\n" );
 unlink( $pfw_logfile );
 $pfw_ref = Perdita_Firewall::log( $pfw_logcfg, $pfw_v, $pfw_server( '/wp-json/x/v1/search?q=1' ) );
-$ok( 1 === count( glob( $pfw_logcfg['log_dir'] . '*.log.php' ) ), 'firewall log: a new day\'s file prunes files older than 14 days' );
+$ok( 1 === count( glob( $pfw_logcfg['log_dir'] . '*.log' ) ), 'firewall log: a new day\'s file prunes files older than 14 days' );
 $pfw_recent = Perdita_Firewall_Config::recent( 10 );
 $ok( isset( $pfw_recent[0]['ref'] ) && $pfw_ref === $pfw_recent[0]['ref'] && 'sqli-005' === $pfw_recent[0]['rule'], 'firewall log: recent() reads the newest entry back' );
 $pfw_exw = Perdita_Firewall_Config::exclusion_for_entry( $pfw_recent[0] );
@@ -1311,11 +1317,15 @@ add_filter( 'option_perdita_core', $pfw_module_on );
 $pfw_saved = array_merge( is_array( $pfw_orig['perdita_security_settings'] ) ? $pfw_orig['perdita_security_settings'] : array(), $pfw_settings, array( 'firewall_load' => 'plugin' ) );
 update_option( 'perdita_security_settings', $pfw_saved );
 $pfw_cfg_path = Perdita_Firewall_Config::config_path();
-$ok( is_file( $pfw_cfg_path ), 'firewall compile: saving the settings writes config.php' );
-$pfw_loaded = is_file( $pfw_cfg_path ) ? include $pfw_cfg_path : null;
-$ok( is_array( $pfw_loaded ) && ! empty( $pfw_loaded['enabled'] ) && $pfw_loaded['key'] === Perdita_Firewall_Config::key() && ! empty( $pfw_loaded['allowlist']['v4'] ), 'firewall compile: config.php returns the array with the key and the parsed allowlist' );
+$ok( is_file( $pfw_cfg_path ), 'firewall compile: saving the settings writes the config' );
+$ok( 1 === preg_match( '/^config-[0-9a-f]{32}\.json$/', basename( $pfw_cfg_path ) ) && false === strpos( (string) file_get_contents( $pfw_cfg_path ), '<?' ), 'firewall compile: the config is JSON under a random name, with no PHP in it' );
+$pfw_loaded = Perdita_Firewall::read_config( $pfw_cfg_path );
+$pfw_want   = Perdita_Firewall_Config::build( Perdita_Firewall_Config::settings(), true );
+unset( $pfw_want['compiled'], $pfw_loaded['compiled'] );
+$ok( ! empty( $pfw_loaded['enabled'] ) && ! empty( $pfw_loaded['allowlist']['v4'] ) && $pfw_want === $pfw_loaded, 'firewall compile: the engine reads back exactly the array the compiler built' );
+$ok( is_file( Perdita_Firewall_Config::base_dir() . '.htaccess' ) && is_file( Perdita_Firewall_Config::trust_dir() . '.htaccess' ), 'firewall compile: the plugin folder and the trust folder deny web requests' );
 $ok( is_file( Perdita_Firewall_Config::dir() . '.htaccess' ) && is_file( Perdita_Firewall_Config::dir() . 'index.php' ) && is_file( Perdita_Firewall_Config::log_dir() . 'web.config' ), 'firewall compile: the folder and its log folder carry deny guards' );
-$ok( ! is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall R2-8: plugin mode writes no bootstrap into wp-content' );
+$ok( ! is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall R2-8: plugin mode writes no bootstrap' );
 $ok( 'plugin' === get_option( Perdita_Firewall_Config::STATE_OPTION )['result'], 'firewall compile: plugin mode writes no loader file' );
 $ok( ! glob( Perdita_Firewall_Config::dir() . '.*.tmp' ), 'firewall compile: the atomic write leaves no temp file' );
 
@@ -1323,7 +1333,8 @@ $ok( ! glob( Perdita_Firewall_Config::dir() . '.*.tmp' ), 'firewall compile: the
 update_option( 'perdita_security_settings', array_merge( $pfw_saved, array( 'firewall_load' => 'mu' ) ) );
 $pfw_mu = Perdita_Firewall_Loader::mu_path();
 $ok( is_file( $pfw_mu ) && false !== strpos( (string) file_get_contents( $pfw_mu ), Perdita_Firewall_Config::bootstrap_path() ), 'firewall mu: switching to mu writes 0-perdita-firewall.php, which includes the bootstrap' );
-$ok( is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall mu: the bootstrap sits beside the folder, not in it' );
+$ok( is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall mu: the bootstrap has its own folder, so deleting the firewall folder never takes it' );
+$ok( 0 !== strpos( Perdita_Firewall_Config::bootstrap_path(), Perdita_Firewall_Config::dir() ) && is_file( dirname( Perdita_Firewall_Config::bootstrap_path() ) . '/.htaccess' ), 'firewall mu: the bootstrap\'s folder sits outside the firewall folder and denies web requests' );
 update_option( 'perdita_security_settings', array_merge( $pfw_saved, array( 'firewall_load' => 'plugin' ) ) );
 $ok( ! is_file( $pfw_mu ), 'firewall mu: switching back removes the must-use plugin' );
 $ok( ! is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall R2-8: leaving mu mode removes the bootstrap when no .user.ini can still name it' );
@@ -1386,7 +1397,7 @@ $pfw_state = Perdita_Firewall_Loader::status();
 $ok( false === $pfw_state['working'] && '' !== $pfw_state['message'], 'firewall prepend: the status waits for PERDITA_FIREWALL_EARLY before it reports the loader as working' );
 Perdita_Firewall_Config::on_deactivate();
 $ok( $pfw_ht_orig === file_get_contents( $pfw_ht ), 'firewall: Core deactivation removes the .htaccess block byte for byte' );
-$ok( ! is_file( $pfw_cfg_path ), 'firewall: Core deactivation removes config.php, so no loader can run the engine' );
+$ok( ! is_file( $pfw_cfg_path ), 'firewall: Core deactivation removes the config, so no loader can run the engine' );
 $pfw_sapi = 'cli-server';
 Perdita_Firewall_Config::compile();
 $ok( 'prepend_unsupported' === get_option( Perdita_Firewall_Config::STATE_OPTION )['result'] && $pfw_ht_orig === file_get_contents( $pfw_ht ), 'firewall prepend: an unsupported SAPI writes nothing and says why' );
@@ -1403,7 +1414,7 @@ $ok( ! is_file( $pfw_cfg_path ) && ( false === $pfw_off_state || ( 'off' === $pf
 $pfw_key_before = get_option( Perdita_Firewall_Config::KEY_OPTION, false );
 delete_option( Perdita_Firewall_Config::KEY_OPTION );
 Perdita_Firewall_Config::compile();
-$ok( false === get_option( Perdita_Firewall_Config::KEY_OPTION, false ), 'firewall compile: an off compile creates no key, so other saves leave no rows behind' );
+$ok( false === get_option( Perdita_Firewall_Config::KEY_OPTION, false ), 'firewall compile: an off compile creates no key option' );
 if ( false !== $pfw_key_before ) {
 	update_option( Perdita_Firewall_Config::KEY_OPTION, $pfw_key_before, true );
 }
@@ -1643,7 +1654,8 @@ if ( '' !== $pfw_php && function_exists( 'exec' ) ) {
 /* ---------- uninstall ---------- */
 
 Perdita_Firewall_Config::uninstall();
-$ok( ! is_dir( Perdita_Firewall_Config::dir() ), 'firewall uninstall: removes the firewall folder, its log, and its guards' );
+$ok( ! is_dir( Perdita_Firewall_Config::dir() ), 'firewall uninstall: removes the firewall folder, its log, its tokens, and its guards' );
+$ok( false === get_option( Perdita_Firewall_Config::STORE_OPTION, false ) || is_multisite(), 'firewall uninstall: forgets the folder and the config\'s name' );
 $ok( false === get_option( Perdita_Firewall_Config::KEY_OPTION, false ) && false === get_option( Perdita_Firewall_Config::STATE_OPTION, false ), 'firewall uninstall: deletes the key and the loader state options' );
 
 /* ---------- restore ---------- */
@@ -1657,7 +1669,7 @@ foreach ( $pfw_orig as $pfw_name => $pfw_value ) {
 }
 // The settings restore recompiles, which may create the key and the state
 // again, so those two go back once more.
-foreach ( array( Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION ) as $pfw_name ) {
+foreach ( array( Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION ) as $pfw_name ) {
 	if ( '__pfw_absent__' === $pfw_orig[ $pfw_name ] ) {
 		delete_option( $pfw_name );
 	} else {

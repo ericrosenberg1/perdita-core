@@ -843,15 +843,15 @@ if ( '' !== $chd_php ) {
 	$ok( 'PAGED2' === $chd_drun( '/hard-page/?paged=2' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=02' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=1' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=abc' ) && 'BYPASS' === $chd_drun( '/hard-page/?page[]=2' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged[x]=2' ), 'cache hardening 6: the drop-in serves ?paged=2 and refuses made-up page numbers and arrays' );
 
 	// 10: the log rotates at 1 MB.
-	file_put_contents( $chd_log, "<?php exit; ?>\n" . str_repeat( 'L', 1048577 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	file_put_contents( $chd_log, str_repeat( 'L', 1048577 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	$chd_drun( '/hard-page/' );
-	$chd_old = substr( $chd_log, 0, -8 ) . '.old.log.php';
+	$chd_old = substr( $chd_log, 0, -4 ) . '.old.log';
 	clearstatcache();
 	$ok( ! is_file( $chd_log ) && is_file( $chd_old ) && filesize( $chd_old ) > 1048576, 'cache hardening 10: the drop-in rotates its debug log once it passes 1 MB' );
-	file_put_contents( $chd_log, "<?php exit; ?>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	file_put_contents( $chd_log, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	$chd_drun( '/hard-page/' );
 	$ok( false !== strpos( (string) file_get_contents( $chd_log ), 'HIT early /hard-page/' ), 'cache hardening 10: a fresh log takes the next line' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$ok( 0 === strpos( $chd_src, '<?php' ) && false !== strpos( $chd_src, Perdita_Caching::DROPIN_MARKER . ' v5' ), 'cache hardening: the drop-in says it is version 5' );
+	$ok( 0 === strpos( $chd_src, '<?php' ) && false !== strpos( $chd_src, Perdita_Caching::DROPIN_MARKER . ' v6' ), 'cache hardening: the drop-in says it is version 6' );
 } else {
 	echo "SKIP  cache hardening drop-in: needs a CLI PHP binary\n";
 }

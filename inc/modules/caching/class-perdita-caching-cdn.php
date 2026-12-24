@@ -2,10 +2,8 @@
 /**
  * CDN URL rewriting for the page cache module.
  *
- * Points static asset URLs (images, fonts, and media, plus stylesheets and
- * scripts in the self-hosted build) under the chosen directories at a CDN
- * hostname. The CDN is an origin-pull one: it
- * fetches `/wp-content/...` from this site the first time someone asks for
+ * Points media URLs (images, fonts, audio, and video) under the chosen
+ * directories at a CDN hostname. The CDN is an origin-pull one: it fetches `/wp-content/...` from this site the first time someone asks for
  * it, so only the hostname changes and the path stays the same.
  *
  * The rewrite is a wp_template_enhancement_output_buffer filter (WordPress
@@ -22,37 +20,24 @@ defined( 'ABSPATH' ) || exit;
 class Perdita_Caching_CDN {
 
 	/**
-	 * File extensions that count as a static asset.
+	 * File extensions the rewrite covers.
 	 *
 	 * @return string[]
 	 */
 	public static function extensions() {
+		$list = array( 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'ico', 'bmp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp4', 'webm', 'ogv', 'mp3', 'ogg', 'wav', 'm4a' );
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			$list = array_merge( array( 'css', 'js', 'mjs', 'svg' ), $list );
+		}
+		// wporg-strip:end
 		/**
 		 * File extensions the CDN rewrite covers.
 		 *
 		 * @param string[] $extensions Lowercase, no dot.
 		 */
-		$list = (array) apply_filters(
-			'perdita_cache_cdn_extensions',
-			array( 'css', 'js', 'mjs', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'ico', 'bmp', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'mp4', 'webm', 'ogv', 'mp3', 'ogg', 'wav', 'm4a' )
-		);
-		$list = array_map( 'sanitize_key', $list );
-		// The directory build never moves code to another host: a CDN the
-		// owner names could serve any script or stylesheet at those paths.
-		if ( Perdita_Core::is_directory_build() ) {
-			$list = array_diff( $list, self::code_extensions() );
-		}
-		return array_values( array_filter( $list, 'strlen' ) );
-	}
-
-	/**
-	 * Extensions of files a browser runs or applies as code: scripts,
-	 * stylesheets, and SVG, which can carry script.
-	 *
-	 * @return string[]
-	 */
-	public static function code_extensions() {
-		return array( 'css', 'js', 'mjs', 'cjs', 'svg', 'svgz', 'xsl', 'html', 'htm', 'xml', 'wasm', 'map', 'json' );
+		$list = (array) apply_filters( 'perdita_cache_cdn_extensions', $list );
+		return array_values( array_filter( array_map( 'sanitize_key', $list ), 'strlen' ) );
 	}
 
 	/**
@@ -70,7 +55,7 @@ class Perdita_Caching_CDN {
 			return false;
 		}
 		/**
-		 * Whether to rewrite static asset URLs to the CDN on this request.
+		 * Whether to rewrite URLs to the CDN on this request.
 		 *
 		 * @param bool $rewrite Default true.
 		 */
@@ -99,11 +84,11 @@ class Perdita_Caching_CDN {
 	}
 
 	/**
-	 * Rewrite static asset URLs in a piece of HTML.
+	 * Rewrite media URLs in a piece of HTML.
 	 *
 	 * A URL is rewritten when it points at this site (absolute or
 	 * protocol-relative), sits under one of the included directories, ends
-	 * in a static file extension, and contains none of the excluded
+	 * in one of extensions(), and contains none of the excluded
 	 * strings. URLs inside JSON (escaped slashes) are left alone.
 	 *
 	 * @param string $html     HTML.

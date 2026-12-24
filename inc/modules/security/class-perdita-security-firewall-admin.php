@@ -77,13 +77,13 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '<h2>' . esc_html__( 'Firewall', 'perdita-core' ) . '</h2>';
 		echo '<input type="hidden" name="perdita_fw_section" value="1" />';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. You stay signed in and trusted: anyone with the role you pick below gets a signed cookie, and Perdita skips the content rules for their requests. Perdita always applies the allowlist first.', 'perdita-core' ) . ' ' . sprintf(
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. You stay signed in and trusted: anyone with the role you pick below gets a trust cookie when they sign in, and Perdita skips the content rules for their requests. Perdita always applies the allowlist first.', 'perdita-core' ) . ' ' . sprintf(
 			/* translators: 1: a line of PHP for wp-config.php, 2: a folder path */
 			esc_html__( 'To turn the firewall off in an emergency, add %1$s to wp-config.php, or delete %2$s.', 'perdita-core' ),
 			'<code>' . esc_html( "define( 'PERDITA_FIREWALL_DISABLE', true );" ) . '</code>',
-			'<code>wp-content/perdita-firewall/</code>'
+			'<code>' . esc_html( Perdita_Firewall_Config::dir() ) . '</code>'
 		) . '</p>';
-		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config, so visitors can\'t download files from the firewall folder:', 'perdita-core' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config, so visitors can\'t download files from Perdita\'s folder:', 'perdita-core' ) . '</p>';
 		echo '<p><code>' . esc_html( Perdita_Firewall_Config::nginx_rule() ) . '</code></p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
 

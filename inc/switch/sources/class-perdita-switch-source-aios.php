@@ -166,30 +166,30 @@ class Perdita_Switch_Source_AIOS extends Perdita_Switch_Security_Source {
 		$fw_on = $content || $on( 'aiowps_enable_basic_firewall' ) || $on( 'aiowps_enable_6g_firewall' ) || ! empty( $cats );
 		$this->offer_firewall( __( 'Firewall settings', 'perdita-core' ), $fw_on, $cats );
 
-		// Only Perdita Pro covers these.
+		// Settings Perdita Core has no match for.
 		$blocked = array();
 		if ( $on( 'aiowps_enable_blacklisting' ) ) {
 			$blocked = self::items( isset( $c['aiowps_banned_ip_addresses'] ) ? $c['aiowps_banned_ip_addresses'] : '' );
 		}
 		$perm = self::count_rows( self::table( array( 'aiowps_permanent_block' ) ) );
 		if ( $blocked || $perm ) {
-			$this->pro_row( 'blocklist', __( 'Banned IP addresses and permanent blocks', 'perdita-core' ), count( $blocked ) + $perm );
+			$this->unmatched_row( 'blocklist', __( 'Banned IP addresses and permanent blocks', 'perdita-core' ), count( $blocked ) + $perm );
 		}
 		if ( $on( 'aiowps_enable_blacklisting' ) && ! empty( $c['aiowps_banned_user_agents'] ) ) {
-			$this->pro_row( 'rules', __( 'Banned user agents', 'perdita-core' ), self::items( $c['aiowps_banned_user_agents'] ) );
+			$this->unmatched_row( 'rules', __( 'Banned user agents', 'perdita-core' ), self::items( $c['aiowps_banned_user_agents'] ) );
 		}
 		if ( $on( 'aiowps_enable_404_IP_lockout' ) ) {
-			$this->pro_row( 'rate', __( '404 detection lockout', 'perdita-core' ), true );
+			$this->unmatched_row( 'rate', __( '404 detection lockout', 'perdita-core' ), true );
 		}
 		if ( $on( 'aiowps_enable_invalid_username_lockdown' ) || ! empty( $c['aiowps_instantly_lockout_specific_usernames'] ) ) {
-			$this->pro_row( 'usernames', __( 'Instantly lockout invalid usernames', 'perdita-core' ), ! empty( $c['aiowps_instantly_lockout_specific_usernames'] ) ? $c['aiowps_instantly_lockout_specific_usernames'] : true );
+			$this->unmatched_row( 'usernames', __( 'Instantly lockout invalid usernames', 'perdita-core' ), ! empty( $c['aiowps_instantly_lockout_specific_usernames'] ) ? $c['aiowps_instantly_lockout_specific_usernames'] : true );
 		}
 		if ( $on( 'aiowps_enable_rename_login_page' ) ) {
-			$this->pro_row( 'login_url', __( 'Rename login page', 'perdita-core' ), isset( $c['aiowps_login_page_slug'] ) ? $c['aiowps_login_page_slug'] : true );
+			$this->unmatched_row( 'login_url', __( 'Rename login page', 'perdita-core' ), isset( $c['aiowps_login_page_slug'] ) ? $c['aiowps_login_page_slug'] : true );
 		}
 		foreach ( array_keys( (array) wp_roles()->get_names() ) as $role ) {
 			if ( '1' === (string) get_option( 'tfa_' . $role, '' ) ) {
-				$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
+				$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
 				break;
 			}
 		}

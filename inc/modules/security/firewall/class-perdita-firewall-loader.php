@@ -25,7 +25,7 @@ class Perdita_Firewall_Loader {
 	const END   = 'END Perdita Firewall';
 
 	/**
-	 * Unix time this request removed a .user.ini block, or 0.
+	 * Unix time this request removed or replaced a .user.ini block, or 0.
 	 *
 	 * @var int
 	 */
@@ -261,7 +261,7 @@ class Perdita_Firewall_Loader {
 	public static function foreign_prepend( $outside ) {
 		$boot    = Perdita_Firewall_Config::bootstrap_path();
 		$current = (string) ini_get( 'auto_prepend_file' );
-		if ( '' !== $current && $current !== $boot && realpath( $current ) !== realpath( $boot ) ) {
+		if ( '' !== $current && $current !== $boot && $current !== Perdita_Firewall_Config::old_bootstrap_path() && realpath( $current ) !== realpath( $boot ) && ! ( is_file( $current ) && is_readable( $current ) && self::is_ours( $current ) ) ) {
 			return basename( $current );
 		}
 		if ( preg_match( '/^[ \t]*(?:php_value[ \t]+)?auto_prepend_file\b[ \t=]*["\']?([^"\'\r\n]*)/mi', $outside, $m ) ) {
@@ -306,7 +306,9 @@ class Perdita_Firewall_Loader {
 				'detail' => $kind,
 			);
 		}
-		if ( ! $allow_add ) {
+		// The owner already chose this loader when a block of ours is in the
+		// file, so a block that names an older bootstrap path gets replaced.
+		if ( ! $allow_add && $plain === $text ) {
 			return array(
 				'result' => 'prepend_needs_save',
 				'file'   => $file,
@@ -319,6 +321,9 @@ class Perdita_Firewall_Loader {
 				'file'   => $file,
 				'detail' => $kind,
 			);
+		}
+		if ( 'user_ini' === $kind && $plain !== $text ) {
+			self::$user_ini_removed = time();
 		}
 		return array(
 			'result' => 'prepend_installed',
@@ -356,6 +361,33 @@ class Perdita_Firewall_Loader {
 			$changed[] = $file;
 		}
 		return $changed;
+	}
+
+	/**
+	 * Whether PHP may still prepend the old bootstrap (or any file of ours
+	 * that moved): a server config file or this request's PHP settings name
+	 * it, this request changed a .user.ini block, or this is the command
+	 * line, whose PHP settings say nothing about the web server's.
+	 *
+	 * @param string $path The file.
+	 * @return bool
+	 */
+	public static function may_prepend( $path ) {
+		if ( ! is_file( $path ) ) {
+			return false;
+		}
+		$prepend = (string) ini_get( 'auto_prepend_file' );
+		if ( self::$user_ini_removed > 0 || ( '' !== $prepend && ( $prepend === $path || realpath( $prepend ) === realpath( $path ) ) ) ) {
+			return true;
+		}
+		foreach ( array( 'user_ini', 'htaccess' ) as $kind ) {
+			$file = self::prepend_file( $kind );
+			if ( is_file( $file ) && false !== strpos( (string) file_get_contents( $file ), $path ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+				return true;
+			}
+		}
+		/** This filter is documented in prepend_kind(). */
+		return 'cli' === (string) apply_filters( 'perdita_firewall_sapi', php_sapi_name() );
 	}
 
 	/**
@@ -452,6 +484,10 @@ class Perdita_Firewall_Loader {
 		if ( ! empty( $state['bootstrap_until'] ) && (int) $state['bootstrap_until'] > time() && is_file( Perdita_Firewall_Config::bootstrap_path() ) ) {
 			/* translators: %s: file path. */
 			$msg .= ' ' . sprintf( __( 'Perdita kept %s for a few more minutes, because PHP may still load that file from a cached .user.ini. Without its config, PHP runs nothing from the file, and Perdita deletes the file the next time you open this screen after the wait.', 'perdita-core' ), Perdita_Firewall_Config::bootstrap_path() );
+		}
+		if ( ! empty( $state['old_bootstrap_until'] ) && is_file( Perdita_Firewall_Config::old_bootstrap_path() ) ) {
+			/* translators: %s: file path. */
+			$msg .= ' ' . sprintf( __( 'Perdita moved its firewall files to your uploads folder and kept %s for about an hour, because PHP may still load that file from a cached .user.ini. Perdita deletes the file the next time you open this screen after the wait, once your server settings no longer name the file.', 'perdita-core' ), Perdita_Firewall_Config::old_bootstrap_path() );
 		}
 		$state['working'] = $working;
 		$state['ran']     = $ran;

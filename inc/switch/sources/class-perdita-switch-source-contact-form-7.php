@@ -92,14 +92,14 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 		return __( 'While Contact Form 7 is active, your visitors keep seeing its forms. Once you deactivate it, Perdita shows the imported form wherever a page or block has a Contact Form 7 shortcode.', 'perdita-core' );
 	}
 
+	// wporg-strip:start
 	public function pro_note() {
-		// wporg-strip:start
 		if ( self::self_hosted() ) {
 			return __( 'With Perdita Pro, you can also bring over file upload fields and the second mail, Contact Form 7\'s autoresponder.', 'perdita-core' );
 		}
-		// wporg-strip:end
 		return '';
 	}
+	// wporg-strip:end
 
 	/* ---------- the form template ---------- */
 

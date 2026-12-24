@@ -114,9 +114,8 @@ class Perdita_SEO_Admin {
 	private function open( $title ) {
 		echo '<div class="wrap"><h1>' . esc_html( $title ) . '</h1>';
 		$this->nav();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect notice, not form data.
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect notice, not form data.
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		$other = Perdita_SEO::other_seo_name();
 		if ( '' !== $other ) {
@@ -142,7 +141,8 @@ class Perdita_SEO_Admin {
 	 * Print the tab strip, marking the current screen.
 	 */
 	private function nav() {
-		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'perdita-seo'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- picks which tab to highlight, changes no data.
+		// WordPress sets this to the screen it's about to print.
+		$current = isset( $GLOBALS['plugin_page'] ) && is_string( $GLOBALS['plugin_page'] ) ? $GLOBALS['plugin_page'] : 'perdita-seo';
 		echo '<nav class="nav-tab-wrapper" style="margin-bottom:16px;">';
 		foreach ( $this->tabs() as $slug => $label ) {
 			printf(
@@ -193,7 +193,7 @@ class Perdita_SEO_Admin {
 			return;
 		}
 		// wporg-strip:end
-		// The directory build's one mention of the add-on on this screen,
+		// The one mention of the add-on on this screen,
 		// and none once the add-on runs.
 		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
 			return;
@@ -548,14 +548,8 @@ class Perdita_SEO_Admin {
 
 	/**
 	 * The SEO Tools tab's warning about a physical llms.txt or llms-full.txt
-	 * in the site root. Perdita never deletes a file with no generator mark,
-	 * and the directory build deletes no file at all. The self-hosted build
-	 * deletes a marked file on an admin page load once no other SEO plugin
-	 * is active (Perdita_SEO_Llms::remove_foreign_static_files()), so a
-	 * marked file that still stands there means another SEO plugin is
-	 * active, or Perdita couldn't delete the file (no write access, or a
-	 * failed delete). With no write access, Perdita never will, so that
-	 * case gets the "delete it yourself" wording too.
+	 * in the site root. Perdita leaves the file alone, and says which plugin
+	 * wrote it so the owner can delete it.
 	 *
 	 * @param string $name             File name.
 	 * @param string $generator        The SEO plugin that marked the file, or ''.
@@ -568,6 +562,11 @@ class Perdita_SEO_Admin {
 			return sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $name );
 		}
 		// wporg-strip:start
+		// This build deletes a marked file on an admin page load once no
+		// other SEO plugin is active (remove_foreign_static_files()), so one
+		// that still stands there means another SEO plugin is active, or the
+		// delete failed. With no write access it always will, so that case
+		// gets the "delete it yourself" wording.
 		if ( ! Perdita_Core::is_directory_build() ) {
 			return $other_seo_active && wp_is_writable( Perdita_Core::site_root() . $name )
 				/* translators: 1: file name, 2: plugin name. */

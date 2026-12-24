@@ -129,11 +129,14 @@ $pss_make    = static function ( $name, $cols ) use ( &$pss_created, &$pss_have,
 };
 
 $pss_filters = array(
-	'perdita_firewall_dir'            => static function () use ( $pss_base ) {
+	'perdita_firewall_base_dir'       => static function () use ( $pss_base ) {
 		return trailingslashit( get_temp_dir() ) . 'pss-fw-' . md5( $pss_base ) . '/';
 	},
-	'perdita_firewall_bootstrap_path' => static function () {
-		return trailingslashit( get_temp_dir() ) . 'pss-fw-bootstrap.php';
+	'perdita_firewall_old_dir'        => static function () {
+		return trailingslashit( get_temp_dir() ) . 'pss-fw-old/';
+	},
+	'perdita_firewall_old_bootstrap_path' => static function () {
+		return trailingslashit( get_temp_dir() ) . 'pss-fw-old-bootstrap.php';
 	},
 	'perdita_firewall_mu_dir'         => static function () {
 		return trailingslashit( get_temp_dir() ) . 'pss-fw-mu';

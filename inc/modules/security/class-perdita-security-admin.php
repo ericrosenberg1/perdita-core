@@ -106,11 +106,9 @@ class Perdita_Security_Admin {
 		echo '<h1>' . esc_html__( 'Security hardening', 'perdita-core' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Each protection is off until you turn it on, so your site stays as it is until you choose one. If you misconfigure the two with safety notes below, you can lock people out or break a page.', 'perdita-core' ) . '</p>';
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice, no state change.
 		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice, no state change.
 		if ( '' !== perdita_notice_text( 'perdita_err' ) ) {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_err' ) ) . '</p></div>';
 		}

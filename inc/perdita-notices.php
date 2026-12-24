@@ -11,8 +11,10 @@
  * only when the signature matches the current user. A crafted link shows
  * nothing.
  *
- * Shared by the Perdita theme, Perdita Core and Perdita Pro. Each ships this
- * same file, and whichever loads first defines the functions.
+ * The signature is a WordPress nonce for that exact text, so it also expires.
+ *
+ * The Perdita theme and Perdita Pro ship the same functions. Whichever file
+ * loads first defines them, and that's this one: Core loads before both.
  *
  * @package Perdita
  */
@@ -22,23 +24,35 @@ defined( 'ABSPATH' ) || exit;
 if ( ! function_exists( 'perdita_notice_params' ) ) {
 
 	/**
-	 * Query parameters that carry free-text notices.
+	 * Query parameters that report the result of a save: free text, and the
+	 * short codes a screen turns into its own text.
 	 *
 	 * @return string[]
 	 */
 	function perdita_notice_params() {
-		return array( 'perdita_msg', 'perdita_err', 'perdita_mcp_msg', 'perdita_mcp_err', 'perdita_sc_msg', 'perdita_smtp_err' );
+		return array( 'perdita_msg', 'perdita_err', 'perdita_mcp_msg', 'perdita_mcp_err', 'perdita_sc_msg', 'perdita_smtp_err', 'perdita_saved', 'perdita_bad_id', 'perdita_bad_color', 'perdita_psi_ran', 'perdita_sc_status', 'perdita_sales_msg', 'perdita_smtp_msg', 'perdita_backups', 'perdita_wpc' );
 	}
 
 	/**
-	 * Signature for one notice value, bound to the current user.
+	 * The nonce action for one notice value.
+	 *
+	 * @param string $param Parameter name.
+	 * @param string $value Decoded value.
+	 * @return string
+	 */
+	function perdita_notice_action( $param, $value ) {
+		return 'perdita_notice_' . $param . '_' . md5( $value );
+	}
+
+	/**
+	 * Signature for one notice value: a nonce, bound to the current user.
 	 *
 	 * @param string $param Parameter name.
 	 * @param string $value Decoded value.
 	 * @return string
 	 */
 	function perdita_notice_signature( $param, $value ) {
-		return substr( wp_hash( 'perdita-notice|' . get_current_user_id() . '|' . $param . '|' . $value, 'nonce' ), 0, 24 );
+		return wp_create_nonce( perdita_notice_action( $param, $value ) );
 	}
 
 	/**
@@ -78,16 +92,11 @@ if ( ! function_exists( 'perdita_notice_params' ) ) {
 	 * @return string Sanitized text, still to be escaped on output.
 	 */
 	function perdita_notice_text( $param ) {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the signature below is the check.
 		if ( ! isset( $_GET[ $param ], $_GET[ $param . '_sig' ] ) || ! is_string( $_GET[ $param ] ) || ! is_string( $_GET[ $param . '_sig' ] ) ) {
 			return '';
 		}
 		$value = sanitize_text_field( wp_unslash( $_GET[ $param ] ) );
 		$sig   = sanitize_text_field( wp_unslash( $_GET[ $param . '_sig' ] ) );
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		if ( ! hash_equals( perdita_notice_signature( $param, $value ), $sig ) ) {
-			return '';
-		}
-		return $value;
+		return wp_verify_nonce( $sig, perdita_notice_action( $param, $value ) ) ? $value : '';
 	}
 }

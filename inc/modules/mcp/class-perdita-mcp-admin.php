@@ -146,12 +146,10 @@ class Perdita_MCP_Admin {
 	 * Render redirect-carried success notices.
 	 */
 	private function render_notices() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status message on a redirect, no state change.
 		$msg = perdita_notice_text( 'perdita_mcp_msg' );
 		if ( '' !== $msg ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same as above, the failure variant.
 		$err = perdita_notice_text( 'perdita_mcp_err' );
 		if ( '' !== $err ) {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $err ) . '</p></div>';

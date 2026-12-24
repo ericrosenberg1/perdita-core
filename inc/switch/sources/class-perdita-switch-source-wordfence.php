@@ -129,10 +129,10 @@ class Perdita_Switch_Source_Wordfence extends Perdita_Switch_Security_Source {
 			$this->unsupported( __( 'Blocked URLs', 'perdita-core' ), self::items( $c['bannedURLs'] ), __( 'Perdita blocks common probes, not a list of URLs.', 'perdita-core' ) );
 		}
 
-		// Only Perdita Pro covers these.
+		// Settings Perdita Core has no match for.
 		foreach ( array( 'maxGlobalRequests', 'maxRequestsCrawlers', 'maxRequestsHumans', 'max404Crawlers', 'max404Humans' ) as $k ) {
 			if ( isset( $c[ $k ] ) && 'DISABLED' !== strtoupper( $c[ $k ] ) && '' !== $c[ $k ] ) {
-				$this->pro_row( 'rate', __( 'Rate limiting', 'perdita-core' ), $k . ' = ' . $c[ $k ] );
+				$this->unmatched_row( 'rate', __( 'Rate limiting', 'perdita-core' ), $k . ' = ' . $c[ $k ] );
 				break;
 			}
 		}
@@ -156,24 +156,24 @@ class Perdita_Switch_Source_Wordfence extends Perdita_Switch_Security_Source {
 				}
 			}
 			if ( $ips ) {
-				$this->pro_row( 'blocklist', __( 'Blocked IP addresses', 'perdita-core' ), $ips );
+				$this->unmatched_row( 'blocklist', __( 'Blocked IP addresses', 'perdita-core' ), $ips );
 			}
 			if ( $cc ) {
-				$this->pro_row( 'country', __( 'Country blocking', 'perdita-core' ), array_values( array_unique( $cc ) ) );
+				$this->unmatched_row( 'country', __( 'Country blocking', 'perdita-core' ), array_values( array_unique( $cc ) ) );
 			}
 			if ( $pat ) {
-				$this->pro_row( 'rules', __( 'Advanced blocking (IP range, hostname, user agent, referrer)', 'perdita-core' ), $pat );
+				$this->unmatched_row( 'rules', __( 'Advanced blocking (IP range, hostname, user agent, referrer)', 'perdita-core' ), $pat );
 			}
 		}
 		$ls = self::login_security();
 		if ( $on( 'loginSec_requireAdminTwoFactor' ) || ( isset( $ls['enable-2fa'] ) && self::on( $ls['enable-2fa'] ) ) || ( isset( $ls['enable-passkeys'] ) && self::on( $ls['enable-passkeys'] ) ) ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication and passkeys', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication and passkeys', 'perdita-core' ), true );
 		}
 		if ( isset( $ls['enable-auth-captcha'] ) && self::on( $ls['enable-auth-captcha'] ) ) {
 			$this->unsupported( __( 'reCAPTCHA on login', 'perdita-core' ), true, __( 'Perdita uses Cloudflare Turnstile on the login screens, not reCAPTCHA. You set it up on Perdita, Security.', 'perdita-core' ) );
 		}
 		if ( isset( $c['auditLogMode'] ) && in_array( $c['auditLogMode'], array( 'significant', 'all' ), true ) ) {
-			$this->pro_row( 'audit', __( 'Audit log', 'perdita-core' ), $c['auditLogMode'] );
+			$this->unmatched_row( 'audit', __( 'Audit log', 'perdita-core' ), $c['auditLogMode'] );
 		}
 		if ( ! empty( $c['howGetIPs'] ) ) {
 			$this->unsupported( __( 'How to get IPs', 'perdita-core' ), $c['howGetIPs'], __( 'Perdita reads the visitor address itself, and trusts Cloudflare\'s header only from Cloudflare\'s own addresses.', 'perdita-core' ) );

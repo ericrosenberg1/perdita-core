@@ -128,8 +128,13 @@ class Perdita_SEO_Terms {
 	 */
 	public function save( $term_id ) {
 		$term_id = (int) $term_id;
-		$nonce   = isset( $_POST['perdita_seo_term_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_seo_term_nonce'] ) ) : '';
-		if ( '' === $nonce || ! wp_verify_nonce( $nonce, 'perdita_seo_term' ) || ! current_user_can( 'edit_term', $term_id ) ) {
+		if ( ! isset( $_POST['perdita_seo_term_nonce'] ) ) {
+			return;
+		}
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['perdita_seo_term_nonce'] ) ), 'perdita_seo_term' ) ) {
+			return;
+		}
+		if ( ! current_user_can( 'edit_term', $term_id ) ) {
 			return;
 		}
 		if ( ! array_key_exists( 'perdita_seo_title', $_POST ) && ! array_key_exists( 'perdita_seo_description', $_POST ) ) {

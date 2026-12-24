@@ -152,10 +152,8 @@ class Perdita_Pagespeed_Admin {
 		$s        = Perdita_Pagespeed::get_settings();
 		$has_key  = '' !== (string) $s['api_key'];
 
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only notice flags from a redirect, no state change.
-		$saved = isset( $_GET['perdita_saved'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_saved'] ) );
-		$ran   = isset( $_GET['perdita_psi_ran'] ) ? sanitize_key( wp_unslash( $_GET['perdita_psi_ran'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$saved = '1' === perdita_notice_text( 'perdita_saved' );
+		$ran   = perdita_notice_text( 'perdita_psi_ran' );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'PageSpeed Insights', 'perdita-core' ); ?></h1>

@@ -43,9 +43,11 @@ class Perdita_Switch_Source_SCM extends Perdita_Switch_Analytics_Source {
 			return $this->finish();
 		}
 		$models = array(
-			Perdita_Analytics::MODEL_OPT_IN  => __( 'opt in', 'perdita-core' ),
-			Perdita_Analytics::MODEL_OPT_OUT => __( 'opt out', 'perdita-core' ),
+			Perdita_Analytics::MODEL_OPT_IN => __( 'opt in', 'perdita-core' ),
 		);
+		// wporg-strip:start
+		$models[ Perdita_Analytics::MODEL_OPT_OUT ] = __( 'opt out', 'perdita-core' );
+		// wporg-strip:end
 		$model  = (string) $adopt['consent_model'];
 		$this->offer( __( 'Consent behavior', 'perdita-core' ), isset( $models[ $model ] ) ? $models[ $model ] : $model, 'consent_model', $model, __( 'Consent model', 'perdita-core' ) );
 		$this->offer( __( 'Consent without a measurement ID', 'perdita-core' ), (bool) $adopt['manage_without_id'], 'manage_without_id', (bool) $adopt['manage_without_id'], __( 'Manage consent for other Google tags', 'perdita-core' ) );

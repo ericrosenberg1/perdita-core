@@ -347,6 +347,7 @@ class Perdita_Caching {
 		// and on admin_init only for a user who may change the settings.
 		if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			add_action( 'admin_init', array( __CLASS__, 'sync_dropin_for_admin' ) );
+			add_action( 'admin_init', array( __CLASS__, 'drop_php_logs' ), 5 );
 		}
 		add_action( 'activated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
 		add_action( 'deactivated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
@@ -709,7 +710,7 @@ class Perdita_Caching {
 
 	/**
 	 * The file name suffix for a variant: '' for the shared copy, otherwise
-	 * a dash and 12 hex characters keyed on the site's salt.
+	 * a dash and 12 hex characters keyed on the site's own random secret.
 	 *
 	 * @param string $variant Variant label.
 	 * @return string
@@ -719,7 +720,7 @@ class Perdita_Caching {
 		if ( '' === $variant ) {
 			return '';
 		}
-		return '-' . substr( hash_hmac( 'sha1', $variant, wp_salt( 'auth' ) ), 0, 12 );
+		return '-' . substr( hash_hmac( 'sha1', $variant, Perdita_Core::secret() ), 0, 12 );
 	}
 
 	/**
@@ -3660,14 +3661,46 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Absolute path of the debug log. The name carries a keyed hash so it
-	 * can't be guessed, and ends in .php with a first line that exits, so a
-	 * server that ignores .htaccess still never shows its contents.
+	 * Option with the random part of the debug log's file name.
+	 */
+	const LOG_NAME_OPTION = 'perdita_cache_log_name';
+
+	/**
+	 * Absolute path of the debug log: plain text, in the cache folder the
+	 * deny rule covers, under a random name nobody can guess.
 	 *
 	 * @return string
 	 */
 	public static function log_path() {
-		return self::cache_dir() . 'debug-' . substr( hash_hmac( 'sha1', 'perdita-cache-debug-log', wp_salt( 'auth' ) ), 0, 16 ) . '.log.php';
+		$name = get_option( self::LOG_NAME_OPTION, '' );
+		if ( ! is_string( $name ) || ! preg_match( '/^[0-9a-f]{32}\z/', $name ) ) {
+			$name = bin2hex( random_bytes( 16 ) );
+			update_option( self::LOG_NAME_OPTION, $name, true );
+			// The debug logs versions before 0.19.44 wrote as .php files.
+			foreach ( (array) glob( self::cache_dir() . 'debug-*.log.php' ) as $file ) {
+				wp_delete_file( (string) $file );
+			}
+		}
+		return self::cache_dir() . 'debug-' . $name . '.log';
+	}
+
+	/**
+	 * Where the previous generation of the debug log lives.
+	 *
+	 * @return string
+	 */
+	public static function old_log_path() {
+		return substr( self::log_path(), 0, -4 ) . '.old.log';
+	}
+
+	/**
+	 * admin_init callback: name the debug log once per site, which also
+	 * deletes the .php logs an earlier version wrote.
+	 */
+	public static function drop_php_logs() {
+		if ( '' === get_option( self::LOG_NAME_OPTION, '' ) && current_user_can( 'manage_options' ) ) {
+			self::log_path();
+		}
 	}
 
 	/**
@@ -3776,7 +3809,7 @@ class Perdita_Caching {
 	 * Drop-in format version. Bump when dropin_source() changes, and the
 	 * next admin request rewrites the file.
 	 */
-	const DROPIN_VERSION = '5';
+	const DROPIN_VERSION = '6';
 
 	/**
 	 * @return string Absolute path to wp-content/advanced-cache.php.
@@ -3853,7 +3886,7 @@ class Perdita_Caching {
 			'stale_max'       => $front['stale_max'],
 			'lock_ttl'        => self::LOCK_TTL,
 			'log'             => ! empty( $settings['debug_log'] ) ? self::log_path() : '',
-			'log_old'         => ! empty( $settings['debug_log'] ) ? substr( self::log_path(), 0, -8 ) . '.old.log.php' : '',
+			'log_old'         => ! empty( $settings['debug_log'] ) ? self::old_log_path() : '',
 			'log_max'         => 1048576,
 			'log_until'       => ! empty( $settings['debug_log'] ) ? (int) $settings['debug_log_until'] : 0,
 		);
@@ -4020,7 +4053,7 @@ class Perdita_Caching {
 			'		}',
 			'	}',
 			'	if ( \'\' !== $c[\'log\'] && $now < $c[\'log_until\'] && is_file( $c[\'log\'] ) ) {',
-			'		@file_put_contents( $c[\'log\'], \'[\' . gmdate( \'Y-m-d H:i:s\' ) . \'] \' . $state . \' early \' . str_replace( array( \'<?\', \'?>\' ), \'\', (string) preg_replace( \'/[^\\x20-\\x7E]/\', \'\', $path ) ) . "\\n", FILE_APPEND | LOCK_EX );',
+			'		@file_put_contents( $c[\'log\'], \'[\' . gmdate( \'Y-m-d H:i:s\' ) . \'] \' . $state . \' early \' . (string) preg_replace( \'/[^\\x20-\\x7E]/\', \'\', $path ) . "\\n", FILE_APPEND | LOCK_EX );',
 			'	}',
 			'	$inm = (string) ( $_SERVER[\'HTTP_IF_NONE_MATCH\'] ?? \'\' );',
 			'	$ims = isset( $_SERVER[\'HTTP_IF_MODIFIED_SINCE\'] ) ? strtotime( (string) $_SERVER[\'HTTP_IF_MODIFIED_SINCE\'] ) : false;',
@@ -4446,7 +4479,7 @@ class Perdita_Caching {
 
 	/**
 	 * Write the Perdita Cache block into the .htaccess at $path. The settings
-	 * save (write_htaccess_rules()) and the directory build's activation
+	 * save (write_htaccess_rules()) and the plugin's activation
 	 * (Perdita_Core::restore_browser_cache_block()) both write through here,
 	 * so both write the same block the same way.
 	 *

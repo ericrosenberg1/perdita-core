@@ -432,9 +432,18 @@ update_option( 'wp_mail_smtp', array( 'mail' => array( 'mailer' => 'gmail' ) ) )
 $pdss_p = $pdss_plan( 'wp-mail-smtp' );
 $ok( ! isset( $pdss_p['patch']['host'] ) && (bool) $pdss_rows( $pdss_p, '', 'none' ), 'wp mail smtp: an API mailer with no SMTP twin shows as no match' );
 
-// FluentSMTP, encrypted with LOGGED_IN_KEY and LOGGED_IN_SALT.
-$pdss_fkey  = defined( 'FLUENTMAIL_ENCRYPT_KEY' ) ? FLUENTMAIL_ENCRYPT_KEY : LOGGED_IN_KEY;
-$pdss_fsalt = defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ? FLUENTMAIL_ENCRYPT_SALT : LOGGED_IN_SALT;
+// FluentSMTP, encrypted with its own key and salt. Without them it uses
+// WordPress's authentication keys, and Perdita never reads those.
+$pdss_flkey = base64_encode( str_repeat( 'q', 16 ) . openssl_encrypt( 'Flu3nt-Pass-ABCD' . LOGGED_IN_SALT, 'aes-256-ctr', LOGGED_IN_KEY, 0, str_repeat( 'q', 16 ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+$ok( null === Perdita_Switch_Source_FluentSMTP::decrypt( $pdss_flkey ), 'fluentsmtp: a password encrypted with WordPress\'s authentication keys is left for the owner to type' );
+if ( ! defined( 'FLUENTMAIL_ENCRYPT_KEY' ) ) {
+	define( 'FLUENTMAIL_ENCRYPT_KEY', 'perdita-smoke-fluent-key' );
+}
+if ( ! defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ) {
+	define( 'FLUENTMAIL_ENCRYPT_SALT', 'perdita-smoke-fluent-salt' );
+}
+$pdss_fkey  = FLUENTMAIL_ENCRYPT_KEY;
+$pdss_fsalt = FLUENTMAIL_ENCRYPT_SALT;
 $pdss_iv    = random_bytes( openssl_cipher_iv_length( 'aes-256-ctr' ) );
 $pdss_fenc  = base64_encode( $pdss_iv . openssl_encrypt( 'Flu3nt-Pass-ABCD' . $pdss_fsalt, 'aes-256-ctr', $pdss_fkey, 0, $pdss_iv ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 update_option(

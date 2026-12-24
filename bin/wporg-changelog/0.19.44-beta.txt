@@ -1,0 +1,6 @@
+* Analytics is opt-in only. A site that used the old opt-out setting now measures nothing until a visitor accepts.
+* The firewall reads no WordPress sign-in cookie. It uses a random token of its own.
+* The firewall keeps its files in uploads/perdita-core/, and writes its config and logs as plain data, never PHP.
+* Form entries, order details, and list searches check a nonce.
+* An add-on to the firewall gets a sanitized copy of each request.
+* A backup restores into a renamed content folder.

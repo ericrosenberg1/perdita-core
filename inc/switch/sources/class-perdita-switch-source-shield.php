@@ -151,22 +151,22 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 			$this->unsupported( __( 'Firewall exclusions', 'perdita-core' ), $o['page_params_whitelist'], __( 'You add exclusions in Perdita\'s firewall log with the Allow button.', 'perdita-core' ) );
 		}
 
-		// Only Perdita Pro covers these.
+		// Settings Perdita Core has no match for.
 		$block = self::ip_rules( 'MB' );
 		if ( $block ) {
-			$this->pro_row( 'blocklist', __( 'Manual IP block rules', 'perdita-core' ), count( $block ) );
+			$this->unmatched_row( 'blocklist', __( 'Manual IP block rules', 'perdita-core' ), count( $block ) );
 		}
 		if ( $y( 'enable_google_authenticator' ) || $y( 'enable_email_authentication' ) || $y( 'enable_yubikey' ) || $y( 'enable_passkeys' ) ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
 		}
 		if ( ! empty( $o['rename_wplogin_path'] ) ) {
-			$this->pro_row( 'login_url', __( 'Rename WP login path', 'perdita-core' ), $o['rename_wplogin_path'] );
+			$this->unmatched_row( 'login_url', __( 'Rename WP login path', 'perdita-core' ), $o['rename_wplogin_path'] );
 		}
 		if ( $y( 'enable_limiter' ) ) {
-			$this->pro_row( 'rate', __( 'Traffic rate limiter', 'perdita-core' ), isset( $o['limit_requests'] ) ? $o['limit_requests'] . ' / ' . ( isset( $o['limit_time_span'] ) ? $o['limit_time_span'] : '' ) : true );
+			$this->unmatched_row( 'rate', __( 'Traffic rate limiter', 'perdita-core' ), isset( $o['limit_requests'] ) ? $o['limit_requests'] . ' / ' . ( isset( $o['limit_time_span'] ) ? $o['limit_time_span'] : '' ) : true );
 		}
 		if ( $y( 'enable_logger' ) ) {
-			$this->pro_row( 'audit', __( 'Activity log', 'perdita-core' ), true );
+			$this->unmatched_row( 'audit', __( 'Activity log', 'perdita-core' ), true );
 		}
 		if ( ! empty( $o['visitor_address_source'] ) && 'AUTO_DETECT_IP' !== $o['visitor_address_source'] ) {
 			$this->unsupported( __( 'Visitor IP address source', 'perdita-core' ), $o['visitor_address_source'], __( 'Perdita reads the visitor address itself, and trusts Cloudflare\'s header only from Cloudflare\'s own addresses.', 'perdita-core' ) );

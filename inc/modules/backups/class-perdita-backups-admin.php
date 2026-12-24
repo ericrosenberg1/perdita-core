@@ -83,10 +83,7 @@ class Perdita_Backups_Admin {
 		$sets     = Perdita_Backups::list_sets();
 		$dir      = Perdita_Backups::dir();
 
-		// Read-only notice flags. No state change, so no nonce needed here.
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$status = isset( $_GET['perdita_backups'] ) ? sanitize_key( wp_unslash( $_GET['perdita_backups'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$status = perdita_notice_text( 'perdita_backups' );
 		$detail = get_transient( 'perdita_backups_notice_' . get_current_user_id() );
 		if ( false !== $detail ) {
 			delete_transient( 'perdita_backups_notice_' . get_current_user_id() );

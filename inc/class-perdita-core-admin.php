@@ -165,7 +165,11 @@ class Perdita_Core_Admin {
 					esc_html( $module['label'] ),
 					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : ''
 				);
-				if ( ! empty( $module['disclosure']['text'] ) && Perdita_Core::is_directory_build() ) {
+				$disclose = ! empty( $module['disclosure']['text'] );
+				// wporg-strip:start
+				$disclose = $disclose && Perdita_Core::is_directory_build();
+				// wporg-strip:end
+				if ( $disclose ) {
 					printf(
 						'<p class="description" style="margin:0 0 6px 24px;">%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
 						esc_html( $module['disclosure']['text'] ),

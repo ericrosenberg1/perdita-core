@@ -4,9 +4,9 @@
  *
  * Pure PHP 7.4+, no WordPress function calls, so it can run before WordPress
  * loads (auto_prepend_file), from a must-use plugin, or from Perdita Core's
- * main file. WordPress compiles the settings into
- * wp-content/perdita-firewall/config.php (Perdita_Firewall_Config::compile())
- * and the engine only ever reads that one array.
+ * main file. WordPress compiles the settings into one JSON file in the
+ * plugin's uploads folder (Perdita_Firewall_Config::compile()), and the
+ * engine only ever reads that one array.
  *
  * Entry points:
  *   Perdita_Firewall::run( $config, $server, $get, $post, $cookie, $files, $body )
@@ -15,10 +15,19 @@
  *     reads the compiled config and the superglobals, runs, logs a match, and
  *     sends the 403 (or 429) page on a block.
  *
+ * Request input: a rule has to see the exact bytes a visitor sent, or an
+ * encoded attack passes. So read_request() hands the built-in rules
+ * validated copies (strings and arrays only) with the bytes unchanged, and
+ * leaves out every WordPress sign-in cookie, the Cookie header, and the
+ * value of an Authorization header. The rules only match against those
+ * copies. An extension gets clean_request()'s sanitized copy, and every log
+ * field goes through log_text().
+ *
  * Deferred verdicts: a content block (sqli, xss, traversal, rfi, php_upload,
- * anomaly) on a request that carries a wordpress_logged_in_* cookie but no
- * valid trust cookie isn't answered before WordPress loads. A request with an
- * Authorization header (application passwords) defers the same way. boot() keeps the verdict
+ * anomaly) on a request that carries this plugin's own trust cookie, but one
+ * that no longer verifies, isn't answered before WordPress loads. A request
+ * with an Authorization header (application passwords) defers the same way.
+ * boot() keeps the verdict
  * and settles it once WordPress knows the user: on rest_authentication_errors
  * for a REST request (application passwords resolve only there), on
  * xmlrpc_call for XML-RPC (after its own login), and on init for the rest. A
@@ -32,10 +41,13 @@
  * traversal and rfi categories and the sqli-005 tautology rule. Every other
  * SQL rule (UNION, stacked queries, time delays) still applies to them.
  *
- * Trust cookie: user id, expiry, and an HMAC over both and the session token
- * inside the wordpress_logged_in_* cookie. It verifies only next to that
- * cookie, lives TRUST_TTL seconds, and WordPress reissues it while the user
- * keeps the capability. Every compile writes a new key.
+ * Trust cookie: a random token WordPress issues once it has authenticated a
+ * user with the trust capability. The server keeps one small file per token
+ * (named for the token's SHA-256, never the token) with the user id and an
+ * expiry, TRUST_TTL seconds out. WordPress extends the expiry while the user
+ * keeps the capability, and deletes the file on sign-out. Every compile
+ * deletes them all. The token has no tie to a WordPress cookie, key, or
+ * salt, and all it does is skip the content rules.
  *
  * Verdict: array(
  *   'action'   => 'allow' | 'block' | 'monitor' | 'throttle',
@@ -148,18 +160,18 @@ class Perdita_Firewall {
 	const LEAF_CAP = 20000;
 
 	/**
-	 * Name of the signed trust cookie.
+	 * Name of the trust cookie.
 	 */
 	const TRUST_COOKIE = 'perdita_fw_trust';
 
 	/**
-	 * Trust cookie lifetime in seconds. WordPress reissues it on init once
-	 * it's older than TRUST_RENEW seconds.
+	 * How long a trust token verifies, in seconds. WordPress extends it on
+	 * init once the last extension is older than TRUST_RENEW seconds.
 	 */
 	const TRUST_TTL = 3600;
 
 	/**
-	 * Age in seconds after which init reissues the trust cookie.
+	 * Age in seconds after which init extends the trust token.
 	 */
 	const TRUST_RENEW = 900;
 
@@ -363,7 +375,7 @@ class Perdita_Firewall {
 	 * Read the compiled config and the superglobals, run, log, and answer a
 	 * block. Safe to call more than once per request: only the first call runs.
 	 *
-	 * @param string $config_path Absolute path to config.php.
+	 * @param string $config_path Absolute path of the compiled config.
 	 * @param string $loader      prepend, mu, or plugin.
 	 * @return array|null The verdict, or null when nothing ran.
 	 */
@@ -379,11 +391,12 @@ class Perdita_Firewall {
 		if ( 'cli' === PHP_SAPI || ! is_string( $config_path ) || ! is_file( $config_path ) ) {
 			return null;
 		}
-		$config = include $config_path;
+		$config = self::read_config( $config_path );
 		if ( ! is_array( $config ) || empty( $config['enabled'] ) ) {
 			return null;
 		}
-		$server  = $_SERVER;
+		$request = self::read_request();
+		$server  = $request['server'];
 		$body_fn = function () use ( $server ) {
 			$type = isset( $server['CONTENT_TYPE'] ) ? strtolower( (string) $server['CONTENT_TYPE'] ) : '';
 			if ( false === strpos( $type, 'json' ) ) {
@@ -392,9 +405,9 @@ class Perdita_Firewall {
 			$raw = @file_get_contents( 'php://input' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- runs before WordPress.
 			return is_string( $raw ) ? $raw : '';
 		};
-		$verdict    = self::run( $config, $server, $_GET, $_POST, $_COOKIE, $_FILES, $body_fn ); // phpcs:ignore WordPress.Security.NonceVerification -- a firewall reads every request.
+		$verdict    = self::run( $config, $server, $request['get'], $request['post'], $request['cookie'], $request['files'], $body_fn );
 		self::$last = $verdict;
-		if ( self::should_defer( $verdict, $config, $_COOKIE, $server, $loader ) ) {
+		if ( self::should_defer( $verdict, $config, $request['cookie'], $server, $loader ) ) {
 			self::defer( $config, $verdict, $server );
 			return $verdict;
 		}
@@ -407,6 +420,178 @@ class Perdita_Firewall {
 		return $verdict;
 	}
 
+	/**
+	 * The compiled config from disk. An upgraded site keeps the PHP file an
+	 * earlier version wrote until WordPress replaces it, on its first full
+	 * request.
+	 *
+	 * @param string $path Absolute path.
+	 * @return array|null
+	 */
+	public static function read_config( $path ) {
+		if ( '.php' === substr( $path, -4 ) ) {
+			$config = include $path;
+		} else {
+			$config = json_decode( (string) @file_get_contents( $path ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read before WordPress.
+		}
+		return is_array( $config ) ? $config : null;
+	}
+
+	/* ---------- request input ---------- */
+
+	/**
+	 * Server values the engine and its extensions use, beside the HTTP_*
+	 * request headers.
+	 */
+	const SERVER_KEYS = array( 'REQUEST_URI', 'QUERY_STRING', 'REQUEST_METHOD', 'SCRIPT_FILENAME', 'CONTENT_TYPE', 'REMOTE_ADDR', 'SERVER_ADDR', 'GEOIP_COUNTRY_CODE' );
+
+	/**
+	 * Headers that hold credentials. The engine only needs to know that one
+	 * came with the request.
+	 */
+	const CREDENTIAL_KEYS = array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER' );
+
+	/**
+	 * This request's parts, validated for the built-in rules: strings and
+	 * arrays only, no credential, no WordPress sign-in or post password
+	 * cookie, and no server value the engine doesn't use. The bytes of what's
+	 * left stay as sent, since a decoded or trimmed copy would hide an
+	 * attack from the rules (trav-003 looks for the null byte itself).
+	 * Nothing prints or stores these copies.
+	 *
+	 * @return array server, get, post, cookie, and files.
+	 */
+	private static function read_request() {
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- a firewall inspects every request before WordPress loads, and matches the exact bytes. See the docblock.
+		$out = array(
+			'server' => self::server_values( $_SERVER ),
+			'get'    => self::text_values( $_GET ),
+			'post'   => self::text_values( $_POST ),
+			'cookie' => self::cookie_values( $_COOKIE ),
+			'files'  => is_array( $_FILES ) ? $_FILES : array(),
+		);
+		// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+		return $out;
+	}
+
+	/**
+	 * Request values as strings and arrays of strings, bytes unchanged.
+	 *
+	 * @param mixed $values Values.
+	 * @return array
+	 */
+	public static function text_values( $values ) {
+		$values = is_array( $values ) ? $values : array();
+		array_walk_recursive(
+			$values,
+			static function ( &$value ) {
+				$value = is_scalar( $value ) ? (string) $value : '';
+			}
+		);
+		return $values;
+	}
+
+	/**
+	 * The cookies the engine may see. WordPress's own cookies (sign-in, post
+	 * password, and test cookies) never enter the engine.
+	 *
+	 * @param mixed $cookies Cookies.
+	 * @return array
+	 */
+	public static function cookie_values( $cookies ) {
+		$out = array();
+		foreach ( self::text_values( $cookies ) as $name => $value ) {
+			if ( 0 !== strpos( (string) $name, 'wordpress' ) && 0 !== strpos( (string) $name, 'wp-postpass_' ) ) {
+				$out[ $name ] = $value;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The server values the engine may see: SERVER_KEYS and the request
+	 * headers, without the Cookie header, and with a fixed marker in place
+	 * of a credential.
+	 *
+	 * @param mixed $server Server values.
+	 * @return array
+	 */
+	public static function server_values( $server ) {
+		$out = array();
+		foreach ( is_array( $server ) ? $server : array() as $key => $value ) {
+			$key = (string) $key;
+			if ( ! is_scalar( $value ) || 'HTTP_COOKIE' === $key ) {
+				continue;
+			}
+			if ( in_array( $key, self::CREDENTIAL_KEYS, true ) || 'HTTP_PROXY_AUTHORIZATION' === $key ) {
+				$out[ $key ] = '' === (string) $value ? '' : '(withheld)';
+			} elseif ( 0 === strpos( $key, 'HTTP_' ) || in_array( $key, self::SERVER_KEYS, true ) ) {
+				$out[ $key ] = (string) $value;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Sanitized text for an extension: valid UTF-8, with every control
+	 * character but tab and line breaks taken out. Angle brackets, quotes,
+	 * and encoded characters stay, since an extension matches rules against
+	 * them. Runs before WordPress, so sanitize_text_field() doesn't exist
+	 * yet, and it would strip the very text a rule looks for.
+	 *
+	 * @param mixed $value Raw text.
+	 * @return string
+	 */
+	public static function clean_text( $value ) {
+		$text = is_scalar( $value ) ? (string) $value : '';
+		if ( '' === $text ) {
+			return '';
+		}
+		if ( function_exists( 'mb_check_encoding' ) && ! mb_check_encoding( $text, 'UTF-8' ) ) {
+			$text = (string) mb_convert_encoding( $text, 'UTF-8', 'UTF-8' );
+		}
+		return (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text );
+	}
+
+	/**
+	 * clean_text() over nested values, names included. PHP itself bounds how
+	 * deep and how many (max_input_nesting_level and max_input_vars).
+	 *
+	 * @param array $values Values.
+	 * @return array
+	 */
+	private static function clean_values( array $values ) {
+		$out = array();
+		foreach ( $values as $name => $value ) {
+			$name         = is_int( $name ) ? $name : self::clean_text( $name );
+			$out[ $name ] = is_array( $value ) ? self::clean_values( $value ) : self::clean_text( $value );
+		}
+		return $out;
+	}
+
+	/**
+	 * The sanitized request an extension gets. See run_extensions().
+	 *
+	 * @param array $request Request parts, see run_extensions().
+	 * @return array
+	 */
+	public static function clean_request( array $request ) {
+		$out = array(
+			'server'       => self::clean_values( self::server_values( $request['server'] ) ),
+			'get'          => self::clean_values( $request['get'] ),
+			'post'         => self::clean_values( $request['post'] ),
+			'cookie'       => self::clean_values( self::cookie_values( $request['cookie'] ) ),
+			'ip'           => false !== filter_var( $request['ip'], FILTER_VALIDATE_IP ) ? (string) $request['ip'] : '',
+			'uri'          => self::clean_text( $request['uri'] ),
+			'path'         => self::clean_text( $request['path'] ),
+			'npath'        => self::clean_text( $request['npath'] ),
+			'trusted'      => (bool) $request['trusted'],
+			'block_action' => 'block' === $request['block_action'] ? 'block' : 'monitor',
+		);
+		unset( $out['cookie'][ self::TRUST_COOKIE ] );
+		return $out;
+	}
+
 	/* ---------- deferred verdicts ---------- */
 
 	/**
@@ -416,14 +601,14 @@ class Perdita_Firewall {
 	const DEFERRABLE = array( 'sqli', 'xss', 'traversal', 'rfi', 'php_upload', 'anomaly' );
 
 	/**
-	 * Whether a block should wait for init: a content block, a
-	 * wordpress_logged_in_* cookie with a session token, no valid trust
-	 * cookie, and (before WordPress) a request for a WordPress entry point.
+	 * Whether a block should wait for init: a content block, a trust cookie
+	 * that no longer verifies (WordPress may still know this visitor), and
+	 * (before WordPress) a request for a WordPress entry point.
 	 *
 	 * @param array  $verdict Verdict from run().
 	 * @param array  $config  Config.
-	 * @param array  $cookie  $_COOKIE.
-	 * @param array  $server  $_SERVER.
+	 * @param array  $cookie  Cookies from read_request().
+	 * @param array  $server  Server values from read_request().
 	 * @param string $loader  prepend, mu, or plugin.
 	 * @return bool
 	 */
@@ -431,7 +616,7 @@ class Perdita_Firewall {
 		if ( 'block' !== $verdict['action'] || ! empty( $verdict['trusted'] ) || ! in_array( $verdict['category'], self::DEFERRABLE, true ) ) {
 			return false;
 		}
-		if ( ! self::session_tokens( $cookie ) && ! self::has_auth_header( $server ) ) {
+		if ( empty( $cookie[ self::TRUST_COOKIE ] ) && ! self::has_auth_header( $server ) ) {
 			return false;
 		}
 		return 'prepend' !== $loader || self::entry_point( $config, $server );
@@ -445,7 +630,7 @@ class Perdita_Firewall {
 	 * @return bool
 	 */
 	public static function has_auth_header( array $server ) {
-		foreach ( array( 'HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER' ) as $key ) {
+		foreach ( self::CREDENTIAL_KEYS as $key ) {
 			if ( isset( $server[ $key ] ) && '' !== (string) $server[ $key ] ) {
 				return true;
 			}
@@ -739,7 +924,7 @@ class Perdita_Firewall {
 		// wporg-strip:end
 
 		// A trust cookie that verifies skips the content rules at step 10.
-		$trusted = isset( $cookie[ self::TRUST_COOKIE ] ) && ! empty( $config['key'] ) && false !== self::verify_trust( (string) $cookie[ self::TRUST_COOKIE ], (string) $config['key'], null, self::session_tokens( $cookie ) );
+		$trusted = isset( $cookie[ self::TRUST_COOKIE ] ) && ! empty( $config['trust_dir'] ) && 0 !== self::trust_user( (string) $config['trust_dir'], $cookie[ self::TRUST_COOKIE ] );
 
 		// wporg-strip:start
 		// 3. Country rules.
@@ -781,7 +966,7 @@ class Perdita_Firewall {
 				'trusted'      => $trusted,
 				'block_action' => $block_action,
 			);
-			$r = self::run_extensions( $config, $request, $verdict );
+			$r = self::run_extensions( $config, self::clean_request( $request ), $verdict );
 			if ( null !== $r ) {
 				return $r;
 			}
@@ -876,8 +1061,8 @@ class Perdita_Firewall {
 				$sctx['cats'] = array( 'sqli' );
 				$sctx['rfi']  = false;
 				$sctx['trav'] = false;
-				foreach ( $cookie as $name => $value ) {
-					if ( is_string( $value ) && '' !== $value && 0 !== strpos( (string) $name, 'wordpress_' ) && self::TRUST_COOKIE !== $name ) {
+				foreach ( self::cookie_values( $cookie ) as $name => $value ) {
+					if ( is_string( $value ) && '' !== $value && self::TRUST_COOKIE !== $name ) {
 						$r = self::scan_value( $sctx, 'cookie', (string) $name, $value, false );
 						if ( $r ) {
 							return self::hit( $verdict, $block_action, $r[0], $r[1], 'cookie:' . $name, $r[2], 403 );
@@ -1597,67 +1782,69 @@ class Perdita_Firewall {
 	/* ---------- trust cookie ---------- */
 
 	/**
-	 * The signed trust cookie value for a user and a login session.
+	 * Whether a value has the shape of a trust token.
 	 *
-	 * @param int    $user_id User id.
-	 * @param int    $expires Unix time.
-	 * @param string $key     HMAC key.
-	 * @param string $token   Session token from the wordpress_logged_in_* cookie.
+	 * @param mixed $token Cookie value.
+	 * @return bool
+	 */
+	public static function is_token( $token ) {
+		return is_string( $token ) && 1 === preg_match( '/^[0-9a-f]{64}\z/', $token );
+	}
+
+	/**
+	 * The server-side file for a trust token. The name is the token's
+	 * SHA-256, so a list of the folder gives nobody a token that works.
+	 *
+	 * @param string $dir   Trust folder.
+	 * @param string $token Token.
 	 * @return string
 	 */
-	public static function trust_value( $user_id, $expires, $key, $token ) {
-		$data = (int) $user_id . '.' . (int) $expires;
-		return $data . '.' . hash_hmac( 'sha256', $data . '|' . (string) $token, (string) $key );
+	public static function trust_file( $dir, $token ) {
+		return rtrim( $dir, '/\\' ) . '/' . hash( 'sha256', $token ) . '.json';
 	}
 
 	/**
-	 * Verify a trust cookie against the session tokens the request carries.
-	 * An expiry further out than TRUST_TTL (plus a minute of clock slack)
-	 * never verifies.
+	 * What the server stored for a trust token.
 	 *
-	 * @param string   $value  Cookie value.
-	 * @param string   $key    HMAC key.
-	 * @param int|null $now    Unix time, for tests.
-	 * @param string[] $tokens Session tokens from session_tokens().
-	 * @return int|false The user id, or false.
+	 * @param string $dir   Trust folder.
+	 * @param mixed  $token Cookie value.
+	 * @return array user and expires, both 0 when the token is unknown.
 	 */
-	public static function verify_trust( $value, $key, $now = null, array $tokens = array() ) {
-		if ( '' === (string) $key || ! $tokens || ! preg_match( '/^(\d{1,20})\.(\d{1,12})\.([0-9a-f]{64})$/', (string) $value, $m ) ) {
-			return false;
+	public static function trust_record( $dir, $token ) {
+		$none = array(
+			'user'    => 0,
+			'expires' => 0,
+		);
+		if ( ! self::is_token( $token ) ) {
+			return $none;
 		}
-		$now = null === $now ? time() : (int) $now;
-		if ( (int) $m[1] < 1 || (int) $m[2] < $now || (int) $m[2] > $now + self::TRUST_TTL + 60 ) {
-			return false;
+		$file = self::trust_file( $dir, $token );
+		$data = is_file( $file ) ? json_decode( (string) @file_get_contents( $file, false, null, 0, 256 ), true ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read before WordPress.
+		if ( ! is_array( $data ) || ! isset( $data['user'], $data['expires'] ) ) {
+			return $none;
 		}
-		foreach ( $tokens as $token ) {
-			$want = hash_hmac( 'sha256', $m[1] . '.' . $m[2] . '|' . (string) $token, (string) $key );
-			if ( hash_equals( $want, $m[3] ) ) {
-				return (int) $m[1];
-			}
-		}
-		return false;
+		return array(
+			'user'    => (int) $data['user'],
+			'expires' => (int) $data['expires'],
+		);
 	}
 
 	/**
-	 * Session tokens from the request's wordpress_logged_in_* cookies, read
-	 * split the way WordPress splits them (user|expiration|token|hmac).
-	 * Nothing here proves the cookie is genuine: WordPress checks that later.
+	 * The user a trust token stands for. An expiry in the past, or further
+	 * out than TRUST_TTL (plus a minute of clock slack), never verifies.
 	 *
-	 * @param array $cookie $_COOKIE.
-	 * @return string[]
+	 * @param string   $dir   Trust folder.
+	 * @param mixed    $token Cookie value.
+	 * @param int|null $now   Unix time, for tests.
+	 * @return int The user id, or 0.
 	 */
-	public static function session_tokens( array $cookie ) {
-		$out = array();
-		foreach ( $cookie as $name => $value ) {
-			if ( 0 !== strpos( (string) $name, 'wordpress_logged_in_' ) || ! is_string( $value ) ) {
-				continue;
-			}
-			$parts = explode( '|', $value );
-			if ( 4 === count( $parts ) && preg_match( '/^[A-Za-z0-9]{20,128}$/', $parts[2] ) ) {
-				$out[] = $parts[2];
-			}
+	public static function trust_user( $dir, $token, $now = null ) {
+		$now    = null === $now ? time() : (int) $now;
+		$record = self::trust_record( $dir, $token );
+		if ( $record['user'] < 1 || $record['expires'] < $now || $record['expires'] > $now + self::TRUST_TTL + 60 ) {
+			return 0;
 		}
-		return $out;
+		return $record['user'];
 	}
 
 	/* ---------- extensions ---------- */
@@ -1704,9 +1891,14 @@ class Perdita_Firewall {
 	 *   name::evaluate( array $config, array $request, array &$verdict )
 	 *
 	 * with the whole compiled config, and $request holding server, get,
-	 * post, cookie, ip, uri (raw REQUEST_URI), path, npath (normalize() of
-	 * the path), trusted (a verified trust cookie came with the request),
-	 * and block_action (block, or monitor in monitor mode). An evaluator
+	 * post, cookie, ip, uri (REQUEST_URI, still percent-encoded), path,
+	 * npath (normalize() of the path), trusted (a verified trust cookie came
+	 * with the request), and block_action (block, or monitor in monitor
+	 * mode). clean_request() sanitized all of them: valid UTF-8 text with no
+	 * control characters, no WordPress sign-in or post password cookie, no
+	 * Cookie header, and '(withheld)' in place of a credential. The built-in
+	 * rules still inspect the original bytes, after the extensions. An
+	 * evaluator
 	 * returns null to let the engine go on, or a verdict array to end the
 	 * inspection there: an action of allow (with a reason), block, monitor,
 	 * or throttle, plus rule, category, field, match, and status as in the
@@ -1720,7 +1912,7 @@ class Perdita_Firewall {
 	 * The engine runs EXTENSION_MAX entries at most.
 	 *
 	 * @param array $config  Compiled config.
-	 * @param array $request Request parts, see above.
+	 * @param array $request Request parts from clean_request(), see above.
 	 * @param array $verdict Verdict so far, by reference.
 	 * @return array|null A final verdict, or null to go on.
 	 */
@@ -2258,13 +2450,32 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * Append one JSON line to today's log. One file per day (UTC), 5 MB cap
-	 * per day, 14 days kept. Each file starts with an exit line so a web
-	 * server that runs it as PHP prints nothing.
+	 * The log files for one day, or for every day. The date, then a random
+	 * part nobody can guess: 2026-12-24-<32 hex>.log.
+	 *
+	 * @param string $dir Log folder.
+	 * @param string $day Y-m-d, or '' for every day.
+	 * @return string[] Paths, oldest day first.
+	 */
+	public static function log_files( $dir, $day = '' ) {
+		$day   = preg_match( '/^\d{4}-\d{2}-\d{2}\z/', (string) $day ) ? $day : '*';
+		$files = array_filter(
+			(array) glob( rtrim( (string) $dir, '/\\' ) . '/' . $day . '-*.log' ),
+			static function ( $file ) {
+				return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}-[0-9a-f]{32}\.log\z/', basename( (string) $file ) );
+			}
+		);
+		sort( $files );
+		return $files;
+	}
+
+	/**
+	 * Append one JSON line to today's log: plain text, one file per day (UTC)
+	 * under a random name, 5 MB cap per day, 14 days kept.
 	 *
 	 * @param array $config  Config.
 	 * @param array $verdict Verdict.
-	 * @param array $server  $_SERVER.
+	 * @param array $server  Server values from read_request().
 	 * @return string The reference id, or '' when nothing was written.
 	 */
 	public static function log( array $config, array &$verdict, array $server ) {
@@ -2272,11 +2483,12 @@ class Perdita_Firewall {
 		if ( '' === $dir ) {
 			return '';
 		}
-		$ref                = isset( $verdict['ref'] ) ? $verdict['ref'] : bin2hex( random_bytes( 6 ) );
-		$verdict['ref']     = $ref;
-		$dir                = rtrim( $dir, '/\\' ) . '/';
-		$file               = $dir . gmdate( 'Y-m-d' ) . '.log.php';
-		$new                = ! is_file( $file );
+		$ref            = isset( $verdict['ref'] ) ? $verdict['ref'] : bin2hex( random_bytes( 6 ) );
+		$verdict['ref'] = $ref;
+		$dir            = rtrim( $dir, '/\\' ) . '/';
+		$today          = self::log_files( $dir, gmdate( 'Y-m-d' ) );
+		$new            = ! $today;
+		$file           = $new ? $dir . gmdate( 'Y-m-d' ) . '-' . bin2hex( random_bytes( 16 ) ) . '.log' : $today[0];
 		if ( $new && ! is_dir( $dir ) && ! @mkdir( $dir, 0755, true ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- runs before WordPress.
 			return '';
 		}
@@ -2306,11 +2518,10 @@ class Perdita_Firewall {
 		if ( ! is_string( $line ) ) {
 			return '';
 		}
-		$line = ( $new ? "<?php exit; ?>\n" : '' ) . $line . "\n";
-		@file_put_contents( $file, $line, FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- runs before WordPress.
+		@file_put_contents( $file, $line . "\n", FILE_APPEND | LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- runs before WordPress.
 		if ( $new ) {
 			$cut = gmdate( 'Y-m-d', time() - self::LOG_DAYS * 86400 );
-			foreach ( (array) glob( $dir . '*.log.php' ) as $old ) {
+			foreach ( self::log_files( $dir ) as $old ) {
 				if ( strcmp( substr( basename( (string) $old ), 0, 10 ), $cut ) < 0 ) {
 					@unlink( (string) $old ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- runs before WordPress.
 				}

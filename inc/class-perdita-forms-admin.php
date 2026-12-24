@@ -331,21 +331,30 @@ class Perdita_Forms_Admin {
 	}
 
 	/**
-	 * Render the entries viewer.
+	 * Render the entries viewer. The page opens on the form picker, and shows
+	 * submissions only for a request that carries the picker's nonce, since
+	 * they hold visitors' personal data.
 	 */
 	public function entries_page() {
 		if ( ! current_user_can( 'edit_pages' ) ) {
 			return;
 		}
 		$forms = get_posts( array( 'post_type' => Perdita_Forms::CPT, 'numberposts' => -1, 'post_status' => 'publish' ) );
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- picks which form's entries to list, changes no data.
-		$fid   = isset( $_GET['form'] ) ? absint( wp_unslash( $_GET['form'] ) ) : ( $forms ? $forms[0]->ID : 0 );
+		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		$fid   = 0;
+		$paged = 1;
+		if ( wp_verify_nonce( $nonce, 'perdita_view_entries' ) ) {
+			$fid   = isset( $_GET['form'] ) ? absint( wp_unslash( $_GET['form'] ) ) : 0;
+			$fid   = in_array( $fid, array_map( 'intval', wp_list_pluck( $forms, 'ID' ) ), true ) ? $fid : 0;
+			$paged = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		}
 		echo '<div class="wrap"><h1>' . esc_html__( 'Form entries', 'perdita-core' ) . '</h1>';
 		if ( ! $forms ) {
 			echo '<p>' . esc_html__( 'No forms yet.', 'perdita-core' ) . '</p></div>';
 			return;
 		}
 		echo '<form method="get"><input type="hidden" name="post_type" value="' . esc_attr( Perdita_Forms::CPT ) . '" /><input type="hidden" name="page" value="perdita-entries" />';
+		wp_nonce_field( 'perdita_view_entries', '_wpnonce', false );
 		echo '<label for="perdita-entries-form">' . esc_html__( 'Form', 'perdita-core' ) . '</label> ';
 		echo '<select id="perdita-entries-form" name="form" onchange="this.form.submit()">';
 		foreach ( $forms as $f ) {
@@ -353,11 +362,14 @@ class Perdita_Forms_Admin {
 		}
 		echo '</select> <button class="button">' . esc_html__( 'View', 'perdita-core' ) . '</button></form><br />';
 
+		if ( ! $fid ) {
+			echo '<p>' . esc_html__( 'Pick a form and click View to see its entries.', 'perdita-core' ) . '</p></div>';
+			return;
+		}
+
 		$per_page = 50;
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a page number for the list, changes no data.
-		$paged    = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
-		$total    = $fid ? Perdita_Forms::entry_count( $fid ) : 0;
-		$entries  = $fid ? Perdita_Forms::entries( $fid, $per_page, ( $paged - 1 ) * $per_page ) : array();
+		$total    = Perdita_Forms::entry_count( $fid );
+		$entries  = Perdita_Forms::entries( $fid, $per_page, ( $paged - 1 ) * $per_page );
 		if ( ! $entries ) {
 			echo '<p>' . esc_html__( 'No entries yet.', 'perdita-core' ) . '</p></div>';
 			return;
@@ -402,7 +414,16 @@ class Perdita_Forms_Admin {
 		if ( $total_pages > 1 ) {
 			$links = paginate_links(
 				array(
-					'base'      => add_query_arg( 'paged', '%#%' ),
+					'base'      => add_query_arg(
+						array(
+							'post_type' => Perdita_Forms::CPT,
+							'page'      => 'perdita-entries',
+							'form'      => $fid,
+							'_wpnonce'  => wp_create_nonce( 'perdita_view_entries' ),
+							'paged'     => '%#%',
+						),
+						admin_url( 'edit.php' )
+					),
 					'format'    => '',
 					'current'   => $paged,
 					'total'     => $total_pages,

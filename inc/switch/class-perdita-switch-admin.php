@@ -322,7 +322,7 @@ class Perdita_Switch_Admin {
 		// when it's installed, a name on the list below when it isn't. The
 		// directory build shows neither, since it never sells a feature it
 		// can't run.
-		foreach ( self::directory_build() ? array() : Perdita_Switch_Catalog::missing( $sources ) as $id => $entry ) {
+		foreach ( Perdita_Core::is_directory_build() ? array() : Perdita_Switch_Catalog::missing( $sources ) as $id => $entry ) {
 			if ( $entry['installed'] ) {
 				$locked[ $entry['module'] ][ $id ] = $entry;
 				if ( ! isset( $groups[ $entry['module'] ] ) ) {
@@ -640,11 +640,26 @@ class Perdita_Switch_Admin {
 		}
 		echo '</div>';
 
-		if ( self::directory_build() ) {
-			$this->render_plugins_screen_step( $id, $source, $det, $state );
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			$this->render_toggle( $id, $source, $det, $state );
 			return;
 		}
-		// wporg-strip:start
+		// wporg-strip:end
+		$this->render_plugins_screen_step( $id, $source, $det, $state );
+	}
+
+	// wporg-strip:start
+	/**
+	 * The Deactivate and Reactivate buttons.
+	 *
+	 * @param string                $id     Source id.
+	 * @param Perdita_Switch_Source $source Source.
+	 * @param array                 $det    detect().
+	 * @param array                 $state  Stored state.
+	 */
+	private function render_toggle( $id, Perdita_Switch_Source $source, array $det, array $state ) {
+		$label = $source->label();
 		if ( $det['active'] && self::can_toggle( $source ) ) {
 			$allowed = Perdita_Switch::deactivate_allowed( $id );
 			if ( true === $allowed ) {
@@ -665,24 +680,13 @@ class Perdita_Switch_Admin {
 			/* translators: %s: plugin name. */
 			echo '<div class="pds-actions">' . self::form( 'reactivate', $id, get_submit_button( sprintf( __( 'Reactivate %s', 'perdita-core' ), $label ), 'secondary', '', false ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		}
-		// wporg-strip:end
 	}
+	// wporg-strip:end
 
 	/**
-	 * Whether the screen runs as the directory build, which changes no
-	 * plugin's activation and shows nothing that needs Perdita Pro.
-	 *
-	 * @return bool
-	 */
-	private static function directory_build() {
-		return class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build();
-	}
-
-	/**
-	 * The directory build's last step on a card: the plugin is still active,
-	 * so the owner deactivates it on the Plugins screen (searched for it),
-	 * with WordPress's own control. Shown once the import ran or was
-	 * skipped, the point where the self-hosted build offers Deactivate. A
+	 * A card's last step: the plugin is still active, so the owner
+	 * deactivates it on the Plugins screen (searched for it), with
+	 * WordPress's own control. Shown once the import ran or was skipped. A
 	 * plugin someone deactivated earlier gets the way back on instead.
 	 *
 	 * @param string                $id     Source id.

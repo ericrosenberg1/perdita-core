@@ -3,7 +3,7 @@
  * Plugin Name:       Perdita Core
  * Plugin URI:        https://perdita.app/features#core
  * Description:       The free companion plugin for the Perdita theme. Adds SEO, forms, caching, security, analytics, email, and more as modules you turn on one at a time.
- * Version:           0.19.43-beta
+ * Version:           0.19.44-beta
  * Requires at least: 6.9
  * Requires PHP:      8.0
  * Author:            Eric Rosenberg
@@ -17,17 +17,16 @@
  * plugin territory by the wordpress.org theme review rules (SEO output,
  * forms, page caching, analytics, shortcodes, custom post types, custom
  * capabilities). The theme keeps design: the token document, the CSS
- * generator, the Customizer, fonts, patterns, and (in its self-hosted build)
- * the AI provider router and Perdita_Crypto. This plugin keeps behavior, and
- * reads the theme's shared pieces through perdita(). It brings its own copy
- * of Perdita_Crypto for the theme's wordpress.org build, which has none.
+ * generator, the Customizer, fonts, and patterns. This plugin keeps behavior,
+ * and reads the theme's shared pieces through perdita(). It brings its own
+ * copy of Perdita_Crypto for a copy of the theme that has none.
  *
  * @package Perdita_Core
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PERDITA_CORE_VERSION', '0.19.43-beta' );
+define( 'PERDITA_CORE_VERSION', '0.19.44-beta' );
 define( 'PERDITA_CORE_FILE', __FILE__ );
 define( 'PERDITA_CORE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PERDITA_CORE_URL', plugin_dir_url( __FILE__ ) );
@@ -45,7 +44,8 @@ define( 'PERDITA_CORE_RAW_REQUEST_URI', Perdita_Core::request_uri() );
 // engine runs here, before the rest of Core and after plugins that sort
 // earlier. register() also hooks the config compiler and the trust cookie.
 // With the firewall off, it costs one option read (perdita_core) while
-// Security is off, and two while Security is on. A sub-site adds a file check.
+// Security is off, and two while Security is on. A sub-site adds a network
+// option read and a file check.
 require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php';
 Perdita_Firewall_Config::register();
 if ( is_admin() ) {
@@ -78,11 +78,9 @@ function perdita_core() {
  * and still early enough to hook init, rest_api_init and admin_menu.
  */
 function perdita_core_boot() {
-	// Every module secret is encrypted with Perdita_Crypto. The self-hosted
-	// theme defines it. The wordpress.org build of the theme does not (the
-	// theme only needed it for AI keys, and base64 fails Theme Check), so
-	// this plugin carries an identical copy and loads it only when the theme
-	// did not. Both copies read and write the same format.
+	// Every module secret is encrypted with Perdita_Crypto. Some copies of
+	// the theme define the class, so this plugin loads its own identical copy
+	// only when the theme did not. Both read and write the same format.
 	if ( function_exists( 'perdita' ) && ! class_exists( 'Perdita_Crypto' ) ) {
 		require_once PERDITA_CORE_DIR . 'inc/class-perdita-crypto.php';
 	}
@@ -132,8 +130,7 @@ function perdita_core_version_notice() {
 
 /**
  * User meta that holds the version set an owner dismissed the out-of-step
- * notice for, in the directory build. A new mix of versions shows the notice
- * again.
+ * notice for. A new mix of versions shows the notice again.
  */
 const PERDITA_CORE_VERSION_NOTICE_META = 'perdita_core_version_notice_dismissed';
 
@@ -150,15 +147,17 @@ function perdita_core_version_notice_key( array $drift ) {
 
 /**
  * Whether the current user dismissed the notice for this mix of versions.
- * Only the directory build offers the Dismiss link.
  *
  * @param array $drift slug => version.
  * @return bool
  */
 function perdita_core_version_notice_dismissed( array $drift ) {
+	// wporg-strip:start
+	// Only the directory build offers the Dismiss link.
 	if ( ! Perdita_Core::is_directory_build() ) {
 		return false;
 	}
+	// wporg-strip:end
 	return perdita_core_version_notice_key( $drift ) === (string) get_user_meta( get_current_user_id(), PERDITA_CORE_VERSION_NOTICE_META, true );
 }
 
@@ -205,20 +204,32 @@ function perdita_core_render_version_notice( array $drift ) {
 		)
 	);
 	echo '</p><p>' . perdita_core_version_actions_html( $drift ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_url() and esc_html() in perdita_core_version_actions_html().
-	if ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() ) {
-		$dismiss = wp_nonce_url(
-			add_query_arg(
-				array(
-					'action' => 'perdita_core_dismiss_version_notice',
-					'key'    => perdita_core_version_notice_key( $drift ),
-				),
-				admin_url( 'admin-post.php' )
-			),
-			'perdita_core_dismiss_version_notice'
-		);
-		printf( ' <a href="%1$s">%2$s</a>', esc_url( $dismiss ), esc_html__( 'Dismiss until the versions change', 'perdita-core' ) );
-	}
+	perdita_core_version_notice_dismiss_link( $drift );
 	echo '</p></div>';
+}
+
+/**
+ * The out-of-step notice's Dismiss link.
+ *
+ * @param array $drift slug => version.
+ */
+function perdita_core_version_notice_dismiss_link( array $drift ) {
+	// wporg-strip:start
+	if ( ! Perdita_Core::is_directory_build() ) {
+		return;
+	}
+	// wporg-strip:end
+	$dismiss = wp_nonce_url(
+		add_query_arg(
+			array(
+				'action' => 'perdita_core_dismiss_version_notice',
+				'key'    => perdita_core_version_notice_key( $drift ),
+			),
+			admin_url( 'admin-post.php' )
+		),
+		'perdita_core_dismiss_version_notice'
+	);
+	printf( ' <a href="%1$s">%2$s</a>', esc_url( $dismiss ), esc_html__( 'Dismiss until the versions change', 'perdita-core' ) );
 }
 
 /**
@@ -334,22 +345,24 @@ function perdita_core_theme_notice() {
 		echo '</p></div>';
 		return;
 	}
-	if ( class_exists( 'Perdita_Core' ) && Perdita_Core::is_directory_build() ) {
-		perdita_core_directory_theme_notice();
+	// wporg-strip:start
+	if ( ! class_exists( 'Perdita_Core' ) || ! Perdita_Core::is_directory_build() ) {
+		echo '<div class="notice notice-warning is-dismissible"><p>';
+		echo esc_html__( 'Perdita Core needs the Perdita theme. Activate Perdita (or a child theme of it) and this plugin\'s modules will switch back on with their settings intact.', 'perdita-core' );
+		echo '</p></div>';
 		return;
 	}
-	echo '<div class="notice notice-warning is-dismissible"><p>';
-	echo esc_html__( 'Perdita Core needs the Perdita theme. Activate Perdita (or a child theme of it) and this plugin\'s modules will switch back on with their settings intact.', 'perdita-core' );
-	echo '</p></div>';
+	// wporg-strip:end
+	perdita_core_missing_theme_notice();
 }
 
 /**
- * The directory build's missing-theme notice: plain text and a link to this
+ * The missing-theme notice: plain text and a link to this
  * site's own theme screens, only on the screens where an owner sets up a
  * theme. The notice goes away by itself once Perdita or a child theme is
  * active.
  */
-function perdita_core_directory_theme_notice() {
+function perdita_core_missing_theme_notice() {
 	$installed = false;
 	foreach ( wp_get_themes() as $theme ) {
 		if ( 'perdita' === $theme->get_template() ) {

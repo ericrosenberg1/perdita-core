@@ -876,7 +876,7 @@ class Perdita_Security {
 	 */
 	private function unlock_nonce( $key, $tick = null ) {
 		$tick = null === $tick ? (int) floor( time() / ( 15 * MINUTE_IN_SECONDS ) ) : (int) $tick;
-		return hash_hmac( 'sha256', 'perdita_unlock|' . $key . '|' . $tick, wp_salt( 'nonce' ) );
+		return hash_hmac( 'sha256', 'perdita_unlock|' . $key . '|' . $tick, Perdita_Core::secret() );
 	}
 
 	/**

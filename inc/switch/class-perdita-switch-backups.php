@@ -120,7 +120,7 @@ class Perdita_Switch_Backups {
 	public static function name( $kind, $file = true ) {
 		$kind  = substr( trim( (string) preg_replace( '/[^a-z0-9]+/', '-', strtolower( (string) $kind ) ), '-' ), 0, 40 );
 		$kind  = '' === $kind ? 'file' : $kind;
-		$token = substr( hash_hmac( 'sha256', $kind . '|' . microtime( true ) . '|' . bin2hex( random_bytes( 16 ) ), wp_salt( 'auth' ) ), 0, 20 );
+		$token = bin2hex( random_bytes( 10 ) );
 		return $kind . '-' . gmdate( 'Ymd-His' ) . '-' . $token . ( $file ? '.bak' : '' );
 	}
 

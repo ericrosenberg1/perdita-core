@@ -1,7 +1,7 @@
 <?php
 /**
  * Shared parts of the security sources: the login limit, the allowlist, the
- * protections, the firewall, and the rows for what only Perdita Pro covers.
+ * protections, the firewall, and the rows for settings Core has no match for.
  *
  * @package Perdita_Core
  */
@@ -14,6 +14,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		return 'security';
 	}
 
+	// wporg-strip:start
 	/**
 	 * One sentence for the card when Perdita Pro covers what this import
 	 * can't.
@@ -21,13 +22,12 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @return string
 	 */
 	public function pro_note() {
-		// wporg-strip:start
 		if ( self::self_hosted() ) {
 			return __( 'With Perdita Pro, you can set up the IP block list, country blocking, two-factor login, and the audit log in Security Pro.', 'perdita-core' );
 		}
-		// wporg-strip:end
 		return '';
 	}
+	// wporg-strip:end
 
 	/* ---------- the login limit ---------- */
 
@@ -335,13 +335,13 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	}
 
 	/**
-	 * A row for something only Perdita Pro covers.
+	 * A row for a setting Perdita Core has no match for.
 	 *
 	 * @param string $what    blocklist, country, 2fa, rules, login_url, audit, rate, usernames, breach, or alerts.
 	 * @param string $setting Setting name in the other plugin.
 	 * @param mixed  $found   Value, for display.
 	 */
-	protected function pro_row( $what, $setting, $found ) {
+	protected function unmatched_row( $what, $setting, $found ) {
 		$why = array(
 			'blocklist' => __( 'Perdita Core has no IP block list.', 'perdita-core' ),
 			'country'   => __( 'Perdita Core doesn\'t block countries.', 'perdita-core' ),

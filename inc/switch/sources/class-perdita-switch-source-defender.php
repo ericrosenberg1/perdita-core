@@ -88,26 +88,26 @@ class Perdita_Switch_Source_Defender extends Perdita_Switch_Security_Source {
 			$this->offer_limit( __( 'Login Protection', 'perdita-core' ), $on, max( 1, (int) $lock['attempt'] ) );
 			$this->offer_minutes( __( 'Lockout timeframe', 'perdita-core' ), (int) $lock['timeframe'], 'login_window', __( 'Count failures over (minutes)', 'perdita-core' ) );
 			if ( 'permanent' === $lock['lockout_type'] ) {
-				$this->pro_row( 'blocklist', __( 'Lockout type: permanent ban', 'perdita-core' ), 'permanent' );
+				$this->unmatched_row( 'blocklist', __( 'Lockout type: permanent ban', 'perdita-core' ), 'permanent' );
 			} else {
 				$this->offer_minutes( __( 'Lockout duration', 'perdita-core' ), self::seconds( $lock['duration'], (string) $lock['duration_unit'] ), 'login_lockout', __( 'Lockout length (minutes)', 'perdita-core' ) );
 			}
 			if ( $on && ! empty( $lock['username_blacklist'] ) ) {
-				$this->pro_row( 'usernames', __( 'Banned usernames', 'perdita-core' ), self::items( preg_split( '/\s+/', (string) $lock['username_blacklist'] ) ) );
+				$this->unmatched_row( 'usernames', __( 'Banned usernames', 'perdita-core' ), self::items( preg_split( '/\s+/', (string) $lock['username_blacklist'] ) ) );
 			}
 		}
 		$this->offer_allowlist( __( 'IP allowlist', 'perdita-core' ), self::items( isset( $bl['ip_whitelist'] ) ? preg_split( '/[\s,]+/', (string) $bl['ip_whitelist'] ) : array() ) );
 		$deny = self::items( isset( $bl['ip_blacklist'] ) ? preg_split( '/[\s,]+/', (string) $bl['ip_blacklist'] ) : array() );
 		if ( $deny ) {
-			$this->pro_row( 'blocklist', __( 'IP blocklist', 'perdita-core' ), count( $deny ) );
+			$this->unmatched_row( 'blocklist', __( 'IP blocklist', 'perdita-core' ), count( $deny ) );
 		}
 		foreach ( array( 'country_blacklist', 'country_whitelist' ) as $k ) {
 			if ( ! empty( $bl[ $k ] ) ) {
-				$this->pro_row( 'country', 'country_blacklist' === $k ? __( 'Blocked countries', 'perdita-core' ) : __( 'Allowed countries', 'perdita-core' ), $bl[ $k ] );
+				$this->unmatched_row( 'country', 'country_blacklist' === $k ? __( 'Blocked countries', 'perdita-core' ) : __( 'Allowed countries', 'perdita-core' ), $bl[ $k ] );
 			}
 		}
 		if ( ! empty( $nf['enabled'] ) ) {
-			$this->pro_row( 'rate', __( '404 Detection', 'perdita-core' ), isset( $nf['attempt'] ) ? $nf['attempt'] : true );
+			$this->unmatched_row( 'rate', __( '404 Detection', 'perdita-core' ), isset( $nf['attempt'] ) ? $nf['attempt'] : true );
 		}
 
 		// Hardening: the tweaks Defender marks as fixed.
@@ -139,7 +139,7 @@ class Perdita_Switch_Source_Defender extends Perdita_Switch_Security_Source {
 		}
 		$this->offer_firewall( __( 'User Agent Banning', 'perdita-core' ), (bool) $cats, $cats, __( 'Defender locks out by IP and user agent. Perdita also checks the content of each request.', 'perdita-core' ) );
 		if ( ! empty( $ua['enabled'] ) && ( ! empty( $ua['blacklist'] ) || ! empty( $ua['whitelist'] ) ) ) {
-			$this->pro_row( 'rules', __( 'User agent lists', 'perdita-core' ), self::items( preg_split( '/\s+/', trim( (string) $ua['blacklist'] ) ) ) );
+			$this->unmatched_row( 'rules', __( 'User agent lists', 'perdita-core' ), self::items( preg_split( '/\s+/', trim( (string) $ua['blacklist'] ) ) ) );
 		}
 
 		// Captcha, scans, and the rest.
@@ -157,19 +157,19 @@ class Perdita_Switch_Source_Defender extends Perdita_Switch_Security_Source {
 		}
 		$mask = self::site_json_option( 'wd_masking_login_settings' );
 		if ( ! empty( $mask['enabled'] ) ) {
-			$this->pro_row( 'login_url', __( 'Mask Login Area', 'perdita-core' ), isset( $mask['mask_url'] ) ? $mask['mask_url'] : true );
+			$this->unmatched_row( 'login_url', __( 'Mask Login Area', 'perdita-core' ), isset( $mask['mask_url'] ) ? $mask['mask_url'] : true );
 		}
 		$tfa = self::site_json_option( 'wd_2auth_settings' );
 		if ( ! empty( $tfa['enabled'] ) ) {
-			$this->pro_row( '2fa', __( 'Two-Factor Authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-Factor Authentication', 'perdita-core' ), true );
 		}
 		$pw = self::site_json_option( 'wd_password_protection_settings' );
 		if ( ! empty( $pw['enabled'] ) ) {
-			$this->pro_row( 'breach', __( 'Pwned password check', 'perdita-core' ), true );
+			$this->unmatched_row( 'breach', __( 'Pwned password check', 'perdita-core' ), true );
 		}
 		$audit = self::site_json_option( 'wd_audit_settings' );
 		if ( ! empty( $audit['enabled'] ) ) {
-			$this->pro_row( 'audit', __( 'Audit Logging', 'perdita-core' ), true );
+			$this->unmatched_row( 'audit', __( 'Audit Logging', 'perdita-core' ), true );
 		}
 		$glob = self::site_json_option( 'wd_global_ip_settings' );
 		$anti = self::site_json_option( 'wd_antibot_global_firewall_settings' );

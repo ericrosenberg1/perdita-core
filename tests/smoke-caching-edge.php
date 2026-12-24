@@ -469,7 +469,7 @@ $cse_restore_options( 'perdita_cache_litespeed', $cse_ls_state_was );
 /* ------------------------------------------------------------------ */
 
 $cse_set( array( 'enabled' => true ) );
-$ok( '5' === Perdita_Caching::DROPIN_VERSION, 'drop-in: the version is 5' );
+$ok( '6' === Perdita_Caching::DROPIN_VERSION, 'drop-in: the version is 6' );
 $ok( false !== strpos( Perdita_Caching::dropin_source(), 's-maxage' ), 'drop-in: its source can send s-maxage' );
 
 /* ------------------------------------------------------------------ */

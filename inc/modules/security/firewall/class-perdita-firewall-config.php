@@ -1,8 +1,19 @@
 <?php
 /**
- * Perdita Firewall, the WordPress side: compiles the settings into
- * wp-content/perdita-firewall/config.php, runs the engine in plugin mode,
- * signs the trust cookie, and cleans up on deactivate and uninstall.
+ * Perdita Firewall, the WordPress side: compiles the settings into one JSON
+ * file, runs the engine in plugin mode, issues the trust cookie, and cleans
+ * up on deactivate and uninstall.
+ *
+ * Everything it stores sits in uploads/perdita-core/ (base_dir()):
+ *   firewall/config-<32 hex>.json   the compiled config
+ *   firewall/log/                   the log, plain text under random names
+ *   firewall/trust/                 one small file per trust token
+ *   firewall-loader/bootstrap.php   only with the must-use or
+ *                                   auto_prepend_file loader. PHP runs this
+ *                                   file before WordPress, so it's the one
+ *                                   file here that has to be PHP.
+ * Each folder denies web requests. Versions before 0.19.44 kept these in
+ * wp-content, and upgrade() moves them.
  *
  * perdita-core.php calls register() on every request. It costs two autoloaded
  * option reads and a handful of add_action() calls.
@@ -28,9 +39,41 @@ defined( 'ABSPATH' ) || exit;
 class Perdita_Firewall_Config {
 
 	/**
-	 * Option holding the trust cookie HMAC key.
+	 * The plugin's folder under uploads.
+	 */
+	const FOLDER = 'perdita-core';
+
+	/**
+	 * Option with the trust cookie key versions before 0.19.44 signed with.
+	 * Only deleted now.
 	 */
 	const KEY_OPTION = 'perdita_firewall_key';
+
+	/**
+	 * Option (a network option on multisite) naming the folder the last
+	 * compile wrote to: root (the content folder then, so a copied site
+	 * never uses another site's folder), dir, and name (the random part of
+	 * the config's file name).
+	 */
+	const STORE_OPTION = 'perdita_firewall_store';
+
+	/**
+	 * Option that keeps two requests from running upgrade() at once.
+	 */
+	const UPGRADE_LOCK = 'perdita_firewall_upgrade_lock';
+
+	/**
+	 * Most trust tokens kept at once.
+	 */
+	const TRUST_MAX = 5000;
+
+	/**
+	 * How long the browser keeps the trust cookie. The token in it verifies
+	 * for Perdita_Firewall::TRUST_TTL at most. After that, the cookie only
+	 * tells the engine to let WordPress identify the visitor before it
+	 * answers a block.
+	 */
+	const COOKIE_LIFE = 1209600;
 
 	/**
 	 * Option holding the last loader result, for the settings screen.
@@ -91,30 +134,40 @@ class Perdita_Firewall_Config {
 
 		if ( self::on_sub_site() ) {
 			// The main site's settings built this network's config, so a
-			// sub-site runs it whatever its own settings say. A sub-site signs
-			// no trust cookie, since the main site's key verifies it on every
-			// site, but a sign-out here still drops the main site's cookie.
-			if ( is_file( self::config_path() ) ) {
+			// sub-site runs it whatever its own settings say. A sub-site issues
+			// no trust token, since the main site's verifies on every site, but
+			// a sign-out here still drops it.
+			$config = self::active_config();
+			if ( '' !== $config ) {
 				add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
 				if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) ) {
 					self::load_engine();
-					Perdita_Firewall::boot( self::config_path(), 'plugin' );
+					Perdita_Firewall::boot( $config, 'plugin' );
 				}
 			}
 			return;
 		}
 		if ( ! self::active() ) {
+			if ( is_admin() && is_dir( self::old_dir() . 'log' ) ) {
+				add_action( 'admin_init', array( __CLASS__, 'upgrade_log' ) );
+			}
 			return;
 		}
-		add_action( 'set_logged_in_cookie', array( __CLASS__, 'on_set_logged_in_cookie' ), 10, 6 );
+		add_action( 'wp_login', array( __CLASS__, 'on_login' ), 10, 2 );
 		add_action( 'wp_logout', array( __CLASS__, 'clear_trust_cookie' ) );
 		add_action( 'init', array( __CLASS__, 'refresh_trust_cookie' ), 1 );
+		if ( ! self::store() ) {
+			// Files an earlier version wrote, or a site copied from another
+			// folder. Late on init, once every add-on's config filter is in.
+			add_action( 'init', array( __CLASS__, 'upgrade' ), PHP_INT_MAX );
+		}
 
 		// Plugin mode, and the fallback for mu and prepend when that loader
 		// isn't running yet: the engine runs here unless an earlier loader ran.
-		if ( ! defined( 'PERDITA_FIREWALL_LOADED' ) && is_file( self::config_path() ) ) {
+		$config = defined( 'PERDITA_FIREWALL_LOADED' ) ? '' : self::active_config();
+		if ( '' !== $config ) {
 			self::load_engine();
-			Perdita_Firewall::boot( self::config_path(), 'plugin' );
+			Perdita_Firewall::boot( $config, 'plugin' );
 		}
 	}
 
@@ -167,7 +220,7 @@ class Perdita_Firewall_Config {
 	 * @return bool
 	 */
 	public static function network_on() {
-		return is_file( self::config_path() );
+		return '' !== self::active_config();
 	}
 
 	/**
@@ -301,64 +354,156 @@ class Perdita_Firewall_Config {
 	/* ---------- paths ---------- */
 
 	/**
-	 * @return string wp-content/perdita-firewall/ with a trailing slash.
+	 * Where the last compile wrote, when that still describes this site.
+	 *
+	 * @return array root, dir, and name, or an empty array.
 	 */
-	public static function dir() {
-		/**
-		 * Folder for the compiled config and the log. Tests point it elsewhere.
-		 *
-		 * @param string $dir Absolute path with a trailing slash.
-		 */
-		return trailingslashit( (string) apply_filters( 'perdita_firewall_dir', trailingslashit( WP_CONTENT_DIR ) . 'perdita-firewall/' ) );
+	public static function store() {
+		$store = is_multisite() ? get_network_option( get_main_network_id(), self::STORE_OPTION, array() ) : get_option( self::STORE_OPTION, array() );
+		if ( ! is_array( $store ) || ! isset( $store['root'], $store['dir'], $store['name'] ) || self::content_root() !== $store['root'] || ! preg_match( '/^[0-9a-f]{32}\z/', (string) $store['name'] ) ) {
+			return array();
+		}
+		return $store;
 	}
 
 	/**
-	 * The nginx rule that keeps visitors out of the firewall folder. nginx
-	 * reads neither the folder's .htaccess nor its web.config. No file in the
-	 * folder needs a browser request: PHP includes the config and reads the
-	 * log from disk.
+	 * Remember the folder and the config's random name. The stored folder
+	 * wins over wp_upload_dir() on later requests, since the firewall runs
+	 * before plugins that filter upload_dir have loaded.
+	 */
+	private static function save_store() {
+		if ( self::store() ) {
+			return;
+		}
+		$store = array(
+			'root' => self::content_root(),
+			'dir'  => self::base_dir(),
+			'name' => bin2hex( random_bytes( 16 ) ),
+		);
+		if ( is_multisite() ) {
+			update_network_option( get_main_network_id(), self::STORE_OPTION, $store );
+		} else {
+			update_option( self::STORE_OPTION, $store, true );
+		}
+	}
+
+	/**
+	 * Forget the folder and the config's name.
+	 */
+	private static function delete_store() {
+		if ( is_multisite() ) {
+			delete_network_option( get_main_network_id(), self::STORE_OPTION );
+		} else {
+			delete_option( self::STORE_OPTION );
+		}
+	}
+
+	/**
+	 * The content folder, to tell this site from a copy of it.
+	 *
+	 * @return string
+	 */
+	private static function content_root() {
+		return wp_normalize_path( WP_CONTENT_DIR );
+	}
+
+	/**
+	 * The plugin's own folder under uploads. A network has one firewall, in
+	 * the main site's uploads.
+	 *
+	 * @return string Absolute path with a trailing slash.
+	 */
+	public static function base_dir() {
+		$store = self::store();
+		if ( $store ) {
+			$dir = $store['dir'];
+		} else {
+			$away = self::on_sub_site();
+			if ( $away ) {
+				switch_to_blog( self::main_site_id() );
+			}
+			$uploads = wp_upload_dir( null, false );
+			if ( $away ) {
+				restore_current_blog();
+			}
+			$dir = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) . self::FOLDER . '/';
+		}
+		/**
+		 * The plugin's own folder under uploads. Tests point it elsewhere.
+		 *
+		 * @param string $dir Absolute path with a trailing slash.
+		 */
+		return trailingslashit( (string) apply_filters( 'perdita_firewall_base_dir', $dir ) );
+	}
+
+	/**
+	 * @return string The firewall folder, with a trailing slash.
+	 */
+	public static function dir() {
+		/**
+		 * Folder for the compiled config, the trust tokens, and the log.
+		 * Tests point it elsewhere.
+		 *
+		 * @param string $dir Absolute path with a trailing slash.
+		 */
+		return trailingslashit( (string) apply_filters( 'perdita_firewall_dir', self::base_dir() . 'firewall/' ) );
+	}
+
+	/**
+	 * The nginx rule that keeps visitors out of the plugin's uploads folder.
+	 * nginx reads neither the folder's .htaccess nor its web.config. No file
+	 * in the folder needs a browser request: PHP reads them from disk.
 	 *
 	 * @return string One nginx location block.
 	 */
 	public static function nginx_rule() {
-		$site    = is_multisite() ? get_site_url( self::main_site_id(), '/' ) : site_url( '/' );
-		$content = self::content_prefix( (string) wp_parse_url( $site, PHP_URL_PATH ), ABSPATH, WP_CONTENT_DIR, (string) wp_parse_url( content_url( '/' ), PHP_URL_PATH ) );
-		$base    = trailingslashit( wp_normalize_path( WP_CONTENT_DIR ) );
-		$dir     = wp_normalize_path( self::dir() );
-		$rel     = 0 === strpos( $dir, $base ) ? substr( $dir, strlen( $base ) ) : 'perdita-firewall/';
-		return 'location ^~ ' . str_replace( '//', '/', $content . $rel ) . ' { deny all; }';
+		$home    = is_multisite() ? get_home_url( self::main_site_id(), '/' ) : home_url( '/' );
+		$uploads = wp_upload_dir( null, false );
+		$path    = self::url_path( (string) wp_parse_url( $home, PHP_URL_PATH ), Perdita_Core::site_root(), self::base_dir(), trailingslashit( (string) wp_parse_url( $uploads['baseurl'], PHP_URL_PATH ) ) . self::FOLDER . '/' );
+		return 'location ^~ ' . $path . ' { deny all; }';
 	}
 
 	/**
-	 * The URL path nginx serves wp-content from: the site's path plus the
-	 * content folder's place under ABSPATH. A content folder outside ABSPATH
-	 * falls back to content_url()'s path. content_url() alone misleads when
-	 * it points at a CDN, since the origin still serves the folder at its
-	 * own path.
+	 * The URL path nginx serves a folder from: the home URL's path plus the
+	 * folder's place under the site root. A folder outside the root falls
+	 * back to its public URL's path. That URL alone misleads when it points
+	 * at a CDN, since the origin still serves the folder at its own path.
 	 *
-	 * @param string $site_path    site_url()'s path.
-	 * @param string $abspath      ABSPATH.
-	 * @param string $content_dir  WP_CONTENT_DIR.
-	 * @param string $content_path content_url()'s path.
+	 * @param string $home_path home_url()'s path.
+	 * @param string $root      The site root on disk.
+	 * @param string $dir       The folder.
+	 * @param string $url_path  The folder's public URL path.
 	 * @return string A path with a slash at each end.
 	 */
-	public static function content_prefix( $site_path, $abspath, $content_dir, $content_path ) {
-		$abspath = trailingslashit( wp_normalize_path( (string) $abspath ) );
-		$content = trailingslashit( wp_normalize_path( (string) $content_dir ) );
-		if ( 0 === strpos( $content, $abspath ) ) {
-			$path = trim( (string) $site_path, '/' ) . '/' . trim( substr( $content, strlen( $abspath ) ), '/' );
+	public static function url_path( $home_path, $root, $dir, $url_path ) {
+		$root = trailingslashit( wp_normalize_path( (string) $root ) );
+		$dir  = trailingslashit( wp_normalize_path( (string) $dir ) );
+		if ( '/' !== $root && 0 === strpos( $dir, $root ) ) {
+			$path = trim( (string) $home_path, '/' ) . '/' . trim( substr( $dir, strlen( $root ) ), '/' );
 		} else {
-			$path = (string) $content_path;
+			$path = (string) $url_path;
 		}
 		$path = trim( $path, '/' );
 		return '' === $path ? '/' : '/' . $path . '/';
 	}
 
 	/**
-	 * @return string The compiled config.
+	 * @return string The compiled config: data, never code.
 	 */
 	public static function config_path() {
-		return self::dir() . 'config.php';
+		$store = self::store();
+		return self::dir() . ( $store ? 'config-' . $store['name'] . '.json' : 'config.json' );
+	}
+
+	/**
+	 * The config the engine runs from now: the compiled one, or the file an
+	 * earlier version left until upgrade() replaces it.
+	 *
+	 * @return string Path, or '' while the firewall is off.
+	 */
+	public static function active_config() {
+		$path = self::store() ? self::config_path() : self::old_dir() . 'config.php';
+		return is_file( $path ) ? $path : '';
 	}
 
 	/**
@@ -369,10 +514,30 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * The bootstrap the mu-plugin and auto_prepend_file include. It sits
-	 * beside the firewall folder, not in it, because PHP stops every request
-	 * with a fatal error when auto_prepend_file names a missing file, and the
-	 * emergency off switch is deleting that folder.
+	 * The log files for one day. For an add-on that reads the log.
+	 *
+	 * @param string $day Y-m-d (UTC), or '' for every day.
+	 * @return string[] Paths, oldest day first.
+	 */
+	public static function log_files( $day = '' ) {
+		self::load_engine();
+		return Perdita_Firewall::log_files( self::log_dir(), $day );
+	}
+
+	/**
+	 * @return string The trust token folder.
+	 */
+	public static function trust_dir() {
+		return self::dir() . 'trust/';
+	}
+
+	/**
+	 * The bootstrap the mu-plugin and auto_prepend_file include. It has its
+	 * own folder beside the firewall folder, not in it, because PHP stops
+	 * every request with a fatal error when auto_prepend_file names a missing
+	 * file, and the emergency off switch is deleting the firewall folder. The
+	 * plugin's own folder can't hold it for the same reason: WordPress
+	 * deletes that folder on every update.
 	 *
 	 * @return string
 	 */
@@ -382,7 +547,35 @@ class Perdita_Firewall_Config {
 		 *
 		 * @param string $path Absolute path.
 		 */
-		return (string) apply_filters( 'perdita_firewall_bootstrap_path', trailingslashit( WP_CONTENT_DIR ) . 'perdita-firewall-bootstrap.php' );
+		return (string) apply_filters( 'perdita_firewall_bootstrap_path', self::base_dir() . 'firewall-loader/bootstrap.php' );
+	}
+
+	/**
+	 * The firewall folder of versions before 0.19.44. Only read and deleted.
+	 *
+	 * @return string Absolute path with a trailing slash.
+	 */
+	public static function old_dir() {
+		/**
+		 * The old firewall folder. Tests point it elsewhere.
+		 *
+		 * @param string $dir Absolute path.
+		 */
+		return trailingslashit( (string) apply_filters( 'perdita_firewall_old_dir', self::content_root() . '/perdita-firewall/' ) );
+	}
+
+	/**
+	 * The bootstrap of versions before 0.19.44. Only read and deleted.
+	 *
+	 * @return string Absolute path.
+	 */
+	public static function old_bootstrap_path() {
+		/**
+		 * The old bootstrap. Tests point it elsewhere.
+		 *
+		 * @param string $path Absolute path.
+		 */
+		return (string) apply_filters( 'perdita_firewall_old_bootstrap_path', self::content_root() . '/perdita-firewall-bootstrap.php' );
 	}
 
 	/**
@@ -404,33 +597,141 @@ class Perdita_Firewall_Config {
 		}
 	}
 
-	/* ---------- key ---------- */
+	/* ---------- upgrade from wp-content ---------- */
 
 	/**
-	 * The trust cookie HMAC key. compile() writes a new one each time.
-	 *
-	 * @return string 64 hex characters.
+	 * init callback on a site whose firewall files don't sit where store()
+	 * says: compile once, which writes the new files, points the loader at
+	 * the new bootstrap, and retires the old files. The old config keeps the
+	 * firewall running until then. A failed run waits an hour.
 	 */
-	public static function key() {
-		$key = get_option( self::KEY_OPTION, '' );
-		if ( is_string( $key ) && preg_match( '/^[0-9a-f]{64}$/', $key ) ) {
-			return $key;
+	public static function upgrade() {
+		if ( self::store() || self::on_sub_site() || ! self::active() ) {
+			return;
 		}
-		$key = bin2hex( random_bytes( 32 ) );
-		update_option( self::KEY_OPTION, $key, true );
-		return $key;
+		$since = (int) get_option( self::UPGRADE_LOCK, 0 );
+		if ( $since > 0 && $since > time() - HOUR_IN_SECONDS ) {
+			return;
+		}
+		delete_option( self::UPGRADE_LOCK );
+		// add_option() inserts one row for one request, so it works as a lock.
+		if ( ! add_option( self::UPGRADE_LOCK, time(), '', true ) ) {
+			return;
+		}
+		self::compile_quiet();
+		if ( self::store() && is_file( self::config_path() ) ) {
+			delete_option( self::UPGRADE_LOCK );
+		}
 	}
 
 	/**
-	 * Write a new trust key. Every trust cookie signed with the old one stops
-	 * verifying, and init reissues one to each user who still qualifies.
-	 *
-	 * @return string The new key.
+	 * admin_init callback while the firewall is off and an old log is still
+	 * in wp-content: move the log, and drop the old folder.
 	 */
-	public static function rotate_key() {
-		$key = bin2hex( random_bytes( 32 ) );
-		update_option( self::KEY_OPTION, $key, true );
-		return $key;
+	public static function upgrade_log() {
+		if ( current_user_can( 'manage_options' ) && ! self::on_sub_site() && ! self::active() && self::ensure_dir() ) {
+			self::retire_old_files();
+		}
+	}
+
+	/**
+	 * Once the new config is in place: carry the old log over as plain text,
+	 * move files an add-on kept in the old folder, and delete what this
+	 * plugin wrote there. A subfolder an add-on made stays where it is.
+	 */
+	private static function retire_old_files() {
+		delete_option( self::KEY_OPTION );
+		$old = self::old_dir();
+		if ( ! is_dir( $old ) || $old === self::dir() ) {
+			return;
+		}
+		foreach ( (array) glob( $old . 'log/*.log.php' ) as $file ) {
+			self::convert_log( (string) $file );
+		}
+		self::delete_file( $old . 'config.php' );
+		foreach ( (array) glob( $old . '*.*' ) as $file ) {
+			$name = basename( (string) $file );
+			if ( is_file( $file ) && ! in_array( $name, self::GUARD_FILES, true ) && ! file_exists( self::dir() . $name ) ) {
+				@rename( $file, self::dir() . $name ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- a file that can't move stays.
+			}
+		}
+		self::remove_folder( $old . 'log/' );
+		self::remove_folder( $old );
+	}
+
+	/**
+	 * Copy one old log file's entries into a plain text file under a random
+	 * name, then delete the old file. A day past LOG_DAYS only goes.
+	 *
+	 * @param string $file Old file, named Y-m-d.log.php.
+	 */
+	private static function convert_log( $file ) {
+		self::load_engine();
+		$day = substr( basename( $file ), 0, 10 );
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}\z/', $day ) && strcmp( $day, gmdate( 'Y-m-d', time() - Perdita_Firewall::LOG_DAYS * DAY_IN_SECONDS ) ) >= 0 ) {
+			$rows = array_filter(
+				(array) file( $file ),
+				static function ( $row ) {
+					return '{' === substr( (string) $row, 0, 1 );
+				}
+			);
+			$have = self::log_files( $day );
+			$to   = $have ? $have[0] : self::log_dir() . $day . '-' . bin2hex( random_bytes( 16 ) ) . '.log';
+			if ( $rows && false === file_put_contents( $to, implode( '', $rows ), FILE_APPEND | LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- the plugin's own log in uploads.
+				return;
+			}
+		}
+		wp_delete_file( $file );
+	}
+
+	/**
+	 * Delete the old bootstrap once PHP can't still prepend it. A .user.ini
+	 * stays cached for user_ini.cache_ttl seconds, and a prepend file that
+	 * went missing is a fatal error on every request, so until then it stays
+	 * (it does nothing without the old config) and the state carries
+	 * old_bootstrap_until.
+	 *
+	 * @param array $state Loader state.
+	 * @return array The state.
+	 */
+	public static function retire_old_bootstrap( array $state ) {
+		$path = self::old_bootstrap_path();
+		$prev = get_option( self::STATE_OPTION, array() );
+		$wait = is_array( $prev ) && ! empty( $prev['old_bootstrap_until'] ) ? (int) $prev['old_bootstrap_until'] : 0;
+		unset( $state['old_bootstrap_until'] );
+		if ( ! is_file( $path ) || $path === self::bootstrap_path() ) {
+			return $state;
+		}
+		require_once __DIR__ . '/class-perdita-firewall-loader.php';
+		if ( Perdita_Firewall_Loader::may_prepend( $path ) ) {
+			$wait = max( $wait, time() + max( HOUR_IN_SECONDS, (int) ini_get( 'user_ini.cache_ttl' ) ) + 60 );
+		}
+		if ( $wait > time() ) {
+			$state['old_bootstrap_until'] = $wait;
+			return $state;
+		}
+		self::delete_file( $path );
+		return $state;
+	}
+
+	/**
+	 * The deny guards in every folder this class makes.
+	 */
+	const GUARD_FILES = array( 'index.php', '.htaccess', 'web.config' );
+
+	/**
+	 * Delete a folder's guards, and the folder when nothing else is in it.
+	 *
+	 * @param string $folder Path with a trailing slash.
+	 */
+	private static function remove_folder( $folder ) {
+		if ( ! is_dir( $folder ) || array_diff( (array) scandir( $folder ), array( '.', '..' ), self::GUARD_FILES ) ) {
+			return;
+		}
+		foreach ( self::GUARD_FILES as $name ) {
+			self::delete_file( $folder . $name );
+		}
+		@rmdir( $folder ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- an empty folder of ours.
 	}
 
 	/* ---------- compile ---------- */
@@ -472,7 +773,6 @@ class Perdita_Firewall_Config {
 			// wporg-strip:start
 			'ip_blocklist'   => array(),
 			// wporg-strip:end
-			'key'            => $enabled ? self::key() : '',
 			'cf_ranges'      => class_exists( 'Perdita_Client_IP' ) ? Perdita_Client_IP::cloudflare_ranges() : array(),
 			'trust_proxy'    => ! empty( $settings['trust_proxy'] ),
 			'proxy_ranges'   => class_exists( 'Perdita_Client_IP' ) ? Perdita_Client_IP::proxy_ranges() : array(),
@@ -483,6 +783,7 @@ class Perdita_Firewall_Config {
 			'rest_prefix'    => function_exists( 'rest_get_url_prefix' ) ? rest_get_url_prefix() : 'wp-json',
 			'trust_cap'      => sanitize_key( is_string( $settings['fw_trust_roles'] ) && '' !== $settings['fw_trust_roles'] ? $settings['fw_trust_roles'] : 'edit_posts' ),
 			'log_dir'        => self::log_dir(),
+			'trust_dir'      => self::trust_dir(),
 			'disable_xmlrpc' => ! empty( $settings['disable_xmlrpc'] ),
 		);
 		if ( is_multisite() ) {
@@ -578,7 +879,8 @@ class Perdita_Firewall_Config {
 	 * chosen loader in line. With the firewall or the module off, the config
 	 * file goes away and so do the mu-plugin and the prepend block.
 	 *
-	 * On a network's sub-site this writes, deletes, and changes nothing: the
+	 * Every compile also forgets the trust tokens, so a new trust capability
+	 * counts at once. On a network's sub-site this changes nothing: the
 	 * main site's settings alone build the network's firewall.
 	 *
 	 * @return array Loader state, see Perdita_Firewall_Loader::sync(). On a
@@ -597,49 +899,73 @@ class Perdita_Firewall_Config {
 		$settings = self::settings();
 		$core     = get_option( 'perdita_core', array() );
 		$module   = is_array( $core ) && ! empty( $core['modules']['security'] );
-		if ( $module && ! empty( $settings['firewall'] ) ) {
-			self::rotate_key();
-		}
-		$config = self::build( $settings, $module );
+		$writable = $module && ! empty( $settings['firewall'] ) && self::ensure_dir();
+		$config   = self::build( $settings, $module );
 		require_once __DIR__ . '/class-perdita-firewall-loader.php';
 
 		if ( empty( $config['enabled'] ) ) {
-			// Off writes nothing new: no key, no state row, no files.
+			// Off writes nothing new: no state row and no files.
 			self::delete_file( self::config_path() );
-			$state = self::retire_bootstrap( Perdita_Firewall_Loader::sync( 'off', false ) );
-			if ( empty( $state['bootstrap_until'] ) ) {
+			self::forget_trust();
+			self::delete_file( self::old_dir() . 'config.php' );
+			$state = self::retire_old_bootstrap( self::retire_bootstrap( Perdita_Firewall_Loader::sync( 'off', false ) ) );
+			if ( empty( $state['bootstrap_until'] ) && empty( $state['old_bootstrap_until'] ) ) {
 				delete_option( self::STATE_OPTION );
 			} else {
 				update_option( self::STATE_OPTION, $state, false );
 			}
 			return $state;
 		}
-		if ( ! self::ensure_dir() ) {
-			$state = array(
-				'mode'   => (string) $settings['firewall_load'],
-				'result' => 'unwritable',
-				'file'   => self::dir(),
-			);
-			update_option( self::STATE_OPTION, $state, false );
-			return $state;
+		$json       = wp_json_encode( $config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		$unwritable = array(
+			'mode'   => (string) $settings['firewall_load'],
+			'result' => 'unwritable',
+			'file'   => self::dir(),
+		);
+		if ( ! is_string( $json ) || ! $writable ) {
+			update_option( self::STATE_OPTION, $unwritable, false );
+			return $unwritable;
 		}
-		$source = '<?php' . "\n" . '// ' . self::MARKER . ' config. Perdita Core writes this file on every security settings save and overwrites any edits to this file.' . "\n"
-			. "defined( 'ABSPATH' ) || defined( 'PERDITA_FIREWALL_EARLY' ) || exit;\n"
-			. 'return ' . var_export( $config, true ) . ";\n"; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes a PHP array file.
-		$ok   = self::write_atomic( self::config_path(), $source );
+		self::save_store();
+		self::forget_trust();
+		$ok = self::write_atomic( self::config_path(), $json );
+		if ( ! $ok && ! is_file( self::config_path() ) ) {
+			// Nothing to run from the new folder, so an old one keeps running.
+			self::delete_store();
+			update_option( self::STATE_OPTION, $unwritable, false );
+			return $unwritable;
+		}
+		foreach ( (array) glob( self::dir() . 'config-*.json' ) as $file ) {
+			// A copied site brings the other site's config along.
+			if ( basename( (string) $file ) !== basename( self::config_path() ) ) {
+				wp_delete_file( (string) $file );
+			}
+		}
 		$mode = in_array( $settings['firewall_load'], array( 'plugin', 'mu', 'prepend' ), true ) ? $settings['firewall_load'] : 'plugin';
 		// The mu-plugin and the prepend line include the bootstrap. Plugin
 		// mode runs the engine from Core itself and needs no file there.
 		if ( 'plugin' !== $mode ) {
 			self::write_atomic( self::bootstrap_path(), self::bootstrap_source() );
+			clearstatcache( true, self::bootstrap_path() );
 		}
-		$state = Perdita_Firewall_Loader::sync( $mode, self::$allow_server_config );
+		if ( 'plugin' !== $mode && ! is_file( self::bootstrap_path() ) ) {
+			// Never name a missing file in auto_prepend_file: PHP would stop
+			// every request. The loaders stay as they are, and Core runs the
+			// firewall.
+			$state         = $unwritable;
+			$state['file'] = self::bootstrap_path();
+		} else {
+			$state = Perdita_Firewall_Loader::sync( $mode, self::$allow_server_config );
+		}
 		if ( 'plugin' === $mode ) {
 			$state = self::retire_bootstrap( $state );
 		}
 		if ( ! $ok ) {
 			$state['config'] = 'unwritable';
+		} else {
+			self::retire_old_files();
 		}
+		$state = self::retire_old_bootstrap( $state );
 		update_option( self::STATE_OPTION, $state, false );
 		return $state;
 	}
@@ -680,6 +1006,10 @@ class Perdita_Firewall_Config {
 	 */
 	public static function sweep_bootstrap() {
 		$state = get_option( self::STATE_OPTION, array() );
+		if ( is_array( $state ) && ! empty( $state['old_bootstrap_until'] ) && (int) $state['old_bootstrap_until'] <= time() ) {
+			$state = self::retire_old_bootstrap( $state );
+			update_option( self::STATE_OPTION, $state, false );
+		}
 		if ( ! is_array( $state ) || empty( $state['bootstrap_until'] ) || (int) $state['bootstrap_until'] > time() || in_array( isset( $state['mode'] ) ? $state['mode'] : '', array( 'mu', 'prepend' ), true ) ) {
 			return;
 		}
@@ -739,7 +1069,7 @@ class Perdita_Firewall_Config {
 			' *',
 			' * Perdita Core wrote this file and rewrites or removes the file. Perdita runs',
 			' * the firewall from auto_prepend_file or from the must-use plugin, and does',
-			' * nothing when Perdita Core or wp-content/perdita-firewall/config.php is gone.',
+			' * nothing when Perdita Core or the compiled config is gone.',
 			' */',
 			'',
 			'if ( defined( \'PERDITA_FIREWALL_LOADED\' ) ) {',
@@ -775,13 +1105,18 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * Create the firewall folder and its log folder with deny guards.
+	 * Create the firewall's folders with deny guards. PHP can't include a
+	 * bootstrap through a stream wrapper (uploads on object storage), so
+	 * that counts as unwritable.
 	 *
 	 * @return bool
 	 */
 	private static function ensure_dir() {
-		foreach ( array( self::dir(), self::log_dir() ) as $dir ) {
-			if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+		foreach ( array( self::base_dir(), self::dir(), self::log_dir(), self::trust_dir(), trailingslashit( dirname( self::bootstrap_path() ) ) ) as $dir ) {
+			if ( wp_is_stream( $dir ) ) {
+				return false;
+			}
+			if ( ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) || ! wp_is_writable( $dir ) ) {
 				return false;
 			}
 			$guards = array(
@@ -860,52 +1195,54 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * set_logged_in_cookie callback: sign the new session's token.
+	 * wp_login callback: WordPress checked the password, so issue a token.
 	 *
-	 * @param string $cookie     Logged-in cookie.
-	 * @param int    $expire     Cookie expiry for the browser (0 for a session cookie).
-	 * @param int    $expiration Token expiration.
-	 * @param int    $user_id    User id.
-	 * @param string $scheme     Cookie scheme.
-	 * @param string $token      Session token.
+	 * @param string       $login User login (unused).
+	 * @param WP_User|null $user  User.
 	 */
-	public static function on_set_logged_in_cookie( $cookie, $expire, $expiration, $user_id, $scheme = '', $token = '' ) {
-		self::maybe_set_trust_cookie( (int) $user_id, (string) $token );
+	public static function on_login( $login, $user = null ) {
+		unset( $login );
+		if ( $user instanceof WP_User ) {
+			self::revoke_trust( self::cookie_token() );
+			self::issue_trust( (int) $user->ID );
+		}
 	}
 
 	/**
-	 * On init: drop the trust cookie for a visitor who isn't signed in or
-	 * lost the capability, and reissue it (bound to this session's token)
-	 * when it's missing, doesn't verify, or is older than TRUST_RENEW.
+	 * On init, once WordPress knows the user: drop the token of a visitor who
+	 * isn't signed in or lost the capability, extend a token older than
+	 * TRUST_RENEW, and issue one when the browser has none that belongs to
+	 * this user.
 	 */
 	public static function refresh_trust_cookie() {
-		$have = isset( $_COOKIE[ self::cookie_name() ] ) ? sanitize_text_field( wp_unslash( $_COOKIE[ self::cookie_name() ] ) ) : '';
-		if ( ! is_user_logged_in() ) {
-			if ( '' !== $have ) {
-				self::clear_trust_cookie();
-			}
-			return;
-		}
+		$have    = self::cookie_token();
 		$user_id = get_current_user_id();
-		if ( ! user_can( $user_id, self::trust_cap() ) ) {
-			if ( '' !== $have ) {
+		if ( $user_id < 1 || ! user_can( $user_id, self::trust_cap() ) ) {
+			if ( isset( $_COOKIE[ self::cookie_name() ] ) ) {
 				self::clear_trust_cookie();
 			}
-			return;
-		}
-		$token = (string) wp_get_session_token();
-		if ( '' === $token ) {
 			return;
 		}
 		self::load_engine();
-		$now = time();
-		if ( '' !== $have && Perdita_Firewall::verify_trust( $have, self::key(), $now, array( $token ) ) === $user_id ) {
-			$parts = explode( '.', $have );
-			if ( (int) $parts[1] - $now > Perdita_Firewall::TRUST_TTL - Perdita_Firewall::TRUST_RENEW ) {
-				return;
+		$now    = time();
+		$record = Perdita_Firewall::trust_record( self::trust_dir(), $have );
+		if ( $record['user'] === $user_id ) {
+			if ( $record['expires'] - $now <= Perdita_Firewall::TRUST_TTL - Perdita_Firewall::TRUST_RENEW ) {
+				self::write_trust( $have, $user_id );
+				self::send_cookie( $have, $now + self::COOKIE_LIFE );
 			}
+			return;
 		}
-		self::maybe_set_trust_cookie( $user_id, $token );
+		// An API client signs each request on its own and keeps no cookie, so
+		// a token per request would only pile up files.
+		if ( ! $_COOKIE || Perdita_Firewall::has_auth_header( Perdita_Firewall::server_values( $_SERVER ) ) || ( headers_sent() && 'cli' !== PHP_SAPI ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence checks only.
+			return;
+		}
+		if ( '' !== $have && ! wp_is_writable( self::trust_dir() ) ) {
+			return;
+		}
+		self::revoke_trust( $have );
+		self::issue_trust( $user_id );
 	}
 
 	/**
@@ -916,57 +1253,129 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * Set the signed trust cookie, good for TRUST_TTL seconds, when the user
-	 * has the capability. A browser session cookie: the signature carries
-	 * the expiry.
+	 * This request's trust token, or '' when the cookie holds none.
 	 *
-	 * @param int    $user_id User id.
-	 * @param string $token   Session token from the wordpress_logged_in_* cookie.
-	 * @return string The value set, or ''.
+	 * @return string
 	 */
-	public static function maybe_set_trust_cookie( $user_id, $token ) {
-		if ( $user_id < 1 || '' === (string) $token || ! user_can( $user_id, self::trust_cap() ) ) {
-			return '';
-		}
+	private static function cookie_token() {
+		$token = isset( $_COOKIE[ self::cookie_name() ] ) ? sanitize_key( wp_unslash( $_COOKIE[ self::cookie_name() ] ) ) : '';
 		self::load_engine();
-		$value = Perdita_Firewall::trust_value( $user_id, time() + Perdita_Firewall::TRUST_TTL, self::key(), (string) $token );
-		$_COOKIE[ self::cookie_name() ] = $value;
-		if ( ! headers_sent() ) {
-			setcookie(
-				self::cookie_name(),
-				$value,
-				array(
-					'expires'  => 0,
-					'path'     => defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/',
-					'domain'   => defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '',
-					'secure'   => is_ssl(),
-					'httponly' => true,
-					'samesite' => 'Lax',
-				)
-			);
-		}
-		return $value;
+		return Perdita_Firewall::is_token( $token ) ? $token : '';
 	}
 
 	/**
-	 * Remove the trust cookie (logout, lost capability).
+	 * Store a token's user and expiry, TRUST_TTL seconds out.
+	 *
+	 * @param string $token   Token.
+	 * @param int    $user_id User id.
+	 * @return bool
+	 */
+	private static function write_trust( $token, $user_id ) {
+		self::load_engine();
+		return self::write_atomic(
+			Perdita_Firewall::trust_file( self::trust_dir(), $token ),
+			(string) wp_json_encode(
+				array(
+					'user'    => (int) $user_id,
+					'expires' => time() + Perdita_Firewall::TRUST_TTL,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Issue a trust token to a user WordPress authenticated, when the user
+	 * has the capability: random bytes in the browser's cookie, and a file
+	 * named for their SHA-256 on the server, which has the expiry. When the
+	 * server can't store the file, the browser still gets the cookie: it
+	 * verifies nothing, and it tells the engine to ask WordPress who this is
+	 * before it answers a block.
+	 *
+	 * @param int $user_id User id.
+	 * @return string The token, or '' when the server stored none.
+	 */
+	public static function issue_trust( $user_id ) {
+		if ( $user_id < 1 || ! user_can( $user_id, self::trust_cap() ) ) {
+			return '';
+		}
+		$token  = bin2hex( random_bytes( 32 ) );
+		$stored = is_dir( self::trust_dir() ) && self::sweep_trust() < self::TRUST_MAX && self::write_trust( $token, $user_id );
+		$_COOKIE[ self::cookie_name() ] = $token;
+		self::send_cookie( $token, time() + self::COOKIE_LIFE );
+		return $stored ? $token : '';
+	}
+
+	/**
+	 * Delete one token's file.
+	 *
+	 * @param string $token Token, or ''.
+	 */
+	public static function revoke_trust( $token ) {
+		self::load_engine();
+		if ( Perdita_Firewall::is_token( $token ) ) {
+			self::delete_file( Perdita_Firewall::trust_file( self::trust_dir(), $token ) );
+		}
+	}
+
+	/**
+	 * Delete the files of tokens that expired.
+	 *
+	 * @return int Files left.
+	 */
+	private static function sweep_trust() {
+		$left = 0;
+		foreach ( (array) glob( self::trust_dir() . '*.json' ) as $file ) {
+			// WordPress rewrites the file each time it extends a token.
+			if ( (int) @filemtime( $file ) < time() - Perdita_Firewall::TRUST_TTL - 60 ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- another request may delete it first.
+				wp_delete_file( $file );
+			} else {
+				++$left;
+			}
+		}
+		return $left;
+	}
+
+	/**
+	 * Delete every token. Each user who still qualifies gets a new one from
+	 * init.
+	 */
+	public static function forget_trust() {
+		foreach ( (array) glob( self::trust_dir() . '*.json' ) as $file ) {
+			wp_delete_file( (string) $file );
+		}
+	}
+
+	/**
+	 * Send the trust cookie.
+	 *
+	 * @param string $value   Value.
+	 * @param int    $expires Unix time.
+	 */
+	private static function send_cookie( $value, $expires ) {
+		if ( headers_sent() ) {
+			return;
+		}
+		setcookie(
+			self::cookie_name(),
+			$value,
+			array(
+				'expires'  => $expires,
+				'path'     => defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/',
+				'domain'   => defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '',
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			)
+		);
+	}
+
+	/**
+	 * Remove the trust token and its cookie (logout, lost capability).
 	 */
 	public static function clear_trust_cookie() {
+		self::revoke_trust( self::cookie_token() );
 		unset( $_COOKIE[ self::cookie_name() ] );
-		if ( ! headers_sent() ) {
-			setcookie(
-				self::cookie_name(),
-				' ',
-				array(
-					'expires'  => time() - YEAR_IN_SECONDS,
-					'path'     => defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/',
-					'domain'   => defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '',
-					'secure'   => is_ssl(),
-					'httponly' => true,
-					'samesite' => 'Lax',
-				)
-			);
-		}
+		self::send_cookie( ' ', time() - YEAR_IN_SECONDS );
 	}
 
 	/* ---------- log ---------- */
@@ -978,12 +1387,9 @@ class Perdita_Firewall_Config {
 	 * @return array[]
 	 */
 	public static function recent( $limit = 50 ) {
-		$files = glob( self::log_dir() . '*.log.php' );
-		if ( ! $files ) {
-			return array();
-		}
-		rsort( $files );
-		$out = array();
+		self::load_engine();
+		$files = array_reverse( Perdita_Firewall::log_files( self::log_dir() ) );
+		$out   = array();
 		foreach ( $files as $file ) {
 			$lines = file( $file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES );
 			if ( ! $lines ) {
@@ -1109,7 +1515,13 @@ class Perdita_Firewall_Config {
 		if ( ! empty( $state['bootstrap_until'] ) ) {
 			update_option( self::STATE_OPTION, $state, false );
 		}
+		$state = self::retire_old_bootstrap( $state );
+		if ( ! empty( $state['old_bootstrap_until'] ) ) {
+			update_option( self::STATE_OPTION, $state, false );
+		}
 		self::delete_file( self::config_path() );
+		self::delete_file( self::old_dir() . 'config.php' );
+		self::forget_trust();
 		self::teardown_security();
 	}
 
@@ -1149,17 +1561,12 @@ class Perdita_Firewall_Config {
 			delete_option( self::STATE_OPTION );
 			return;
 		}
-		$dir = self::dir();
-		foreach ( (array) glob( self::log_dir() . '*.log.php' ) as $file ) {
+		self::load_engine();
+		foreach ( array_merge( Perdita_Firewall::log_files( self::log_dir() ), (array) glob( self::dir() . 'config-*.json' ), (array) glob( self::old_dir() . 'log/*.log.php' ) ) as $file ) {
 			wp_delete_file( (string) $file );
 		}
-		foreach ( array( self::log_dir(), $dir ) as $folder ) {
-			foreach ( array( 'index.php', '.htaccess', 'web.config', 'config.php' ) as $name ) {
-				self::delete_file( $folder . $name );
-			}
-			if ( is_dir( $folder ) ) {
-				@rmdir( $folder ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- only empties out; a folder with other files stays.
-			}
+		foreach ( array( self::log_dir(), self::trust_dir(), self::dir(), self::old_dir() . 'log/', self::old_dir() ) as $folder ) {
+			self::remove_folder( $folder );
 		}
 		require_once __DIR__ . '/class-perdita-firewall-loader.php';
 		if ( Perdita_Firewall_Loader::bootstrap_still_needed() ) {
@@ -1169,8 +1576,15 @@ class Perdita_Firewall_Config {
 			self::write_atomic( self::bootstrap_path(), self::bootstrap_source() );
 		} else {
 			self::delete_file( self::bootstrap_path() );
+			self::remove_folder( trailingslashit( dirname( self::bootstrap_path() ) ) );
+			self::remove_folder( self::base_dir() );
+		}
+		if ( ! Perdita_Firewall_Loader::may_prepend( self::old_bootstrap_path() ) ) {
+			self::delete_file( self::old_bootstrap_path() );
 		}
 		delete_option( self::KEY_OPTION );
 		delete_option( self::STATE_OPTION );
+		delete_option( self::UPGRADE_LOCK );
+		self::delete_store();
 	}
 }

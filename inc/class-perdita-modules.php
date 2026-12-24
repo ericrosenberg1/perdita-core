@@ -146,9 +146,11 @@ class Perdita_Modules {
 		if ( null !== $stored ) {
 			return $stored;
 		}
-		if ( array_key_exists( 'directory_default', $this->registry[ $id ] ) && Perdita_Core::is_directory_build() ) {
-			return (bool) $this->registry[ $id ]['directory_default'];
+		// wporg-strip:start
+		if ( array_key_exists( 'self_hosted_default', $this->registry[ $id ] ) && ! Perdita_Core::is_directory_build() ) {
+			return (bool) $this->registry[ $id ]['self_hosted_default'];
 		}
+		// wporg-strip:end
 		return (bool) $this->registry[ $id ]['default'];
 	}
 

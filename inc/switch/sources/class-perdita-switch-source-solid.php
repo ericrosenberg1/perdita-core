@@ -103,19 +103,19 @@ class Perdita_Switch_Source_Solid extends Perdita_Switch_Security_Source {
 
 		$bans = self::count_rows( self::table( array( 'itsec_bans' ) ) );
 		if ( $bans ) {
-			$this->pro_row( 'blocklist', __( 'Ban Users, banned IPs', 'perdita-core' ), $bans );
+			$this->unmatched_row( 'blocklist', __( 'Ban Users, banned IPs', 'perdita-core' ), $bans );
 		}
 		if ( ! empty( $bu['agent_list'] ) ) {
-			$this->pro_row( 'rules', __( 'Banned user agents', 'perdita-core' ), $bu['agent_list'] );
+			$this->unmatched_row( 'rules', __( 'Banned user agents', 'perdita-core' ), $bu['agent_list'] );
 		}
 		if ( self::active( 'hide-backend' ) && ! empty( $s['hide-backend']['enabled'] ) ) {
-			$this->pro_row( 'login_url', __( 'Hide Backend', 'perdita-core' ), isset( $s['hide-backend']['slug'] ) ? $s['hide-backend']['slug'] : '' );
+			$this->unmatched_row( 'login_url', __( 'Hide Backend', 'perdita-core' ), isset( $s['hide-backend']['slug'] ) ? $s['hide-backend']['slug'] : '' );
 		}
 		if ( self::active( 'two-factor' ) ) {
-			$this->pro_row( '2fa', __( 'Two-Factor Authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-Factor Authentication', 'perdita-core' ), true );
 		}
 		if ( ! empty( $s['password-requirements']['enabled_requirements']['hibp'] ) ) {
-			$this->pro_row( 'breach', __( 'Refuse compromised passwords', 'perdita-core' ), true );
+			$this->unmatched_row( 'breach', __( 'Refuse compromised passwords', 'perdita-core' ), true );
 		}
 		if ( isset( $wt['valid_user_login_type'] ) && 'both' !== $wt['valid_user_login_type'] ) {
 			$this->unsupported( __( 'Login with username or email', 'perdita-core' ), $wt['valid_user_login_type'], __( 'WordPress lets people log in with either, and Perdita leaves that alone.', 'perdita-core' ) );

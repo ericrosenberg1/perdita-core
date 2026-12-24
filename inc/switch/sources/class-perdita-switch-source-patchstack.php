@@ -91,16 +91,16 @@ class Perdita_Switch_Source_Patchstack extends Perdita_Switch_Security_Source {
 		}
 		$block = self::items( get_option( 'patchstack_ip_block_list', '' ) );
 		if ( $block ) {
-			$this->pro_row( 'blocklist', __( 'IP block list', 'perdita-core' ), count( $block ) );
+			$this->unmatched_row( 'blocklist', __( 'IP block list', 'perdita-core' ), count( $block ) );
 		}
 		if ( $flag( 'login_2fa', 0 ) ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
 		}
 		if ( $flag( 'mv_wp_login', 0 ) ) {
-			$this->pro_row( 'login_url', __( 'Hide the login URL', 'perdita-core' ), get_option( 'patchstack_rename_wp_login', '' ) );
+			$this->unmatched_row( 'login_url', __( 'Hide the login URL', 'perdita-core' ), get_option( 'patchstack_rename_wp_login', '' ) );
 		}
 		if ( $flag( 'activity_log_is_enabled', 1 ) ) {
-			$this->pro_row( 'audit', __( 'Activity log', 'perdita-core' ), true );
+			$this->unmatched_row( 'audit', __( 'Activity log', 'perdita-core' ), true );
 		}
 		if ( $flag( 'basic_firewall', 0 ) ) {
 			$this->unsupported( __( 'Basic firewall', 'perdita-core' ), true, __( 'Patchstack runs virtual patches per vulnerability in its firewall, and Perdita doesn\'t copy them. You can turn on Perdita\'s own firewall on Perdita, Security.', 'perdita-core' ) );
