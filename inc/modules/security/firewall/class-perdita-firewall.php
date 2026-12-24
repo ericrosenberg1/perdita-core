@@ -20,21 +20,22 @@
  * validated copies (strings and arrays only) with the bytes unchanged, and
  * leaves out every WordPress sign-in cookie, the Cookie header, and the
  * value of an Authorization header. The rules only match against those
- * copies. An extension gets clean_request()'s sanitized copy, and every log
- * field goes through log_text().
+ * copies. An extension gets clean_request()'s sanitized copy, without the
+ * value of anything named like a password, nonce, key, token, or session.
+ * The log gets the address, method, URL, user agent, and up to 120 bytes
+ * around a match, each through log_text(), with the same values withheld.
  *
  * Deferred verdicts: a content block (sqli, xss, traversal, rfi, php_upload,
- * anomaly) on a request that carries this plugin's own trust cookie, but one
- * that no longer verifies, isn't answered before WordPress loads. A request
- * with an Authorization header (application passwords) defers the same way.
- * boot() keeps the verdict
- * and settles it once WordPress knows the user: on rest_authentication_errors
- * for a REST request (application passwords resolve only there), on
- * xmlrpc_call for XML-RPC (after its own login), and on init for the rest. A
- * user with the trust capability gets through, and anyone else gets the
- * same 403 and the same log line. Before WordPress (auto_prepend_file), only
- * a request for one of WordPress's own entry points defers, so a direct hit
- * on a plugin file still blocks at once. Monitor mode never defers.
+ * anomaly) on a request with a well-formed trust cookie that no longer
+ * verifies isn't answered before WordPress loads. A request with an
+ * Authorization header (application passwords) defers the same way. boot()
+ * keeps the verdict and settles it first thing on init, whatever the URL
+ * says. Plugins have loaded by then, so code a plugin runs earlier (on
+ * plugins_loaded) runs first. A user with the trust capability gets
+ * through, and anyone else gets the same 403 and the same log line. Before
+ * WordPress (auto_prepend_file), only a request for one of WordPress's own
+ * entry points defers, so a direct hit on a plugin file still blocks at
+ * once. Monitor mode never defers.
  *
  * Built-in exclusions (always on, see builtin_exclusions()): the search
  * parameter s, and the comment field on wp-comments-post.php, skip the
@@ -109,13 +110,6 @@ class Perdita_Firewall {
 	const LEAN_CAP = 4096;
 
 	/**
-	 * rest_authentication_errors priority for a REST request's deferred
-	 * verdict: after WordPress's application password (90) and cookie
-	 * nonce (100) checks, so the user is the one the REST API will use.
-	 */
-	const REST_SETTLE_PRIORITY = 101;
-
-	/**
 	 * Extensions the engine runs per request, at most.
 	 */
 	const EXTENSION_MAX = 10;
@@ -178,7 +172,7 @@ class Perdita_Firewall {
 	/**
 	 * Hook priority on init for settling a deferred verdict.
 	 */
-	const SETTLE_PRIORITY = -100000;
+	const SETTLE_PRIORITY = PHP_INT_MIN;
 
 	/**
 	 * Characters that can't start an attack on their own. A value made only of
@@ -524,12 +518,54 @@ class Perdita_Firewall {
 				continue;
 			}
 			if ( in_array( $key, self::CREDENTIAL_KEYS, true ) || 'HTTP_PROXY_AUTHORIZATION' === $key ) {
-				$out[ $key ] = '' === (string) $value ? '' : '(withheld)';
+				$out[ $key ] = '' === (string) $value ? '' : self::WITHHELD;
 			} elseif ( 0 === strpos( $key, 'HTTP_' ) || in_array( $key, self::SERVER_KEYS, true ) ) {
 				$out[ $key ] = (string) $value;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * What stands in for a value nobody after the built-in rules may see.
+	 */
+	const WITHHELD = '(withheld)';
+
+	/**
+	 * Names whose value is a secret: passwords, nonces, keys, tokens,
+	 * sessions, one-time codes, and card numbers, as a parameter, a header,
+	 * or a cookie.
+	 */
+	const SECRET_NAMES = '/pass(?:word|wd|phrase|code)|^pass\d?(?:-text)?$|pwd|nonce|token|secret|api[-_]?key|auth(?!or)|(?:^|[-_])sess|sess(?:ion|id)|csrf|xsrf|(?:^|[-_])otp(?:$|[-_])|^(?:rp[-_])?key$|^sid$|(?:card|cc)[-_]?num|cvc|cvv/i';
+
+	/**
+	 * Whether a parameter, header, or cookie name says its value is a secret.
+	 *
+	 * @param mixed $name Name.
+	 * @return bool
+	 */
+	public static function secret_name( $name ) {
+		return 1 === preg_match( self::SECRET_NAMES, preg_replace( '/^HTTP_(?:X_)?/', '', trim( rawurldecode( (string) $name ) ) ) );
+	}
+
+	/**
+	 * Text with the value of each secret name=value pair withheld: a URL, or
+	 * a form a script sent as one string.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function withhold_pairs( $text ) {
+		if ( false === strpos( $text, '=' ) ) {
+			return $text;
+		}
+		return (string) preg_replace_callback(
+			'/(^|[?&;])([^=&?;#\s]{1,200})=([^&#\s]*)/',
+			static function ( $m ) {
+				return self::secret_name( $m[2] ) ? $m[1] . $m[2] . '=' . self::WITHHELD : $m[0];
+			},
+			$text
+		);
 	}
 
 	/**
@@ -550,12 +586,13 @@ class Perdita_Firewall {
 		if ( function_exists( 'mb_check_encoding' ) && ! mb_check_encoding( $text, 'UTF-8' ) ) {
 			$text = (string) mb_convert_encoding( $text, 'UTF-8', 'UTF-8' );
 		}
-		return (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text );
+		return self::withhold_pairs( (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text ) );
 	}
 
 	/**
-	 * clean_text() over nested values, names included. PHP itself bounds how
-	 * deep and how many (max_input_nesting_level and max_input_vars).
+	 * clean_text() over nested values, names included, with the value of a
+	 * secret withheld. PHP itself bounds how deep and how many
+	 * (max_input_nesting_level and max_input_vars).
 	 *
 	 * @param array $values Values.
 	 * @return array
@@ -564,7 +601,11 @@ class Perdita_Firewall {
 		$out = array();
 		foreach ( $values as $name => $value ) {
 			$name         = is_int( $name ) ? $name : self::clean_text( $name );
-			$out[ $name ] = is_array( $value ) ? self::clean_values( $value ) : self::clean_text( $value );
+			if ( ! is_int( $name ) && self::secret_name( $name ) ) {
+				$out[ $name ] = self::WITHHELD;
+			} else {
+				$out[ $name ] = is_array( $value ) ? self::clean_values( $value ) : self::clean_text( $value );
+			}
 		}
 		return $out;
 	}
@@ -601,9 +642,10 @@ class Perdita_Firewall {
 	const DEFERRABLE = array( 'sqli', 'xss', 'traversal', 'rfi', 'php_upload', 'anomaly' );
 
 	/**
-	 * Whether a block should wait for init: a content block, a trust cookie
-	 * that no longer verifies (WordPress may still know this visitor), and
-	 * (before WordPress) a request for a WordPress entry point.
+	 * Whether a block should wait for init: a content block, a well-formed
+	 * trust cookie that no longer verifies or an Authorization header
+	 * (WordPress may know this visitor), and (before WordPress) a request for
+	 * a WordPress entry point.
 	 *
 	 * @param array  $verdict Verdict from run().
 	 * @param array  $config  Config.
@@ -616,7 +658,7 @@ class Perdita_Firewall {
 		if ( 'block' !== $verdict['action'] || ! empty( $verdict['trusted'] ) || ! in_array( $verdict['category'], self::DEFERRABLE, true ) ) {
 			return false;
 		}
-		if ( empty( $cookie[ self::TRUST_COOKIE ] ) && ! self::has_auth_header( $server ) ) {
+		if ( ! self::is_token( isset( $cookie[ self::TRUST_COOKIE ] ) ? $cookie[ self::TRUST_COOKIE ] : '' ) && ! self::has_auth_header( $server ) ) {
 			return false;
 		}
 		return 'prepend' !== $loader || self::entry_point( $config, $server );
@@ -636,29 +678,6 @@ class Perdita_Firewall {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Where a deferred verdict settles: 'rest', 'xmlrpc', or 'init'.
-	 *
-	 * @param array $config Config.
-	 * @param array $server $_SERVER.
-	 * @return string
-	 */
-	public static function settle_point( array $config, array $server ) {
-		$script = isset( $server['SCRIPT_FILENAME'] ) ? str_replace( '\\', '/', (string) $server['SCRIPT_FILENAME'] ) : '';
-		if ( '/xmlrpc.php' === substr( $script, -11 ) || defined( 'XMLRPC_REQUEST' ) ) {
-			return 'xmlrpc';
-		}
-		$uri = isset( $server['REQUEST_URI'] ) ? (string) $server['REQUEST_URI'] : '';
-		$q   = isset( $server['QUERY_STRING'] ) ? (string) $server['QUERY_STRING'] : '';
-		if ( preg_match( '~(?:^|&)rest_route=~', $q ) || false !== strpos( $uri, '?rest_route=' ) || false !== strpos( $uri, '&rest_route=' ) ) {
-			return 'rest';
-		}
-		$prefix = isset( $config['rest_prefix'] ) && '' !== (string) $config['rest_prefix'] ? trim( (string) $config['rest_prefix'], '/' ) : 'wp-json';
-		$qpos   = strpos( $uri, '?' );
-		$path   = strtolower( false === $qpos ? $uri : substr( $uri, 0, $qpos ) );
-		return preg_match( '~/' . preg_quote( strtolower( $prefix ), '~' ) . '(?:/|$)~', $path ) ? 'rest' : 'init';
 	}
 
 	/**
@@ -693,7 +712,11 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * Keep a verdict for init. Hooks settle() through the plugin API when
+	 * Keep a verdict for init. Every request settles there, before the
+	 * handlers of admin-ajax.php, admin-post.php, the REST API, XML-RPC, and
+	 * any plugin that works on init or later. Until then a buffer keeps what
+	 * the request prints, so a request that ends early can still get the 403. Nothing the visitor sends picks a later
+	 * point. Hooks settle() through the plugin API when
 	 * WordPress's plugin API is loaded, or through the global $wp_filter
 	 * array WordPress builds its hooks from when it isn't yet.
 	 *
@@ -707,22 +730,13 @@ class Perdita_Firewall {
 			'config'  => $config,
 			'verdict' => $verdict,
 			'server'  => $server,
+			'buffer'  => ob_start() ? ob_get_level() : 0,
 		);
-		$point = self::settle_point( $config, $server );
-		if ( 'rest' === $point ) {
-			// The REST API resolves application passwords during dispatch,
-			// after init. 'wp' catches a request that turned out not to be REST.
-			self::hook( 'rest_authentication_errors', array( __CLASS__, 'settle_rest' ), self::REST_SETTLE_PRIORITY, 1 );
-			self::hook( 'wp', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
-		} elseif ( 'xmlrpc' === $point ) {
-			// XML-RPC logs the user in inside each method, then fires
-			// xmlrpc_call. A user already known at init passes there.
-			self::hook( 'init', array( __CLASS__, 'settle_if_trusted' ), self::SETTLE_PRIORITY, 0 );
-			self::hook( 'xmlrpc_call', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
-		} else {
-			self::hook( 'init', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
-		}
-		self::$pending['point'] = $point;
+		self::hook( 'init', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
+		// WordPress flushes every buffer on its own shutdown hook, so this one
+		// goes first there. The PHP function covers a request that ends before
+		// WordPress has hooks.
+		self::hook( 'shutdown', array( __CLASS__, 'settle_at_shutdown' ), self::SETTLE_PRIORITY, 0 );
 		register_shutdown_function( array( __CLASS__, 'settle_at_shutdown' ) );
 	}
 
@@ -761,35 +775,30 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * rest_authentication_errors callback: settle, and pass the value on.
-	 *
-	 * @param mixed $errors The filtered value.
-	 * @return mixed
-	 */
-	public static function settle_rest( $errors ) {
-		self::settle();
-		return $errors;
-	}
-
-	/**
-	 * XML-RPC init callback: let a user WordPress already knows through, and
-	 * leave anyone else for xmlrpc_call.
-	 */
-	public static function settle_if_trusted() {
-		if ( null !== self::$pending && self::can_trust( self::$pending['config'] ) ) {
-			self::resolve_pending( true );
-		}
-	}
-
-	/**
-	 * Whether the current WordPress user has the trust capability.
+	 * Whether this visitor has the trust capability: the user WordPress
+	 * knows on init, or the owner of the application password that came with
+	 * the request. WordPress looks at one only once the REST API starts,
+	 * after init, so this asks WordPress's own check early. That check reads
+	 * and verifies the password, never this class.
 	 *
 	 * @param array $config Config.
 	 * @return bool
 	 */
 	private static function can_trust( array $config ) {
 		$cap = isset( $config['trust_cap'] ) && is_string( $config['trust_cap'] ) && '' !== $config['trust_cap'] ? $config['trust_cap'] : 'edit_posts';
-		return function_exists( 'current_user_can' ) && current_user_can( $cap );
+		if ( ! function_exists( 'current_user_can' ) ) {
+			return false;
+		}
+		if ( current_user_can( $cap ) ) {
+			return true;
+		}
+		if ( ! function_exists( 'wp_validate_application_password' ) ) {
+			return false;
+		}
+		add_filter( 'application_password_is_api_request', '__return_true', 99 );
+		$user_id = (int) wp_validate_application_password( false );
+		remove_filter( 'application_password_is_api_request', '__return_true', 99 );
+		return $user_id > 0 && user_can( $user_id, $cap );
 	}
 
 	/**
@@ -808,6 +817,10 @@ class Perdita_Firewall {
 		$verdict       = $pending['verdict'];
 		if ( null === $can ) {
 			$can = self::can_trust( $config );
+		}
+		if ( $pending['buffer'] > 0 && ob_get_level() === $pending['buffer'] ) {
+			// Code that opened a buffer inside this one still needs it.
+			$can ? ob_end_flush() : ob_end_clean();
 		}
 		if ( $can ) {
 			$verdict['action']  = 'allow';
@@ -833,15 +846,25 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * Shutdown fallback: a kept verdict init never settled (the request
-	 * ended before init) still gets its log line.
+	 * Shutdown fallback for a request that ended before init: the visitor
+	 * gets the 403 in place of whatever the request printed, when nothing
+	 * went out yet. Some of WordPress ran by then, so the log calls the entry
+	 * 'monitor' (matched, not stopped), never 'block'.
 	 */
 	public static function settle_at_shutdown() {
 		if ( null === self::$pending ) {
 			return;
 		}
 		self::$pending['verdict']['notes'][] = 'unsettled';
-		self::resolve_pending( false );
+		self::$pending['verdict']['action']  = 'monitor';
+		$verdict                             = self::resolve_pending( false );
+		if ( headers_sent() ) {
+			return;
+		}
+		while ( ob_get_level() > 0 && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a server's own buffer may refuse.
+			continue;
+		}
+		self::respond( $verdict );
 	}
 
 	/**
@@ -1896,7 +1919,9 @@ class Perdita_Firewall {
 	 * with the request), and block_action (block, or monitor in monitor
 	 * mode). clean_request() sanitized all of them: valid UTF-8 text with no
 	 * control characters, no WordPress sign-in or post password cookie, no
-	 * Cookie header, and '(withheld)' in place of a credential. The built-in
+	 * Cookie header, and '(withheld)' in place of a credential and of any
+	 * value whose name matches SECRET_NAMES (passwords, nonces, keys, tokens,
+	 * and sessions), in the URL and referrer as well. The built-in
 	 * rules still inspect the original bytes, after the extensions. An
 	 * evaluator
 	 * returns null to let the engine go on, or a verdict array to end the
@@ -2437,6 +2462,23 @@ class Perdita_Firewall {
 	}
 
 	/**
+	 * A log line's excerpt: up to 120 bytes around the match, or a fixed
+	 * marker when the field's name says its value is a secret.
+	 *
+	 * @param array $verdict Verdict.
+	 * @return string
+	 */
+	public static function log_match( array $verdict ) {
+		$name = (string) preg_replace( '/^[a-z]+:/', '', (string) $verdict['field'] );
+		foreach ( preg_split( '/[.\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+			if ( self::secret_name( $part ) ) {
+				return self::WITHHELD;
+			}
+		}
+		return self::log_text( self::withhold_pairs( (string) $verdict['match'] ), 120 );
+	}
+
+	/**
 	 * A log line's field name, such as 'query:s' or 'json:user.name': the
 	 * source, a colon, and a parameter name kept to letters, digits, and
 	 * _ - . [ ], 100 bytes at most.
@@ -2502,10 +2544,10 @@ class Perdita_Firewall {
 			'rule'     => self::log_text( $verdict['rule'], 64 ),
 			'category' => self::log_text( $verdict['category'], 32 ),
 			'field'    => self::log_field( $verdict['field'] ),
-			'match'    => self::log_text( $verdict['match'], 120 ),
+			'match'    => self::log_match( $verdict ),
 			'ip'       => self::log_text( $verdict['ip'], 45 ),
 			'method'   => isset( $server['REQUEST_METHOD'] ) ? strtoupper( (string) preg_replace( '/[^A-Za-z]/', '', substr( (string) $server['REQUEST_METHOD'], 0, 10 ) ) ) : '',
-			'uri'      => isset( $server['REQUEST_URI'] ) ? self::log_text( $server['REQUEST_URI'], 500 ) : '',
+			'uri'      => isset( $server['REQUEST_URI'] ) ? self::log_text( self::withhold_pairs( (string) $server['REQUEST_URI'] ), 500 ) : '',
 			'ua'       => isset( $server['HTTP_USER_AGENT'] ) ? self::log_text( $server['HTTP_USER_AGENT'], 300 ) : '',
 			'logged'   => array_map(
 				function ( $id ) {

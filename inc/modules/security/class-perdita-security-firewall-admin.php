@@ -85,6 +85,10 @@ class Perdita_Security_Firewall_Admin {
 		) . '</p>';
 		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config, so visitors can\'t download files from Perdita\'s folder:', 'perdita-core' ) . '</p>';
 		echo '<p><code>' . esc_html( Perdita_Firewall_Config::nginx_rule() ) . '</code></p>';
+		if ( Perdita_Firewall_Config::uploads_are_remote() ) {
+			/* translators: %s: a folder path */
+			echo '<p class="description">' . sprintf( esc_html__( 'You keep your uploads on remote storage, and the firewall needs a folder on your server\'s own disk. Perdita keeps the firewall\'s settings and log in %s instead.', 'perdita-core' ), '<code>' . esc_html( Perdita_Firewall_Config::dir() ) . '</code>' ) . '</p>';
+		}
 		echo '<table class="form-table" role="presentation"><tbody>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Firewall', 'perdita-core' ) . '</th><td><label><input type="checkbox" name="firewall" value="1"' . checked( ! empty( $s['firewall'] ), true, false ) . ' /> ' . esc_html__( 'Turn on the firewall', 'perdita-core' ) . '</label></td></tr>';
@@ -100,7 +104,7 @@ class Perdita_Security_Firewall_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'Loader', 'perdita-core' ) . '</th><td><fieldset>';
 		foreach ( array(
-			'plugin'  => __( 'Plugin: Perdita Core runs the firewall as it loads (Perdita writes no files)', 'perdita-core' ),
+			'plugin'  => __( 'Plugin: Perdita Core runs the firewall as it loads (writes no loader file)', 'perdita-core' ),
 			'mu'      => __( 'Must-use plugin: Perdita runs the firewall before every other plugin (writes wp-content/mu-plugins/0-perdita-firewall.php)', 'perdita-core' ),
 			'prepend' => __( 'Before WordPress: PHP runs the firewall first through auto_prepend_file (writes a marked block in .user.ini or .htaccess)', 'perdita-core' ),
 		) as $value => $label ) {

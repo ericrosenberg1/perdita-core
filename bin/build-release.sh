@@ -307,6 +307,26 @@ PY
 	hits="$(grep -rnE "directory_build|self_hosted|[Ss]elf-hosted (build|copy|source)|directory build|opt_out|OPT_OUT|session_tokens|wp_get_session_token|set_logged_in_cookie|\\b(LOGGED_IN|SECURE_AUTH|AUTH|NONCE)_(KEY|SALT|COOKIE)\\b|wp_hash\\(|wp_salt\\(|<\\?php exit" "$work/$slug" --include='*.php' --include='*.js' | grep -v "$slug/inc/class-perdita-crypto.php:" || true)"
 	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree still holds a build check, an opt-out model, or an authentication secret"; }
 	ok "--wporg: no build check, opt-out model, session token, or authentication secret"
+	# The same for a comment that hints at a cut-down copy, with line breaks
+	# and comment stars folded, since a phrase can sit across two lines. And
+	# no variable a stripped region leaves behind, set and never filled.
+	hits="$(python3 - "$work/$slug" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+phrase = re.compile(r"(?i)\b(?:directory|this|another|other|wordpress\.org|wporg|free|full|self[- ]hosted) build\b|\boutside the directory\b|\bupdate manifest\b|\bself[- ]hosted (?:copy|source|updates?|version)\b|\b(?:those|these|that|this) (?:are|is) (?:in )?pro\b|\bpro-only\b|\bonly (?:in|with) (?:perdita )?pro\b|\bstripped (?:from|out of) (?:the|this) (?:zip|build|copy)\b|\$(?:absent_pro|pro_state|pro_labels)\b|\$locked\s*= array\(|\$pro = ''")
+for base, _, names in os.walk(root):
+    for name in names:
+        if not name.endswith(('.php', '.js', '.css', '.txt')):
+            continue
+        path = os.path.join(base, name)
+        text = open(path, encoding='utf-8', errors='replace').read()
+        flat = re.sub(r'[ \t]*\r?\n[ \t]*(?:\*(?!/)|//|#)?[ \t]*', ' ', text)
+        for m in phrase.finditer(flat):
+            print(os.path.relpath(path, root) + ': ...' + flat[max(0, m.start() - 50):m.end() + 50] + '...')
+PY
+)" || die "--wporg: the folded comment check didn't run"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed 's/^/    /' >&2; die "--wporg: a comment or a leftover variable hints at a cut-down build"; }
+	ok "--wporg: no hint of another build, line breaks folded"
 	# Every JS file still parses once its regions are gone.
 	if command -v node >/dev/null 2>&1; then
 		n=0

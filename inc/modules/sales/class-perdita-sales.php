@@ -29,8 +29,7 @@
  * database dump alone does not reveal them.
  *
  * Scope: one gateway (Stripe hosted Checkout, which keeps card data off-site so
- * there is no PCI card handling here), no subscriptions, coupons, or variable
- * products. Those are Pro.
+ * there is no PCI card handling here), for one-time purchases.
  *
  * @package Perdita_Core
  */

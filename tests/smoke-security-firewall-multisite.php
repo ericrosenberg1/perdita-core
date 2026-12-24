@@ -134,6 +134,10 @@ $pfms_filters = array(
 	'perdita_firewall_base_dir'       => function () use ( $pfms_tmp ) {
 		return $pfms_tmp . 'uploads/perdita-core/';
 	},
+	'perdita_firewall_sapi'           => function () {
+		// A web request. The command line leaves a site's first compile to one.
+		return 'cli-server';
+	},
 	'perdita_firewall_old_dir'        => function () use ( $pfms_tmp ) {
 		return $pfms_tmp . 'content/perdita-firewall/';
 	},

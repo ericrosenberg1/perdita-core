@@ -425,6 +425,192 @@ $__r3_put = static function ( $value ) {
 $__r3_put( array_merge( $__r3_st, array( 'root' => '/some/other/site/wp-content' ) ) );
 $ok( $__r3_st && array() === Perdita_Firewall_Config::store() && '' === Perdita_Firewall_Config::active_config(), 'review 3 upgrade: a site copied to another folder ignores the stored folder and compiles its own' );
 
+/* ---------- the re-review of 0.19.44 ---------- */
+
+// The command line leaves the move to a web request.
+$__r3_store();
+$__r3_plant();
+$__r3_ini_old = (string) file_get_contents( $__r3_ini );
+$__r3_sapi    = 'cli';
+Perdita_Firewall_Config::upgrade();
+$__r3_st = Perdita_Firewall_Config::compile();
+$ok( 'next_request' === $__r3_st['result'] && $__r3_old . 'config.php' === Perdita_Firewall_Config::active_config() && array() === Perdita_Firewall_Config::store() && $__r3_ini_old === file_get_contents( $__r3_ini ) && is_file( $__r3_oldb ), 're-review 3: WP-CLI moves nothing, so a prepend site keeps the config, the bootstrap, and the .user.ini line that work' );
+$__r3_sapi = 'fpm-fcgi';
+Perdita_Firewall_Config::upgrade();
+$ok( ! is_file( $__r3_old . 'config.php' ) && 'prepend_installed' === get_option( Perdita_Firewall_Config::STATE_OPTION )['result'] && $__r3_text === file_get_contents( $__r3_ini ), 're-review 3: the next web request moves it all' );
+$__r3_sapi = 'cli';
+Perdita_Firewall_Config::compile();
+$ok( 'prepend_current' === get_option( Perdita_Firewall_Config::STATE_OPTION )['result'] && $__r3_text === file_get_contents( $__r3_ini ) && is_file( Perdita_Firewall_Config::config_path() ), 're-review 3: a later WP-CLI save keeps the prepend loader and says it\'s in place' );
+$__r3_sapi = 'fpm-fcgi';
+
+// Uploads on object storage: a local folder, never a frozen config.
+remove_filter( 'perdita_firewall_base_dir', $__r3_filters['perdita_firewall_base_dir'] );
+$__r3_wrap = in_array( 's3', stream_get_wrappers(), true );
+if ( ! $__r3_wrap ) {
+	stream_wrapper_register( 's3', 'Pr3_Ext' );
+}
+$__r3_store();
+$__r3_s3 = static function ( $u ) {
+	$u['basedir'] = 's3://bucket/uploads';
+	return $u;
+};
+$ok( ! Perdita_Firewall_Config::uploads_are_remote(), 're-review 7: ordinary uploads count as local' );
+add_filter( 'upload_dir', $__r3_s3 );
+$ok( Perdita_Firewall_Config::uploads_are_remote() && wp_normalize_path( WP_CONTENT_DIR ) . '/uploads/perdita-core/' === wp_normalize_path( Perdita_Firewall_Config::base_dir() ), 're-review 7: with uploads on object storage, the firewall uses the local uploads folder' );
+ob_start();
+Perdita_Security_Firewall_Admin::render_section( Perdita_Firewall_Config::settings() );
+$ok( false !== strpos( (string) ob_get_clean(), 'You keep your uploads on remote storage' ), 're-review 7: and the Security screen tells the owner where' );
+remove_filter( 'upload_dir', $__r3_s3 );
+if ( ! $__r3_wrap ) {
+	stream_wrapper_unregister( 's3' );
+}
+add_filter( 'perdita_firewall_base_dir', $__r3_filters['perdita_firewall_base_dir'] );
+
+// Must-use mode needs no PHP in uploads.
+$__r3_store();
+$__r3_rm( rtrim( $__r3_base, '/' ) );
+$__r3_rm( rtrim( $__r3_old, '/' ) );
+file_put_contents( $__r3_ini, "memory_limit = 256M\n" );
+$__r3_mode = static function ( $value ) {
+	$value['firewall_load'] = 'mu';
+	return $value;
+};
+add_filter( 'option_perdita_security_settings', $__r3_mode );
+Perdita_Firewall_Config::compile();
+$__r3_mu     = (string) file_get_contents( $__r3_tmp . 'mu/0-perdita-firewall.php' );
+$__r3_phps   = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $__r3_base, FilesystemIterator::SKIP_DOTS ) ) as $__r3_f ) {
+	if ( '.php' === substr( $__r3_f->getFilename(), -4 ) && 'index.php' !== $__r3_f->getFilename() ) {
+		$__r3_phps[] = $__r3_f->getFilename();
+	}
+}
+$ok( array() === $__r3_phps && ! is_dir( $__r3_base . 'firewall-loader' ) && false !== strpos( $__r3_mu, Perdita_Firewall_Config::engine_path() ) && false === strpos( $__r3_mu, 'bootstrap' ), 're-review 8: with the must-use loader, uploads holds no PHP, and the must-use plugin loads the engine from the plugin' );
+if ( '' !== $__r3_php ) {
+	$__r3_run = static function ( $code ) use ( $__r3_php, $__r3_tmp ) {
+		file_put_contents( $__r3_tmp . 'child.php', "<?php\n" . $code );
+		return trim( (string) shell_exec( escapeshellarg( $__r3_php ) . ' ' . escapeshellarg( $__r3_tmp . 'child.php' ) . ' 2>&1' ) );
+	};
+	// An engine from before 0.19.44, which includes whatever config it gets.
+	file_put_contents( $__r3_tmp . 'old-engine.php', "<?php\nclass Perdita_Firewall { public static function boot( \$c, \$l = '' ) { define( 'PERDITA_FIREWALL_LOADED', \$l ); \$x = include \$c; } }\n" );
+	file_put_contents( $__r3_tmp . 'new-engine.php', "<?php\nclass Perdita_Firewall { public static function boot( \$c, \$l = '' ) { echo 'boot:' . \$l; } public static function read_config() {} }\n" );
+	foreach ( array( 'must-use plugin' => $__r3_mu, 'bootstrap' => Perdita_Firewall_Config::bootstrap_source() ) as $__r3_n => $__r3_src ) {
+		$__r3_got = array();
+		foreach ( array( 'old', 'new' ) as $__r3_e ) {
+			file_put_contents( $__r3_tmp . 'loader.php', str_replace( var_export( Perdita_Firewall_Config::engine_path(), true ), var_export( $__r3_tmp . $__r3_e . '-engine.php', true ), $__r3_src ) );
+			$__r3_got[] = $__r3_run( "define( 'ABSPATH', '/x/' ); include " . var_export( $__r3_tmp . 'loader.php', true ) . "; echo '|page';" );
+		}
+		$ok( array( '|page', 'boot:mu|page' ) === $__r3_got, 're-review 6: after a rollback to 0.19.43, the ' . $__r3_n . ' prints nothing and starts nothing (' . substr( implode( ' / ', $__r3_got ), 0, 80 ) . ')' );
+	}
+
+	// A deferred request that ends before init: the 403 replaces its output.
+	$__r3_got = $__r3_run(
+		'require ' . var_export( Perdita_Firewall_Config::engine_path(), true ) . ";\n"
+		. '$v = array( "action" => "block", "reason" => "", "rule" => "sqli-001", "category" => "sqli", "field" => "query:id", "match" => "x", "ip" => "203.0.113.5", "trusted" => false, "status" => 403, "logged" => array(), "notes" => array() );' . "\n"
+		. 'Perdita_Firewall::defer( array( "log_dir" => ' . var_export( $__r3_tmp . 'shutlog/', true ) . ' ), $v, array( "REQUEST_METHOD" => "GET", "REQUEST_URI" => "/" ) ); echo "HANDLER OUTPUT"; exit;'
+	);
+	$__r3_line = Perdita_Firewall::log_files( $__r3_tmp . 'shutlog/' );
+	$__r3_line = $__r3_line ? json_decode( (string) file_get_contents( $__r3_line[0] ), true ) : array();
+	$ok( false !== strpos( $__r3_got, 'Request blocked' ) && false === strpos( $__r3_got, 'HANDLER OUTPUT' ), 're-review 2: a deferred request that nobody settles still ends in the 403 page' );
+	$ok( isset( $__r3_line['action'] ) && 'monitor' === $__r3_line['action'], 're-review 2: and the log never says "block" for one that ran' );
+
+	// Deleting the plugin: WordPress loads uninstall.php with the plugin off,
+	// so no other Perdita class is there.
+	$__r3_store();
+	$__r3_plant();
+	Perdita_Firewall_Config::compile();
+	file_put_contents( $__r3_ini, "memory_limit = 256M\n" . Perdita_Firewall_Loader::block( 'user_ini' ) );
+	$__r3_child = '$_SERVER["HTTP_HOST"] = ' . var_export( (string) wp_parse_url( home_url(), PHP_URL_HOST ), true ) . "; \$GLOBALS['wp_filter'] = array();\n";
+	foreach ( array(
+		'pre_option_active_plugins'               => 'array()',
+		'pre_site_option_active_sitewide_plugins' => 'array()',
+		'pre_clear_scheduled_hook'                => '0',
+		'perdita_firewall_base_dir'               => var_export( $__r3_base, true ),
+		'perdita_firewall_old_dir'                => var_export( $__r3_old, true ),
+		'perdita_firewall_old_bootstrap_path'     => var_export( $__r3_oldb, true ),
+		'perdita_firewall_mu_dir'                 => var_export( $__r3_tmp . 'mu', true ),
+		'upload_dir'                              => 'array( "path" => ' . var_export( $__r3_tmp . 'uploads', true ) . ', "url" => "", "subdir" => "", "basedir" => ' . var_export( $__r3_tmp . 'uploads', true ) . ', "baseurl" => "", "error" => false )',
+	) as $__r3_h => $__r3_v ) {
+		$__r3_child .= '$GLOBALS["wp_filter"]["' . $__r3_h . '"][10][] = array( "function" => static function () { return ' . $__r3_v . '; }, "accepted_args" => 0 );' . "\n";
+	}
+	// The paths of .user.ini and .htaccess come from the plugin's own code,
+	// pointed at the temp folder through the home path.
+	$__r3_child .= 'require ' . var_export( ABSPATH . 'wp-load.php', true ) . ";\nfunction get_home_path() { return " . var_export( $__r3_tmp . 'root/', true ) . "; }\n"
+		. 'require ' . var_export( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php', true ) . ";\nPerdita_Firewall_Config::uninstall();\necho class_exists( 'Perdita_Core', false ) ? 'core loaded' : 'done';";
+	$__r3_got = $__r3_run( $__r3_child );
+	wp_cache_flush();
+	$ok( 'done' === substr( $__r3_got, -4 ), 're-review 1: uninstall runs in a fresh process with the plugin off (' . substr( $__r3_got, 0, 160 ) . ')' );
+	$ok( ! is_file( $__r3_tmp . 'mu/0-perdita-firewall.php' ) && ! glob( $__r3_base . 'firewall/config-*' ) && "memory_limit = 256M\n" === file_get_contents( $__r3_ini ), 're-review 1: and takes out the must-use plugin, the config, and the .user.ini block' );
+}
+remove_filter( 'option_perdita_security_settings', $__r3_mode );
+
+// Nothing in a request picks a later settle point than init.
+$__r3_attack = array( 'id' => '1 UNION SELECT user_login,user_pass FROM wp_users' );
+$__r3_scfg   = array_merge( $__r3_cfg, array( 'mode' => 'block', 'abspath' => ABSPATH ) );
+foreach ( array(
+	'admin-ajax.php with a junk trust cookie' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array( Perdita_Firewall::TRUST_COOKIE => '1' ), array(), false ),
+	'admin-ajax.php with a well-formed one'   => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php?action=x&rest_route=/', array( Perdita_Firewall::TRUST_COOKIE => str_repeat( 'a', 64 ) ), array(), true ),
+	'admin-ajax.php with a REST path after it' => array( 'wp-admin/admin-ajax.php', '/wp-admin/admin-ajax.php/wp-json/?action=x', array(), array( 'HTTP_AUTHORIZATION' => 'Basic eDp5' ), true ),
+	'admin-post.php with a Basic header'      => array( 'wp-admin/admin-post.php', '/wp-admin/admin-post.php?rest_route=/', array(), array( 'PHP_AUTH_USER' => 'x', 'PHP_AUTH_PW' => 'y' ), true ),
+	'the REST API with a Basic header'        => array( 'index.php', '/wp-json/wp/v2/posts', array(), array( 'HTTP_AUTHORIZATION' => 'Basic eDp5' ), true ),
+	'xmlrpc.php with a Basic header'          => array( 'xmlrpc.php', '/xmlrpc.php?rest_route=/', array(), array( 'HTTP_AUTHORIZATION' => 'Basic eDp5' ), true ),
+) as $__r3_n => $__r3_c ) {
+	$__r3_srv = array_merge( array( 'REMOTE_ADDR' => '203.0.113.9', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => $__r3_c[1], 'QUERY_STRING' => (string) wp_parse_url( $__r3_c[1], PHP_URL_QUERY ), 'SCRIPT_FILENAME' => ABSPATH . $__r3_c[0], 'HTTP_USER_AGENT' => 'Mozilla/5.0' ), $__r3_c[3] );
+	$__r3_v   = Perdita_Firewall::run( $__r3_scfg, $__r3_srv, $__r3_attack, array(), $__r3_c[2], array() );
+	$__r3_d   = Perdita_Firewall::should_defer( $__r3_v, $__r3_scfg, $__r3_c[2], $__r3_srv, 'plugin' );
+	$__r3_at  = true;
+	if ( $__r3_d ) {
+		Perdita_Firewall::defer( $__r3_scfg, $__r3_v, $__r3_srv );
+		$__r3_at = PHP_INT_MIN === has_action( 'init', array( 'Perdita_Firewall', 'settle' ) ) && PHP_INT_MIN === has_action( 'shutdown', array( 'Perdita_Firewall', 'settle_at_shutdown' ) ) && false === has_action( 'wp', array( 'Perdita_Firewall', 'settle' ) ) && ! has_filter( 'rest_authentication_errors', array( 'Perdita_Firewall', 'settle_rest' ) );
+		wp_set_current_user( 0 );
+		$__r3_at = $__r3_at && 'block' === Perdita_Firewall::resolve_pending()['action'];
+		foreach ( array( 'init', 'wp', 'xmlrpc_call' ) as $__r3_h ) {
+			remove_action( $__r3_h, array( 'Perdita_Firewall', 'settle' ), PHP_INT_MIN );
+			remove_action( $__r3_h, array( 'Perdita_Firewall', 'settle' ), -100000 );
+		}
+	}
+	$ok( 'block' === $__r3_v['action'] && $__r3_c[4] === $__r3_d && $__r3_at, 're-review 2: ' . $__r3_n . ( $__r3_c[4] ? ' settles on init, as a block' : ' blocks at once' ) );
+}
+wp_set_current_user( $__r3_user_was );
+
+// No secret reaches an add-on or the log.
+$__r3_cr = Perdita_Firewall::clean_request(
+	array(
+		'server'       => array( 'HTTP_X_WP_NONCE' => 'S3CRET', 'HTTP_X_API_KEY' => 'S3CRET', 'HTTP_X_SHOP' => 'blue', 'HTTP_REFERER' => 'https://x.test/wp-login.php?action=rp&key=S3CRET&login=ed', 'REQUEST_URI' => '/?key=S3CRET&page=2&_wpnonce=S3CRET' ),
+		'get'          => array( 'key' => 'S3CRET', 'page' => '2', 'keyword' => 'shoes', 'author' => '3' ),
+		'post'         => array( 'log' => 'ed', 'pwd' => 'S3CRET', 'pass1-text' => 'S3CRET', 'user' => array( 'password' => 'S3CRET', 'name' => 'Ed' ), 'data' => 'a=1&password=S3CRET&b=2' ),
+		'cookie'       => array( 'PHPSESSID' => 'S3CRET', 'shop' => 'cart' ),
+		'ip'           => '203.0.113.9',
+		'uri'          => '/?key=S3CRET&page=2',
+		'path'         => '/',
+		'npath'        => '/',
+		'trusted'      => false,
+		'block_action' => 'block',
+	)
+);
+$ok( false === strpos( (string) wp_json_encode( $__r3_cr ), 'S3CRET' ), 're-review 4: no password, nonce, API key, session, or reset key reaches an add-on' );
+$ok( 'blue' === $__r3_cr['server']['HTTP_X_SHOP'] && 'shoes' === $__r3_cr['get']['keyword'] && '3' === $__r3_cr['get']['author'] && 'Ed' === $__r3_cr['post']['user']['name'] && 'ed' === $__r3_cr['post']['log'] && 'cart' === $__r3_cr['cookie']['shop'] && '/?key=(withheld)&page=2' === $__r3_cr['uri'] && 'a=1&password=(withheld)&b=2' === $__r3_cr['post']['data'], 're-review 4: every other value does' );
+$ok( '(withheld)' === Perdita_Firewall::log_match( array( 'field' => 'post:pwd', 'match' => 'S3CRET' ) ) && '(withheld)' === Perdita_Firewall::log_match( array( 'field' => 'post:user.password', 'match' => 'S3CRET' ) ) && 'union select' === Perdita_Firewall::log_match( array( 'field' => 'query:id', 'match' => 'union select' ) ), 're-review 4: the log leaves out a match inside a secret field' );
+$__r3_ldir = $__r3_tmp . 'seclog/';
+$__r3_v    = array( 'action' => 'block', 'reason' => '', 'rule' => 'sqli-001', 'category' => 'sqli', 'field' => 'uri', 'match' => 'key=S3CRET', 'ip' => '203.0.113.9', 'trusted' => false, 'status' => 403, 'logged' => array(), 'notes' => array() );
+Perdita_Firewall::log( array( 'log_dir' => $__r3_ldir ), $__r3_v, array( 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/?action=rp&key=S3CRET', 'HTTP_USER_AGENT' => 'ua' ) );
+$__r3_line = (string) file_get_contents( Perdita_Firewall::log_files( $__r3_ldir )[0] );
+$ok( '' !== $__r3_line && false === strpos( $__r3_line, 'S3CRET' ), 're-review 4: nor a reset key in the URL' );
+
+// The build refuses a hint of another build that sits across a line break.
+if ( '' !== $__r3_python ) {
+	preg_match( "/<<'PY'\n(import os, re, sys\n.*?)\nPY\n/s", (string) file_get_contents( PERDITA_CORE_DIR . 'bin/build-release.sh' ), $__r3_m );
+	wp_mkdir_p( $__r3_tmp . 'fold' );
+	file_put_contents( $__r3_tmp . 'fold.py', $__r3_m[1] );
+	file_put_contents( $__r3_tmp . 'fold/a.php', "<?php\n/**\n * Off in the directory\n * build. Those are\n * Pro.\n */\n" );
+	$__r3_bad = (string) shell_exec( escapeshellarg( $__r3_python ) . ' ' . escapeshellarg( $__r3_tmp . 'fold.py' ) . ' ' . escapeshellarg( $__r3_tmp . 'fold' ) );
+	$ok( 2 === substr_count( $__r3_bad, 'a.php: ' ), 're-review 5: the build check folds line breaks, so it finds a phrase split across two lines' );
+	if ( isset( $__r3_tree ) ) {
+		$__r3_good = (string) shell_exec( escapeshellarg( $__r3_python ) . ' ' . escapeshellarg( $__r3_tmp . 'fold.py' ) . ' ' . escapeshellarg( $__r3_tree ) );
+		$ok( '' === trim( $__r3_good ), 're-review 5: the stripped source has none (' . substr( trim( $__r3_good ), 0, 160 ) . ')' );
+	}
+}
+
+$__r3_store();
 // The firewall off, with an old log still in wp-content.
 $__r3_store();
 $__r3_plant();

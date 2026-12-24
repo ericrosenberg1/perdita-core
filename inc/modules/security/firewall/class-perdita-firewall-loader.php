@@ -34,6 +34,20 @@ class Perdita_Firewall_Loader {
 	/* ---------- paths ---------- */
 
 	/**
+	 * The folder with the site's .htaccess. The same as
+	 * Perdita_Core::site_root(), which isn't there while WordPress deletes
+	 * the plugin: uninstall.php loads the firewall classes and nothing else.
+	 *
+	 * @return string With a trailing slash.
+	 */
+	private static function site_root() {
+		if ( ! function_exists( 'get_home_path' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		return trailingslashit( wp_normalize_path( get_home_path() ) );
+	}
+
+	/**
 	 * @return string The must-use plugin path.
 	 */
 	public static function mu_path() {
@@ -76,7 +90,7 @@ class Perdita_Firewall_Loader {
 	public static function prepend_file( $kind ) {
 		if ( 'user_ini' === $kind ) {
 			$name = (string) ini_get( 'user_ini.filename' );
-			$path = Perdita_Core::site_root() . ( '' !== $name ? basename( $name ) : '.user.ini' );
+			$path = self::site_root() . ( '' !== $name ? basename( $name ) : '.user.ini' );
 			/**
 			 * The .user.ini file the prepend block goes in.
 			 *
@@ -89,7 +103,7 @@ class Perdita_Firewall_Loader {
 		 *
 		 * @param string $path Absolute path.
 		 */
-		return (string) apply_filters( 'perdita_firewall_htaccess_path', Perdita_Core::site_root() . '.htaccess' );
+		return (string) apply_filters( 'perdita_firewall_htaccess_path', self::site_root() . '.htaccess' );
 	}
 
 	/* ---------- sync ---------- */
@@ -128,7 +142,10 @@ class Perdita_Firewall_Loader {
 	/* ---------- mu-plugin ---------- */
 
 	/**
-	 * The must-use plugin source.
+	 * The must-use plugin source. WordPress is loading when it runs, so it
+	 * includes the engine from the plugin's own folder and needs no other
+	 * file. It does nothing when the plugin or the config is gone, or beside
+	 * an earlier version's engine, which can't read this config.
 	 *
 	 * @return string
 	 */
@@ -142,9 +159,20 @@ class Perdita_Firewall_Loader {
 			'',
 			'defined( \'ABSPATH\' ) || exit;',
 			'',
-			'if ( is_file( ' . var_export( Perdita_Firewall_Config::bootstrap_path(), true ) . ' ) ) {', // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- a PHP string literal.
-			'	include_once ' . var_export( Perdita_Firewall_Config::bootstrap_path(), true ) . ';', // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- a PHP string literal.
+			'if ( defined( \'PERDITA_FIREWALL_LOADED\' ) || ( defined( \'PERDITA_FIREWALL_DISABLE\' ) && PERDITA_FIREWALL_DISABLE ) ) {',
+			'	return;',
 			'}',
+			'( function ( $engine, $config ) {',
+			'	if ( ! is_file( $engine ) || ! is_file( $config ) ) {',
+			'		return;',
+			'	}',
+			'	if ( ! class_exists( \'Perdita_Firewall\', false ) ) {',
+			'		require_once $engine;',
+			'	}',
+			'	if ( method_exists( \'Perdita_Firewall\', \'read_config\' ) ) {',
+			'		Perdita_Firewall::boot( $config, \'mu\' );',
+			'	}',
+			'} )( ' . var_export( Perdita_Firewall_Config::engine_path(), true ) . ', ' . var_export( Perdita_Firewall_Config::config_path(), true ) . ' );', // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes PHP string literals.
 			'',
 		);
 		return implode( "\n", $lines );
@@ -279,9 +307,26 @@ class Perdita_Firewall_Loader {
 	private static function add_prepend( $allow_add ) {
 		$kind = self::prepend_kind();
 		if ( '' === $kind ) {
+			/** This filter is documented in prepend_kind(). */
+			$sapi = (string) apply_filters( 'perdita_firewall_sapi', php_sapi_name() );
+			if ( 'cli' === $sapi ) {
+				// The command line says nothing about the web server's PHP. A
+				// block that's in place keeps working, so say so.
+				foreach ( array( 'user_ini', 'htaccess' ) as $kind ) {
+					$file = self::prepend_file( $kind );
+					if ( is_file( $file ) && false !== strpos( (string) file_get_contents( $file ), self::block( $kind ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+						return array(
+							'result' => 'prepend_current',
+							'file'   => $file,
+							'detail' => $kind,
+						);
+					}
+				}
+				return array( 'result' => 'prepend_needs_save' );
+			}
 			return array(
 				'result' => 'prepend_unsupported',
-				'detail' => (string) apply_filters( 'perdita_firewall_sapi', php_sapi_name() ),
+				'detail' => $sapi,
 			);
 		}
 		if ( 'user_ini' === $kind && '' === (string) ini_get( 'user_ini.filename' ) && ! has_filter( 'perdita_firewall_user_ini_path' ) ) {

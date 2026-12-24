@@ -1103,53 +1103,54 @@ class Perdita_MCP {
 	 * @return array Property definitions, keyed by argument name.
 	 */
 	private static function seo_schema_properties() {
-		$pro = '';
-		// wporg-strip:start
-		if ( ! Perdita_Core::is_directory_build() ) {
-			$pro = ' ' . __( 'Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' );
-		}
-		// wporg-strip:end
-		return array(
+		$properties = array(
 			'seo_title'        => array(
 				'type'        => 'string',
-				'description' => __( 'SEO title tag, if it should differ from the post title.', 'perdita-core' ) . $pro,
+				'description' => __( 'SEO title tag, if it should differ from the post title.', 'perdita-core' ),
 			),
 			'seo_description'  => array(
 				'type'        => 'string',
-				'description' => __( 'Meta description.', 'perdita-core' ) . $pro,
+				'description' => __( 'Meta description.', 'perdita-core' ),
 			),
 			'focus_keyphrase'  => array(
 				'type'        => 'string',
-				'description' => __( 'The phrase you want this content to rank for.', 'perdita-core' ) . $pro,
+				'description' => __( 'The phrase you want this content to rank for.', 'perdita-core' ),
 			),
 			'canonical'        => array(
 				'type'        => 'string',
 				'format'      => 'uri',
-				'description' => __( 'Canonical URL, when this content is the copy rather than the original.', 'perdita-core' ) . $pro,
+				'description' => __( 'Canonical URL, when this content is the copy rather than the original.', 'perdita-core' ),
 			),
 			'noindex'          => array(
 				'type'        => 'boolean',
-				'description' => __( 'Ask search engines not to index this item.', 'perdita-core' ) . $pro,
+				'description' => __( 'Ask search engines not to index this item.', 'perdita-core' ),
 			),
 			'og_title'         => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph title for social shares.', 'perdita-core' ) . $pro,
+				'description' => __( 'Open Graph title for social shares.', 'perdita-core' ),
 			),
 			'og_description'   => array(
 				'type'        => 'string',
-				'description' => __( 'Open Graph description for social shares.', 'perdita-core' ) . $pro,
+				'description' => __( 'Open Graph description for social shares.', 'perdita-core' ),
 			),
 			'schema_type'      => array(
 				'type'        => 'string',
-				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage.', 'perdita-core' ) . $pro,
+				'description' => __( 'Schema.org type for this item, for example Article, NewsArticle, or FAQPage.', 'perdita-core' ),
 			),
 		);
+		// wporg-strip:start
+		if ( ! Perdita_Core::is_directory_build() ) {
+			foreach ( $properties as $name => $property ) {
+				$properties[ $name ]['description'] = $property['description'] . ' ' . __( 'Perdita stores this only with Perdita Pro\'s SEO module.', 'perdita-core' );
+			}
+		}
+		// wporg-strip:end
+		return $properties;
 	}
 
 	/**
-	 * Whether something on this site stores the SEO fields. In the directory
-	 * build that means a listener on perdita_seo_update_post_fields, so the
-	 * tools advertise the fields only while the module that stores them runs.
+	 * Whether something on this site stores the SEO fields: a listener on
+	 * perdita_seo_update_post_fields. The tools list the fields only then.
 	 *
 	 * @return bool
 	 */
@@ -1862,7 +1863,7 @@ class Perdita_MCP {
 		// Perdita_AI::is_ready() is the actual, existing source of truth for
 		// this (also what the onboarding wizard checks) - there is no
 		// separate 'ai.api_key_set' settings flag.
-		// Null with the theme's wordpress.org build, which has no AI router.
+		// Null when the theme has no AI router.
 		$ai_connected = $this->core->ai ? (bool) $this->core->ai->is_ready() : false;
 
 		// Two versions, because there are two pieces now. theme_version is the

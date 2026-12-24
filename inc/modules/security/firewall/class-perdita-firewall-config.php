@@ -8,11 +8,12 @@
  *   firewall/config-<32 hex>.json   the compiled config
  *   firewall/log/                   the log, plain text under random names
  *   firewall/trust/                 one small file per trust token
- *   firewall-loader/bootstrap.php   only with the must-use or
- *                                   auto_prepend_file loader. PHP runs this
- *                                   file before WordPress, so it's the one
- *                                   file here that has to be PHP.
- * Each folder denies web requests. Versions before 0.19.44 kept these in
+ *   firewall-loader/bootstrap.php   only with the auto_prepend_file loader.
+ *                                   PHP runs this file before WordPress, so
+ *                                   it's the one file here that has to be
+ *                                   PHP.
+ * With uploads on object storage, that folder is on the local disk instead:
+ * wp-content/uploads/perdita-core/. Each folder denies web requests. Versions before 0.19.44 kept these in
  * wp-content, and upgrade() moves them.
  *
  * perdita-core.php calls register() on every request. It costs two autoloaded
@@ -425,7 +426,13 @@ class Perdita_Firewall_Config {
 			if ( $away ) {
 				restore_current_blog();
 			}
-			$dir = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) . self::FOLDER . '/';
+			$base = (string) $uploads['basedir'];
+			if ( wp_is_stream( $base ) ) {
+				// Uploads on object storage: PHP can't lock, rename, or
+				// include files there, so use the local uploads folder.
+				$base = self::content_root() . '/uploads';
+			}
+			$dir = trailingslashit( wp_normalize_path( $base ) ) . self::FOLDER . '/';
 		}
 		/**
 		 * The plugin's own folder under uploads. Tests point it elsewhere.
@@ -433,6 +440,17 @@ class Perdita_Firewall_Config {
 		 * @param string $dir Absolute path with a trailing slash.
 		 */
 		return trailingslashit( (string) apply_filters( 'perdita_firewall_base_dir', $dir ) );
+	}
+
+	/**
+	 * Whether this site's uploads folder is a stream wrapper (object
+	 * storage), so the firewall keeps its files on the local disk.
+	 *
+	 * @return bool
+	 */
+	public static function uploads_are_remote() {
+		$uploads = wp_upload_dir( null, false );
+		return wp_is_stream( (string) $uploads['basedir'] );
 	}
 
 	/**
@@ -537,8 +555,7 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * The bootstrap the mu-plugin and auto_prepend_file include. It has its
-	 * own folder beside the firewall folder, not in it, because PHP stops
+	 * The bootstrap auto_prepend_file includes. It has its own folder beside the firewall folder, not in it, because PHP stops
 	 * every request with a fatal error when auto_prepend_file names a missing
 	 * file, and the emergency off switch is deleting the firewall folder. The
 	 * plugin's own folder can't hold it for the same reason: WordPress
@@ -616,12 +633,24 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
+	 * Whether this is the command line: WP-CLI, or cron through the php
+	 * binary.
+	 *
+	 * @return bool
+	 */
+	private static function is_cli() {
+		/** This filter is documented in Perdita_Firewall_Loader::prepend_kind(). */
+		return 'cli' === (string) apply_filters( 'perdita_firewall_sapi', php_sapi_name() );
+	}
+
+	/**
 	 * init callback while needs_upgrade() says so: compile once, which writes the new files, points the loader at
 	 * the new bootstrap, and retires the old files. The old config keeps the
-	 * firewall running until then. A failed run waits an hour.
+	 * firewall running until then. A failed run waits an hour. compile()
+	 * leaves the move to a web request.
 	 */
 	public static function upgrade() {
-		if ( ! self::needs_upgrade() || self::on_sub_site() || ! self::active() ) {
+		if ( ! self::needs_upgrade() || self::is_cli() || self::on_sub_site() || ! self::active() ) {
 			return;
 		}
 		$since = (int) get_option( self::UPGRADE_LOCK, 0 );
@@ -797,7 +826,6 @@ class Perdita_Firewall_Config {
 			'abspath'        => ABSPATH,
 			'content_dir'    => WP_CONTENT_DIR,
 			'fw_dir'         => self::dir(),
-			'rest_prefix'    => function_exists( 'rest_get_url_prefix' ) ? rest_get_url_prefix() : 'wp-json',
 			'trust_cap'      => sanitize_key( is_string( $settings['fw_trust_roles'] ) && '' !== $settings['fw_trust_roles'] ? $settings['fw_trust_roles'] : 'edit_posts' ),
 			'log_dir'        => self::log_dir(),
 			'trust_dir'      => self::trust_dir(),
@@ -896,6 +924,12 @@ class Perdita_Firewall_Config {
 	 * chosen loader in line. With the firewall or the module off, the config
 	 * file goes away and so do the mu-plugin and the prepend block.
 	 *
+	 * The command line never makes the folder or moves an earlier version's
+	 * files. It can't tell how the web server runs PHP, so it can't repoint an
+	 * auto_prepend_file line, and folders root makes there would lock the web
+	 * server out. The files in place keep running, and the next web request
+	 * compiles (upgrade()).
+	 *
 	 * Every compile also forgets the trust tokens, so a new trust capability
 	 * counts at once. On a network's sub-site this changes nothing: the
 	 * main site's settings alone build the network's firewall.
@@ -913,10 +947,20 @@ class Perdita_Firewall_Config {
 				'time'   => time(),
 			);
 		}
+		if ( self::active() && self::needs_upgrade() && self::is_cli() ) {
+			delete_option( self::UPGRADE_LOCK );
+			return array(
+				'mode'   => (string) self::settings()['firewall_load'],
+				'result' => 'next_request',
+				'file'   => '',
+				'detail' => '',
+				'time'   => time(),
+			);
+		}
 		$settings = self::settings();
 		$core     = get_option( 'perdita_core', array() );
 		$module   = is_array( $core ) && ! empty( $core['modules']['security'] );
-		$writable = $module && ! empty( $settings['firewall'] ) && self::ensure_dir();
+		$writable = $module && ! empty( $settings['firewall'] ) && self::ensure_dir( 'prepend' === $settings['firewall_load'] );
 		$config   = self::build( $settings, $module );
 		require_once __DIR__ . '/class-perdita-firewall-loader.php';
 
@@ -959,13 +1003,13 @@ class Perdita_Firewall_Config {
 			}
 		}
 		$mode = in_array( $settings['firewall_load'], array( 'plugin', 'mu', 'prepend' ), true ) ? $settings['firewall_load'] : 'plugin';
-		// The mu-plugin and the prepend line include the bootstrap. Plugin
-		// mode runs the engine from Core itself and needs no file there.
-		if ( 'plugin' !== $mode ) {
+		// Only the prepend line includes the bootstrap. The other two loaders
+		// run the engine from the plugin's own folder.
+		if ( 'prepend' === $mode ) {
 			self::write_atomic( self::bootstrap_path(), self::bootstrap_source() );
 			clearstatcache( true, self::bootstrap_path() );
 		}
-		if ( 'plugin' !== $mode && ! is_file( self::bootstrap_path() ) ) {
+		if ( 'prepend' === $mode && ! is_file( self::bootstrap_path() ) ) {
 			// Never name a missing file in auto_prepend_file: PHP would stop
 			// every request. The loaders stay as they are, and Core runs the
 			// firewall.
@@ -974,7 +1018,7 @@ class Perdita_Firewall_Config {
 		} else {
 			$state = Perdita_Firewall_Loader::sync( $mode, self::$allow_server_config );
 		}
-		if ( 'plugin' === $mode ) {
+		if ( 'prepend' !== $mode ) {
 			$state = self::retire_bootstrap( $state );
 		}
 		if ( ! $ok ) {
@@ -1014,6 +1058,7 @@ class Perdita_Firewall_Config {
 			return $state;
 		}
 		self::delete_file( $path );
+		self::remove_folder( trailingslashit( dirname( $path ) ) );
 		return $state;
 	}
 
@@ -1027,7 +1072,7 @@ class Perdita_Firewall_Config {
 			$state = self::retire_old_bootstrap( $state );
 			update_option( self::STATE_OPTION, $state, false );
 		}
-		if ( ! is_array( $state ) || empty( $state['bootstrap_until'] ) || (int) $state['bootstrap_until'] > time() || in_array( isset( $state['mode'] ) ? $state['mode'] : '', array( 'mu', 'prepend' ), true ) ) {
+		if ( ! is_array( $state ) || empty( $state['bootstrap_until'] ) || (int) $state['bootstrap_until'] > time() || 'prepend' === ( isset( $state['mode'] ) ? $state['mode'] : '' ) ) {
 			return;
 		}
 		$state = self::retire_bootstrap( $state );
@@ -1054,7 +1099,9 @@ class Perdita_Firewall_Config {
 	/**
 	 * The bootstrap PHP. Every path is a plain value, and it does nothing when
 	 * the engine or the config is missing, so a deleted plugin or a deleted
-	 * firewall folder never stops a site.
+	 * firewall folder never stops a site. It also does nothing beside an
+	 * engine from before 0.19.44 (a site that went back a version), which
+	 * would print this config instead of reading it.
 	 *
 	 * Before WordPress loads (auto_prepend_file), wp-config.php hasn't run,
 	 * so the bootstrap looks for PERDITA_FIREWALL_DISABLE in that file itself,
@@ -1085,8 +1132,8 @@ class Perdita_Firewall_Config {
 			' * ' . self::MARKER . ' bootstrap.',
 			' *',
 			' * Perdita Core wrote this file and rewrites or removes the file. Perdita runs',
-			' * the firewall from auto_prepend_file or from the must-use plugin, and does',
-			' * nothing when Perdita Core or the compiled config is gone.',
+			' * the firewall from auto_prepend_file, and does nothing when Perdita Core or',
+			' * the compiled config is gone.',
 			' */',
 			'',
 			'if ( defined( \'PERDITA_FIREWALL_LOADED\' ) ) {',
@@ -1114,6 +1161,9 @@ class Perdita_Firewall_Config {
 			'	if ( ! class_exists( \'Perdita_Firewall\', false ) ) {',
 			'		require_once $engine;',
 			'	}',
+			'	if ( ! method_exists( \'Perdita_Firewall\', \'read_config\' ) ) {',
+			'		return;',
+			'	}',
 			'	Perdita_Firewall::boot( $config, defined( \'ABSPATH\' ) ? \'mu\' : \'prepend\' );',
 			'} )( ' . var_export( self::engine_path(), true ) . ', ' . var_export( self::config_path(), true ) . ', ' . var_export( $wp_config, true ) . ', ' . $mtime . ' );', // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- writes PHP string literals.
 			'',
@@ -1122,14 +1172,18 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * Create the firewall's folders with deny guards. PHP can't include a
-	 * bootstrap through a stream wrapper (uploads on object storage), so
-	 * that counts as unwritable.
+	 * Create the firewall's folders with deny guards. A folder behind a
+	 * stream wrapper counts as unwritable.
 	 *
+	 * @param bool $loader Whether to create the bootstrap's folder as well.
 	 * @return bool
 	 */
-	private static function ensure_dir() {
-		foreach ( array( self::base_dir(), self::dir(), self::log_dir(), self::trust_dir(), trailingslashit( dirname( self::bootstrap_path() ) ) ) as $dir ) {
+	private static function ensure_dir( $loader = false ) {
+		$dirs = array( self::base_dir(), self::dir(), self::log_dir(), self::trust_dir() );
+		if ( $loader ) {
+			$dirs[] = trailingslashit( dirname( self::bootstrap_path() ) );
+		}
+		foreach ( $dirs as $dir ) {
 			if ( wp_is_stream( $dir ) ) {
 				return false;
 			}
@@ -1173,6 +1227,13 @@ class Perdita_Firewall_Config {
 		}
 		if ( is_file( $path ) ) {
 			@chmod( $tmp, fileperms( $path ) & 0777 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- keep the old permissions.
+		}
+		// A root command line run keeps the web server's ownership. chown()
+		// does nothing for any other user.
+		$like = is_file( $path ) ? $path : $dir;
+		if ( fileowner( $tmp ) !== fileowner( $like ) ) {
+			@chown( $tmp, fileowner( $like ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chown -- see above.
+			@chgrp( $tmp, filegroup( $like ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chgrp -- see above.
 		}
 		if ( ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- atomic swap.
 			wp_delete_file( $tmp );

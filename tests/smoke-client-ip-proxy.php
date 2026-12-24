@@ -59,6 +59,10 @@ $cip_filters = array(
 	'perdita_firewall_base_dir'       => function () use ( $cip_tmp ) {
 		return $cip_tmp . 'uploads/perdita-core/';
 	},
+	'perdita_firewall_sapi'           => function () {
+		// A web request. The command line leaves a site's first compile to one.
+		return 'cli-server';
+	},
 	'perdita_firewall_old_dir'        => function () use ( $cip_tmp ) {
 		return $cip_tmp . 'content/perdita-firewall/';
 	},
@@ -442,6 +446,7 @@ if ( '' !== $cip_php && function_exists( 'proc_open' ) && is_file( $cip_cfg_path
 	$cip_write_boot = function () use ( $cip_wpc ) {
 		$boot = str_replace( var_export( ABSPATH . 'wp-config.php', true ), var_export( $cip_wpc, true ), Perdita_Firewall_Config::bootstrap_source() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- matches the literal.
 		$boot = preg_replace( '/, -?\d+ \);\s*$/', ', 1 );' . "\n", $boot );
+		wp_mkdir_p( dirname( Perdita_Firewall_Config::bootstrap_path() ) );
 		file_put_contents( Perdita_Firewall_Config::bootstrap_path(), $boot );
 	};
 	$cip_write_boot();

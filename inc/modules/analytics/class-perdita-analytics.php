@@ -142,8 +142,8 @@ class Perdita_Analytics {
 	}
 
 	/**
-	 * The consent model for a stored or submitted value. Anything this build
-	 * doesn't offer is opt-in, so a site that stored another model measures
+	 * The consent model for a stored or submitted value. Any other
+	 * value is opt-in, so a site that stored another model measures
 	 * nothing until a visitor accepts.
 	 *
 	 * @param mixed $model Stored value.

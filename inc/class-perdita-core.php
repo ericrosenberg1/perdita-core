@@ -118,8 +118,8 @@ final class Perdita_Core {
 
 	/**
 	 * The theme's AI provider router (perdita()->ai). Read by the MCP module
-	 * for its status tool and by Perdita_Section. Null when the theme is its
-	 * wordpress.org build, which carries no AI.
+	 * for its status tool and by Perdita_Section. Null when the theme has
+	 * no AI router.
 	 *
 	 * @var Perdita_AI|null
 	 */
@@ -608,7 +608,7 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * Deactivation hook. Clear scheduled events and the update manifest.
+	 * Deactivation hook. Clear scheduled events.
 	 *
 	 * Nothing else: a deactivate/reactivate cycle has to be lossless, so no
 	 * option, table, or stored entry is touched here. Removal is uninstall.php.
@@ -756,9 +756,8 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * Put the browser cache block back on activation in the directory
-	 * build, when the caching module and its browser cache setting are on,
-	 * since deactivation took the block out. The WP_CACHE line stays out:
+	 * Put the browser cache block back on activation when the caching
+	 * module and its browser cache setting are on, since deactivation took the block out. The WP_CACHE line stays out:
 	 * the Caching screen offers its button again while early serving waits
 	 * for the line.
 	 *
@@ -966,8 +965,7 @@ final class Perdita_Core {
 			return;
 		}
 		$this->rest_subsystems_booted = true;
-		// The AI section builder needs the theme's AI router, which the
-		// wordpress.org build of the theme does not carry.
+		// The AI section builder needs the theme's AI router.
 		if ( $this->ai ) {
 			$this->section = new Perdita_Section( $this->ai );
 		}

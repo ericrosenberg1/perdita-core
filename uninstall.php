@@ -4,8 +4,9 @@
  *
  * Runs ONLY when an admin deletes the plugin from the Plugins screen, not on
  * deactivation. That path is register_deactivation_hook() in perdita-core.php,
- * which clears scheduled events and the cached update manifest and nothing
- * else, so a deactivate/reactivate cycle is lossless.
+ * which clears scheduled events, the server config, and the firewall's
+ * loaders, and keeps every setting, so you can turn the plugin back on with
+ * nothing lost.
  *
  * WHAT THIS REMOVES: settings, caches, schema markers, and derived state. The
  * rows that exist only to make the plugin work and that a reinstall rebuilds.
@@ -237,8 +238,7 @@ if ( is_multisite() ) {
 	perdita_core_uninstall_site();
 }
 
-// Written by some versions of this plugin outside the directory, once, when
-// they turned automatic updates on.
+// An option some earlier versions wrote.
 delete_site_option( 'perdita_core_auto_updates_defaulted' );
 
 // Plugin notices each person dismissed on the Switch to Perdita screen.

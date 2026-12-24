@@ -312,12 +312,12 @@ class Perdita_Switch_Admin {
 				$absent[] = $source->plugin_name();
 			}
 		}
+		// Headings for the groups another plugin's sources add.
+		$labels = Perdita_Switch_Catalog::module_labels();
+		// wporg-strip:start
 		$locked     = array();
 		$absent_pro = array();
-		// Headings for the groups Perdita Pro's own sources add, when it runs.
-		$pro_labels = Perdita_Switch_Catalog::module_labels();
 		$pro_state  = '';
-		// wporg-strip:start
 		// Every plugin only Perdita Pro imports from shows too: a locked card
 		// when it's installed, a name on the list below when it isn't. The
 		// directory build shows neither, since it never sells a feature it
@@ -341,8 +341,8 @@ class Perdita_Switch_Admin {
 		}
 		foreach ( $groups as $module => $cards ) {
 			$heading = Perdita_Switch_Target::module_label( $module );
-			if ( $heading === $module && isset( $pro_labels[ $module ] ) ) {
-				$heading = $pro_labels[ $module ];
+			if ( $heading === $module && isset( $labels[ $module ] ) ) {
+				$heading = $labels[ $module ];
 			}
 			echo '<h2 class="pds-group">' . esc_html( $heading ) . '</h2>';
 			foreach ( $cards as $id => $card ) {
@@ -354,10 +354,11 @@ class Perdita_Switch_Admin {
 			}
 			// wporg-strip:end
 		}
-		// A plugin's name goes on the lists once, and a Pro card for part of a
-		// plugin already listed adds nothing.
-		$absent     = array_values( array_unique( array_filter( $absent, 'strlen' ) ) );
+		$absent = array_values( array_unique( array_filter( $absent, 'strlen' ) ) );
+		// wporg-strip:start
+		// A Pro card for part of a plugin already listed adds nothing.
 		$absent_pro = array_values( array_diff( array_unique( array_filter( $absent_pro, 'strlen' ) ), $absent ) );
+		// wporg-strip:end
 		if ( $absent ) {
 			/* translators: %s: comma-separated plugin names. */
 			echo '<p class="pds-meta">' . esc_html( sprintf( __( 'You can also switch from %s. You don\'t have any of those plugins installed.', 'perdita-core' ), implode( ', ', $absent ) ) ) . '</p>';
