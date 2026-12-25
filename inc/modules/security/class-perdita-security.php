@@ -291,23 +291,6 @@ class Perdita_Security {
 		return $settings;
 	}
 
-	/**
-	 * Every setting key this class validates itself. The firewall keys
-	 * (firewall, firewall_mode, fw_*) belong to the firewall
-	 * screen.
-	 *
-	 * @return string[]
-	 */
-	public static function own_keys() {
-		return array_values(
-			array_filter(
-				array_keys( self::defaults() ),
-				static function ( $key ) {
-					return 0 !== strpos( $key, 'fw_' ) && 0 !== strpos( $key, 'firewall' );
-				}
-			)
-		);
-	}
 
 	/**
 	 * Validate one allowlist entry: an exact IPv4 or IPv6 address, or a CIDR
@@ -1282,14 +1265,6 @@ class Perdita_Security {
 		);
 	}
 
-	/**
-	 * The block as an owner would add it by hand: markers and rule.
-	 *
-	 * @return string With a trailing newline.
-	 */
-	public static function uploads_block() {
-		return self::UPLOADS_BEGIN . "\n" . implode( "\n", self::uploads_rule_lines() ) . "\n" . self::UPLOADS_END . "\n";
-	}
 
 	/**
 	 * The nginx rule an owner adds to the server config, since nginx ignores

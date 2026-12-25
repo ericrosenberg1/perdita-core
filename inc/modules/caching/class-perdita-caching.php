@@ -761,15 +761,6 @@ class Perdita_Caching {
 		return array();
 	}
 
-	/**
-	 * Whether a user agent is a phone by the user agent alone.
-	 *
-	 * @param string $ua User agent.
-	 * @return bool
-	 */
-	public static function is_mobile_ua( $ua ) {
-		return self::is_mobile_request( array( 'HTTP_USER_AGENT' => (string) $ua ) );
-	}
 
 	/**
 	 * Whether a request is a phone, by the same test wp_is_mobile() runs

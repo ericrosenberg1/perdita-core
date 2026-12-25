@@ -348,7 +348,7 @@ $chd_more = static function ( $needles ) {
 	return $needles;
 };
 add_filter( 'perdita_cache_mobile_user_agents', $chd_more );
-$ok( Perdita_Caching::is_mobile_ua( 'Some SmartTV browser' ), 'cache hardening 4: perdita_cache_mobile_user_agents still adds to the list' );
+$ok( Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Some SmartTV browser' ) ), 'cache hardening 4: perdita_cache_mobile_user_agents still adds to the list' );
 remove_filter( 'perdita_cache_mobile_user_agents', $chd_more );
 // A plugin that filters wp_is_mobile() can disagree with the request.
 $chd_is                     = $chd_m( 'is_cacheable' );

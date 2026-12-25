@@ -168,8 +168,8 @@ $ok( 1 === preg_match( '/^' . sha1( $cpar_key ) . '-[a-f0-9]{12}\.html$/', basen
 $ok( basename( $cpar_var ) !== sha1( $cpar_key ) . '-' . substr( sha1( 'mobile' ), 0, 12 ) . '.html', 'cache parity: the variant suffix is keyed on the site salt, not a plain hash anyone can compute' );
 $ok( false === strpos( Perdita_Caching::file_for_key( $cpar_key, '../../../etc/passwd' ), '..' ), 'cache parity: a variant can never put a path into the file name' );
 
-$ok( Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1' ) && Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36' ), 'cache parity: iPhone and Android phone user agents are phones' );
-$ok( ! Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' ) && ! Perdita_Caching::is_mobile_ua( '' ), 'cache parity: a desktop (and an iPad, which sends a Mac user agent) and an empty user agent get the desktop copy' );
+$ok( Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1' ) ) && Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36' ) ), 'cache parity: iPhone and Android phone user agents are phones' );
+$ok( ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' ) ) && ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => '' ) ), 'cache parity: a desktop (and an iPad, which sends a Mac user agent) and an empty user agent get the desktop copy' );
 
 /* ------------------------------------------------------------------ */
 /* 3. Purging: the public API, both actions, and stale marking.         */
@@ -708,7 +708,7 @@ $cpar_set(
 	)
 );
 Perdita_Caching_Preload::build( home_url( '/parity-two-copies/' ), 'fill', Perdita_Caching::settings() );
-$ok( 2 === count( $cpar_calls ) && Perdita_Caching::is_mobile_ua( $cpar_calls[1]['args']['user-agent'] ) && ! Perdita_Caching::is_mobile_ua( $cpar_calls[0]['args']['user-agent'] ) && false !== strpos( $cpar_calls[1]['args']['user-agent'], 'Perdita Cache Preload' ), 'cache parity preload: with the phone cache on, each page is requested once per copy' );
+$ok( 2 === count( $cpar_calls ) && Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => $cpar_calls[1]['args']['user-agent'] ) ) && ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => $cpar_calls[0]['args']['user-agent'] ) ) && false !== strpos( $cpar_calls[1]['args']['user-agent'], 'Perdita Cache Preload' ), 'cache parity preload: with the phone cache on, each page is requested once per copy' );
 $cpar_set(
 	array(
 		'preload'       => true,

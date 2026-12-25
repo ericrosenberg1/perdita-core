@@ -745,8 +745,6 @@ $psn_lock_keys = function ( $ip ) {
 $psn_d = Perdita_Security::defaults();
 $ok( false === $psn_d['login_generic_errors'] && false === $psn_d['login_long_lockout'] && false === $psn_d['login_turnstile'] && false === $psn_d['hide_wp_version'] && false === $psn_d['block_uploads_php'] && false === $psn_d['disable_app_passwords'] && false === $psn_d['hsts'] && false === $psn_d['hsts_subdomains'] && false === $psn_d['core_check'] && false === $psn_d['firewall'], 'security suite: every new protection defaults off' );
 $ok( 'off' === $psn_d['restrict_rest'] && 4 === $psn_d['login_long_after'] && 24 === $psn_d['login_long_hours'] && 31536000 === $psn_d['hsts_max_age'] && 'monitor' === $psn_d['firewall_mode'] && 'edit_posts' === $psn_d['fw_trust_roles'], 'security suite: the spec defaults (restrict_rest off, 4 lockouts, 24 hours, HSTS 31536000, firewall monitor)' );
-$psn_own = Perdita_Security::own_keys();
-$ok( in_array( 'hsts', $psn_own, true ) && ! in_array( 'firewall', $psn_own, true ) && ! in_array( 'fw_rules', $psn_own, true ) && ! in_array( 'firewall_mode', $psn_own, true ), 'security suite: own_keys() leaves the firewall keys to the firewall screen' );
 
 /* ---------- allowlist entries ---------- */
 foreach ( array( '203.0.113.7', '10.0.0.0/8', '198.51.100.0/24', '::1', '2001:db8::/32', '2001:db8::1/128', '1.2.3.4/32' ) as $psn_good ) {
@@ -1055,7 +1053,7 @@ foreach ( array( "# keep me\nOptions -Indexes\n", "# keep me\nOptions -Indexes",
 	$ok( $psn_keeps && Perdita_Security::UPLOADS_BEGIN !== '' && false !== strpos( $psn_with, Perdita_Security::UPLOADS_BEGIN ) && ( rtrim( $psn_orig ) === rtrim( $psn_back ) ), 'uploads block: lines outside the block survive a write and a removal (' . strlen( $psn_orig ) . ' bytes of other rules)' );
 	if ( is_file( $psn_ht ) ) { unlink( $psn_ht ); }
 }
-$psn_mid = "A rule\n\n" . Perdita_Security::uploads_block() . "B rule\n";
+$psn_mid = "A rule\n\n" . Perdita_Security::UPLOADS_BEGIN . "\n<FilesMatch x>\n</FilesMatch>\n" . Perdita_Security::UPLOADS_END . "\n" . "B rule\n";
 file_put_contents( $psn_ht, $psn_mid );
 Perdita_Security::sync_uploads_block( false );
 $ok( "A rule\nB rule\n" === file_get_contents( $psn_ht ), 'uploads block: a block between two rules comes out and both rules stay' );

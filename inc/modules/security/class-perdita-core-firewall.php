@@ -84,13 +84,6 @@ class Perdita_Core_Firewall {
 	 */
 	private static $pending = null;
 
-	/**
-	 * This request's verdict, or null.
-	 *
-	 * @var array|null
-	 */
-	private static $last = null;
-
 	/* ---------- wiring ---------- */
 
 	/**
@@ -272,9 +265,8 @@ class Perdita_Core_Firewall {
 		 *
 		 * @param array $verdict See class-perdita-firewall-rules.php.
 		 */
-		$filtered   = apply_filters( 'perdita_firewall_verdict', $verdict );
-		$verdict    = is_array( $filtered ) ? array_merge( $verdict, $filtered ) : $verdict;
-		self::$last = $verdict;
+		$filtered = apply_filters( 'perdita_firewall_verdict', $verdict );
+		$verdict  = is_array( $filtered ) ? array_merge( $verdict, $filtered ) : $verdict;
 		if ( self::should_wait( $verdict, $request['known'] ) ) {
 			self::wait( $verdict, $request );
 			return;
@@ -298,14 +290,6 @@ class Perdita_Core_Firewall {
 		}
 	}
 
-	/**
-	 * This request's verdict, or null when the firewall didn't run.
-	 *
-	 * @return array|null
-	 */
-	public static function last_verdict() {
-		return self::$last;
-	}
 
 	/* ---------- request input ---------- */
 
@@ -474,7 +458,6 @@ class Perdita_Core_Firewall {
 		$verdict            = self::resolve( false );
 		$verdict['action']  = 'monitor';
 		$verdict['notes'][] = 'unsettled';
-		self::$last         = $verdict;
 		$ref                = self::log( $verdict, $pending['request'] );
 		if ( ! headers_sent() ) {
 			while ( ob_get_level() > 0 && ob_end_clean() ) {
@@ -498,18 +481,9 @@ class Perdita_Core_Firewall {
 			$verdict['action'] = 'allow';
 			$verdict['reason'] = 'trusted_user';
 		}
-		self::$last = $verdict;
 		return $verdict;
 	}
 
-	/**
-	 * Whether a match waits for init.
-	 *
-	 * @return bool
-	 */
-	public static function has_pending() {
-		return null !== self::$pending;
-	}
 
 	/**
 	 * Whether WordPress knows this visitor as a user with the capability:

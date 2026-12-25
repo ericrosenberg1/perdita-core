@@ -724,11 +724,18 @@ $pfw_trusts = new ReflectionMethod( 'Perdita_Core_Firewall', 'can_trust' );
 if ( PHP_VERSION_ID < 80100 ) {
 	$pfw_trusts->setAccessible( true );
 }
+$pfw_waits = static function () {
+	$prop = new ReflectionProperty( 'Perdita_Core_Firewall', 'pending' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$prop->setAccessible( true );
+	}
+	return null !== $prop->getValue();
+};
 $pfw_level = ob_get_level();
 Perdita_Core_Firewall::wait( $pfw_editor, $pfw_req );
-$ok( Perdita_Core_Firewall::has_pending() && PHP_INT_MIN === has_action( 'init', array( 'Perdita_Core_Firewall', 'settle' ) ) && PHP_INT_MIN === has_action( 'shutdown', array( 'Perdita_Core_Firewall', 'settle_early_exit' ) ), 'firewall: wait() settles first thing on init, or on shutdown when the request ends sooner' );
+$ok( $pfw_waits() && PHP_INT_MIN === has_action( 'init', array( 'Perdita_Core_Firewall', 'settle' ) ) && PHP_INT_MIN === has_action( 'shutdown', array( 'Perdita_Core_Firewall', 'settle_early_exit' ) ), 'firewall: wait() settles first thing on init, or on shutdown when the request ends sooner' );
 $pfw_v = Perdita_Core_Firewall::resolve( true );
-$ok( 'allow' === $pfw_v['action'] && 'trusted_user' === $pfw_v['reason'] && ! Perdita_Core_Firewall::has_pending() && ob_get_level() === $pfw_level, 'firewall: a user with the capability gets through, and the firewall opens no output buffer' );
+$ok( 'allow' === $pfw_v['action'] && 'trusted_user' === $pfw_v['reason'] && ! $pfw_waits() && ob_get_level() === $pfw_level, 'firewall: a user with the capability gets through, and the firewall opens no output buffer' );
 $pfw_done();
 Perdita_Core_Firewall::wait( $pfw_editor, $pfw_req );
 $pfw_v = Perdita_Core_Firewall::resolve( false );

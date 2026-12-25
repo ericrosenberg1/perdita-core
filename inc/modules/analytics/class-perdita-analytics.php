@@ -44,11 +44,6 @@ class Perdita_Analytics {
 	const COOKIE = 'perdita_consent';
 
 	/**
-	 * Simple Consent Manager's cookie, honored when perdita_consent is unset.
-	 */
-	const SCM_COOKIE = 'scm_consent';
-
-	/**
 	 * The consent model: nothing is measured until a visitor accepts.
 	 */
 	const MODEL_OPT_IN = 'opt_in';
