@@ -50,6 +50,12 @@ if ( is_admin() ) {
 	add_action( 'admin_notices', array( 'Perdita_Core_Htaccess', 'plugins_notice' ) );
 }
 
+// wporg-strip:start
+// One-time clean-up after an older self-hosted version.
+require_once PERDITA_CORE_DIR . 'inc/class-perdita-core-legacy.php';
+Perdita_Core_Legacy::init();
+// wporg-strip:end
+
 /**
  * Main accessor. The single source of truth for the plugin instance, and the
  * name every moved class now calls instead of the theme's perdita().
