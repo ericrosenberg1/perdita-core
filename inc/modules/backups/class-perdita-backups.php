@@ -467,8 +467,7 @@ class Perdita_Backups {
 				array(
 					'timeout'     => 5,
 					'redirection' => 0,
-					// The filter WordPress uses for its own loopback requests.
-					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
+					'sslverify'   => Perdita_Core::loopback_ssl_verify(),
 				)
 			);
 			wp_delete_file( $dir . $name );

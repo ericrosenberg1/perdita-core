@@ -642,7 +642,7 @@ class Perdita_Caching_Preload {
 					'user-agent'  => self::user_agent( $variant ),
 					'headers'     => array( 'Accept' => 'text/html,application/xhtml+xml' ),
 					/** This filter is documented in wp-includes/class-wp-http-streams.php */
-					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter for loopback requests.
+					'sslverify'   => Perdita_Core::loopback_ssl_verify(),
 				),
 				$url
 			);

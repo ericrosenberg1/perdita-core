@@ -379,6 +379,19 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * Whether a request to this site's own address checks the TLS certificate.
+	 * WordPress asks the same filter for its own loopback requests. The
+	 * default is false, since many hosts can't verify their own certificate
+	 * from the server itself. A site that can sets the filter to true.
+	 *
+	 * @return bool
+	 */
+	public static function loopback_ssl_verify() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter for loopback requests.
+		return (bool) apply_filters( 'https_local_ssl_verify', false );
+	}
+
+	/**
 	 * A version without its pre-release label, for comparisons between the
 	 * theme, this plugin, and Perdita Pro. We drop the label because in
 	 * version_compare() a labelled version is below the plain one, though
