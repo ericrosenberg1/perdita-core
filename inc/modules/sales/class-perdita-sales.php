@@ -1004,18 +1004,11 @@ class Perdita_Sales {
 	 */
 	private function read_shipping_address() {
 		check_admin_referer( 'perdita_sales_checkout' );
-		$field = function ( $key ) {
-			return isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : '';
-		};
-		return array(
-			'name'     => $field( 'ship_name' ),
-			'line1'    => $field( 'ship_line1' ),
-			'line2'    => $field( 'ship_line2' ),
-			'city'     => $field( 'ship_city' ),
-			'state'    => $field( 'ship_state' ),
-			'postcode' => $field( 'ship_postcode' ),
-			'country'  => $field( 'ship_country' ),
-		);
+		$address = array();
+		foreach ( array( 'name', 'line1', 'line2', 'city', 'state', 'postcode', 'country' ) as $part ) {
+			$address[ $part ] = isset( $_POST[ 'ship_' . $part ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'ship_' . $part ] ) ) : '';
+		}
+		return $address;
 	}
 
 	/**
