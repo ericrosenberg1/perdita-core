@@ -150,8 +150,10 @@ $ok( 'no-store' === ( $mh_headers['Cache-Control'] ?? '' ), 'mcp-oauth: token re
 wp_delete_post( $mh_post, true );
 wp_delete_user( $mh_contrib );
 
-// OAuth registration bounds (RFC 7591 registration is open to anyone).
+// OAuth registration bounds (RFC 7591 registration takes no login while on).
 if ( isset( $oauth_smoke ) ) {
+	$mh_open_was = get_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, '' );
+	Perdita_MCP_OAuth::set_registration( true );
 	delete_transient( Perdita_MCP::rate_limit_key( Perdita_MCP_OAuth::REGISTER_RATE_LIMIT_PREFIX, Perdita_MCP::client_ip() ) );
 	$mh_reg = function ( array $body ) use ( $oauth_smoke ) {
 		$r = new WP_REST_Request( 'POST', '/perdita/v1/oauth/register' );
@@ -172,6 +174,11 @@ if ( isset( $oauth_smoke ) ) {
 		$mh_clients = (array) get_option( Perdita_MCP_OAuth::OPTION_CLIENTS, array() );
 		unset( $mh_clients[ $mh_new_id ] );
 		update_option( Perdita_MCP_OAuth::OPTION_CLIENTS, $mh_clients, false );
+	}
+	if ( '' === $mh_open_was ) {
+		delete_option( Perdita_MCP_OAuth::OPTION_REGISTRATION );
+	} else {
+		update_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, $mh_open_was, false );
 	}
 }
 $ok( Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2:aaaa::1' ) === Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2:bbbb::9' ), 'mcp: rate limits count an IPv6 /64 as one client' );

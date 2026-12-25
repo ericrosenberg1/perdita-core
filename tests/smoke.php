@@ -958,6 +958,8 @@ require_once PERDITA_CORE_DIR . 'inc/modules/mcp/class-perdita-mcp-oauth.php';
 $__orig_oauth_clients     = get_option( Perdita_MCP_OAuth::OPTION_CLIENTS );
 $__orig_oauth_grants      = get_option( Perdita_MCP_OAuth::OPTION_GRANTS );
 $__orig_oauth_connections = get_option( 'perdita_mcp_oauth_connections' );
+$__orig_oauth_registration = get_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, '' );
+Perdita_MCP_OAuth::set_registration( true );
 update_option( Perdita_MCP_OAuth::OPTION_CLIENTS, array() );
 update_option( Perdita_MCP_OAuth::OPTION_GRANTS, array() );
 update_option( 'perdita_mcp_oauth_connections', array() );
@@ -1121,6 +1123,11 @@ if ( false === $__orig_oauth_connections ) {
 	delete_option( 'perdita_mcp_oauth_connections' );
 } else {
 	update_option( 'perdita_mcp_oauth_connections', $__orig_oauth_connections );
+}
+if ( '' === $__orig_oauth_registration ) {
+	delete_option( Perdita_MCP_OAuth::OPTION_REGISTRATION );
+} else {
+	update_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, $__orig_oauth_registration, false );
 }
 
 

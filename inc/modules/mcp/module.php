@@ -31,6 +31,9 @@
  * token), so it is opt-in rather than a default a site owner has to notice
  * and turn off.
  *
+ * 'cron' is for WordPress's daily cleanup event, where Perdita_MCP_OAuth
+ * deletes registrations nobody approved.
+ *
  * @package Perdita_Core
  */
 
@@ -42,7 +45,7 @@ return array(
 	'description' => __( 'Lets Claude, ChatGPT, or any MCP-compatible AI client manage this site (posts, pages, forms) over a secure API, instead of only through wp-admin.', 'perdita-core' ),
 	'group'       => 'infrastructure',
 	'default'     => false,
-	'contexts'    => array( 'admin', 'rest', 'front' ),
+	'contexts'    => array( 'admin', 'rest', 'front', 'cron' ),
 	'class'       => 'Perdita_MCP',
 	'file'        => 'class-perdita-mcp.php',
 	'admin_class' => 'Perdita_MCP_Admin',

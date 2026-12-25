@@ -36,6 +36,8 @@ if ( '' === $oaa_cgi || ! is_executable( $oaa_cgi ) ) {
 
 $oaa_orig_clients = get_option( Perdita_MCP_OAuth::OPTION_CLIENTS );
 $oaa_orig_grants  = get_option( Perdita_MCP_OAuth::OPTION_GRANTS );
+$oaa_orig_open    = get_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, '' );
+Perdita_MCP_OAuth::set_registration( true );
 $oaa_host         = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 $oaa_evil         = 'https://evil.example/cb';
 
@@ -46,7 +48,7 @@ $oaa_reg   = new WP_REST_Request( 'POST', '/perdita/v1/oauth/register' );
 $oaa_reg->set_body( wp_json_encode( array( 'client_name' => 'Smoke Evil Client', 'redirect_uris' => array( $oaa_evil ), 'token_endpoint_auth_method' => 'none' ) ) );
 $oaa_client = (string) ( $oaa_oauth->handle_register( $oaa_reg )->get_data()['client_id'] ?? '' );
 delete_transient( Perdita_MCP::rate_limit_key( Perdita_MCP_OAuth::REGISTER_RATE_LIMIT_PREFIX, Perdita_MCP::client_ip() ) );
-$ok( '' !== $oaa_client, 'mcp oauth authorize: (setup) anyone can register a client with an outside redirect address' );
+$ok( '' !== $oaa_client, 'mcp oauth authorize: (setup) with registration on, anyone can register a client with an outside redirect address' );
 
 $oaa_stale = get_user_by( 'login', 'perdita_smoke_oaa_sub' );
 if ( $oaa_stale ) {
@@ -95,7 +97,10 @@ $oaa_run = function ( $user, $method, array $get, array $post = array(), $cap = 
 			)
 		)
 	);
-	$out = (string) shell_exec( escapeshellarg( $oaa_cgi ) . ' ' . escapeshellarg( $script ) . ' 2>/dev/null' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec -- authorize() exits, so it runs in a child.
+	// authorize() reads the query with filter_input(), which sees the CGI
+	// request and not a $_GET set at run time, so the query goes in for real.
+	$env = 'REDIRECT_STATUS=200 REQUEST_METHOD=GET SCRIPT_FILENAME=' . escapeshellarg( $script ) . ' QUERY_STRING=' . escapeshellarg( http_build_query( $get, '', '&', PHP_QUERY_RFC3986 ) ) . ' ';
+	$out = (string) shell_exec( $env . escapeshellarg( $oaa_cgi ) . ' 2>/dev/null' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec -- authorize() exits, so it runs in a child.
 	wp_delete_file( $script );
 	$cut  = strrpos( $out, "\n@@PERDITA_OAA@@" );
 	$tail = false === $cut ? array() : json_decode( substr( $out, $cut + strlen( "\n@@PERDITA_OAA@@" ) ), true );
@@ -208,5 +213,10 @@ if ( false === $oaa_orig_grants ) {
 	delete_option( Perdita_MCP_OAuth::OPTION_GRANTS );
 } else {
 	update_option( Perdita_MCP_OAuth::OPTION_GRANTS, $oaa_orig_grants, false );
+}
+if ( '' === $oaa_orig_open ) {
+	delete_option( Perdita_MCP_OAuth::OPTION_REGISTRATION );
+} else {
+	update_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, $oaa_orig_open, false );
 }
 unset( $oaa_r, $oaa_c, $oaa_q, $oaa_loc, $oaa_login, $oaa_run, $oaa_consent, $oaa_stayed );
