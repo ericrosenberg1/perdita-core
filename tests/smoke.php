@@ -1157,7 +1157,11 @@ perdita()->settings->flush();
 // focused suite (a regression for one fix) can live in its own file without
 // two people editing this one at once.
 foreach ( (array) glob( __DIR__ . '/smoke-*.php' ) as $perdita_fragment ) {
-	require $perdita_fragment;
+	try {
+		require $perdita_fragment;
+	} catch ( Throwable $perdita_stop ) {
+		$ok( false, basename( $perdita_fragment ) . ' stopped: ' . $perdita_stop->getMessage() . ' at line ' . $perdita_stop->getLine() );
+	}
 }
 
 echo "\n$pass passed, $fail failed\n";

@@ -125,7 +125,7 @@ class Perdita_Caching_Edge {
 				$parts[] = 'not starts_with(http.request.uri.path, ' . $lit . ')';
 			}
 		}
-		$cookies = array( 'wordpress_logged_in', 'wordpress_sec_', 'wp-postpass_', 'comment_author' );
+		$cookies = array( 'wp-postpass_', 'comment_author' );
 		$cookies = array_merge( $cookies, Perdita_Caching::no_cache_cookies() );
 		$seen    = array();
 		foreach ( $cookies as $fragment ) {

@@ -14,18 +14,21 @@
  *
  *   Perdita_Security_Firewall_Admin::sanitize( array $input ): array
  *     Takes the unslashed $_POST of the main save and returns the clean
- *     firewall keys: firewall, firewall_mode, firewall_load, fw_rules,
+ *     firewall keys: firewall, firewall_mode, fw_rules,
  *     fw_trust_roles, fw_exclusions. Returns array() when the form didn't
  *     carry this section (hidden field perdita_fw_section), so the stored
  *     values stay.
  *
- * Both methods are static. The config compiles on the option update that
- * follows the save (Perdita_Firewall_Config).
+ * Both methods are static. Perdita_Core_Firewall reads the option on the next
+ * request.
  *
  * @package Perdita_Core
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/class-perdita-core-firewall.php';
+require_once __DIR__ . '/class-perdita-firewall-rules.php';
 
 class Perdita_Security_Firewall_Admin {
 
@@ -48,7 +51,7 @@ class Perdita_Security_Firewall_Admin {
 	}
 
 	/**
-	 * Capabilities the trust cookie can require.
+	 * Capabilities a trusted visitor can need.
 	 *
 	 * @return array
 	 */
@@ -68,27 +71,20 @@ class Perdita_Security_Firewall_Admin {
 	 * @param array $settings Security settings.
 	 */
 	public static function render_section( $settings ) {
-		if ( Perdita_Firewall_Config::on_sub_site() ) {
+		if ( Perdita_Core_Firewall::on_sub_site() ) {
 			self::render_network_notice();
 			return;
 		}
-		$s     = array_merge( Perdita_Firewall_Config::defaults(), is_array( $settings ) ? $settings : array() );
+		$s     = array_merge( Perdita_Core_Firewall::defaults(), is_array( $settings ) ? $settings : array() );
 		$rules = is_array( $s['fw_rules'] ) ? $s['fw_rules'] : array();
 
 		echo '<h2>' . esc_html__( 'Firewall', 'perdita-core' ) . '</h2>';
 		echo '<input type="hidden" name="perdita_fw_section" value="1" />';
-		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. You stay signed in and trusted: anyone with the role you pick below gets a trust cookie when they sign in, and Perdita skips the content rules for their requests. Perdita always applies the allowlist first.', 'perdita-core' ) . ' ' . sprintf(
-			/* translators: 1: a line of PHP for wp-config.php, 2: a folder path */
-			esc_html__( 'To turn the firewall off in an emergency, add %1$s to wp-config.php, or delete %2$s.', 'perdita-core' ),
-			'<code>' . esc_html( "define( 'PERDITA_FIREWALL_DISABLE', true );" ) . '</code>',
-			'<code>' . esc_html( Perdita_Firewall_Config::dir() ) . '</code>'
+		echo '<p class="description perdita-security-note">' . esc_html__( 'Start in monitor mode for a few days and read the log below. Perdita checks who you are with WordPress first, so anyone with the role you pick below can save code in a post. Perdita always applies the allowlist first.', 'perdita-core' ) . ' ' . sprintf(
+			/* translators: %s: a line of PHP for wp-config.php */
+			esc_html__( 'To turn the firewall off in an emergency, add %s to wp-config.php.', 'perdita-core' ),
+			'<code>' . esc_html( "define( 'PERDITA_FIREWALL_DISABLE', true );" ) . '</code>'
 		) . '</p>';
-		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config, so visitors can\'t download files from Perdita\'s folder:', 'perdita-core' ) . '</p>';
-		echo '<p><code>' . esc_html( Perdita_Firewall_Config::nginx_rule() ) . '</code></p>';
-		if ( Perdita_Firewall_Config::uploads_are_remote() ) {
-			/* translators: %s: a folder path */
-			echo '<p class="description">' . sprintf( esc_html__( 'You keep your uploads on remote storage, and the firewall needs a folder on your server\'s own disk. Perdita keeps the firewall\'s settings and log in %s instead.', 'perdita-core' ), '<code>' . esc_html( Perdita_Firewall_Config::dir() ) . '</code>' ) . '</p>';
-		}
 		echo '<table class="form-table" role="presentation"><tbody>';
 
 		echo '<tr><th scope="row">' . esc_html__( 'Firewall', 'perdita-core' ) . '</th><td><label><input type="checkbox" name="firewall" value="1"' . checked( ! empty( $s['firewall'] ), true, false ) . ' /> ' . esc_html__( 'Turn on the firewall', 'perdita-core' ) . '</label></td></tr>';
@@ -99,21 +95,6 @@ class Perdita_Security_Firewall_Admin {
 			'block'   => __( 'Block: answer a match with a 403 page', 'perdita-core' ),
 		) as $value => $label ) {
 			echo '<label><input type="radio" name="firewall_mode" value="' . esc_attr( $value ) . '"' . checked( $s['firewall_mode'], $value, false ) . ' /> ' . esc_html( $label ) . '</label><br />';
-		}
-		echo '</fieldset></td></tr>';
-
-		echo '<tr><th scope="row">' . esc_html__( 'Loader', 'perdita-core' ) . '</th><td><fieldset>';
-		foreach ( array(
-			'plugin'  => __( 'Plugin: Perdita Core runs the firewall as it loads (writes no loader file)', 'perdita-core' ),
-			'mu'      => __( 'Must-use plugin: Perdita runs the firewall before every other plugin (writes wp-content/mu-plugins/0-perdita-firewall.php)', 'perdita-core' ),
-			'prepend' => __( 'Before WordPress: PHP runs the firewall first through auto_prepend_file (writes a marked block in .user.ini or .htaccess)', 'perdita-core' ),
-		) as $value => $label ) {
-			echo '<label><input type="radio" name="firewall_load" value="' . esc_attr( $value ) . '"' . checked( $s['firewall_load'], $value, false ) . ' /> ' . esc_html( $label ) . '</label><br />';
-		}
-		if ( ! empty( $s['firewall'] ) ) {
-			require_once __DIR__ . '/firewall/class-perdita-firewall-loader.php';
-			$status = Perdita_Firewall_Loader::status();
-			echo '<p class="description"><strong>' . ( $status['working'] ? esc_html__( 'Working.', 'perdita-core' ) : esc_html__( 'Status:', 'perdita-core' ) ) . '</strong> ' . esc_html( $status['message'] ) . '</p>';
 		}
 		echo '</fieldset></td></tr>';
 
@@ -154,10 +135,10 @@ class Perdita_Security_Firewall_Admin {
 	 */
 	public static function render_network_notice() {
 		echo '<h2>' . esc_html__( 'Firewall', 'perdita-core' ) . '</h2>';
-		echo '<p class="description perdita-security-note">' . esc_html( Perdita_Firewall_Config::network_message() ) . ' ';
-		echo Perdita_Firewall_Config::network_on() ? esc_html__( 'The firewall is on for this site.', 'perdita-core' ) : esc_html__( 'The firewall is off for this site.', 'perdita-core' );
+		echo '<p class="description perdita-security-note">' . esc_html( Perdita_Core_Firewall::network_message() ) . ' ';
+		echo Perdita_Core_Firewall::active() ? esc_html__( 'The firewall is on for this site.', 'perdita-core' ) : esc_html__( 'The firewall is off for this site.', 'perdita-core' );
 		echo '</p>';
-		$url = is_super_admin() ? Perdita_Firewall_Config::main_site_screen_url() : '';
+		$url = is_super_admin() ? Perdita_Core_Firewall::main_site_screen_url() : '';
 		if ( '' !== $url ) {
 			echo '<p><a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Open the main site\'s Security screen', 'perdita-core' ) . '</a></p>';
 		}
@@ -167,7 +148,7 @@ class Perdita_Security_Firewall_Admin {
 	 * Print the recent-blocks log.
 	 */
 	private static function render_log() {
-		$entries = Perdita_Firewall_Config::recent( 50 );
+		$entries = Perdita_Core_Firewall::recent( 50 );
 		echo '<h3>' . esc_html__( 'Recent firewall matches', 'perdita-core' ) . '</h3>';
 		if ( ! $entries ) {
 			echo '<p>' . esc_html__( 'Perdita logged no matches in the last 14 days.', 'perdita-core' ) . '</p>';
@@ -188,7 +169,7 @@ class Perdita_Security_Firewall_Admin {
 			echo '<td>' . esc_html( isset( $e['ip'] ) ? (string) $e['ip'] : '' ) . '</td>';
 			echo '<td>' . esc_html( ( isset( $e['method'] ) ? $e['method'] . ' ' : '' ) . ( isset( $e['uri'] ) ? substr( (string) $e['uri'], 0, 120 ) : '' ) ) . '<br /><small>' . esc_html( isset( $e['ref'] ) ? $ref : '' ) . '</small></td>';
 			echo '<td>';
-			if ( Perdita_Firewall_Config::exclusion_for_entry( $e ) ) {
+			if ( Perdita_Core_Firewall::exclusion_for_entry( $e ) ) {
 				$url = wp_nonce_url( admin_url( 'admin-post.php?action=perdita_firewall_allow&ref=' . $ref ), 'perdita_firewall_allow_' . $ref );
 				echo '<a class="button button-small" href="' . esc_url( $url ) . '">' . esc_html__( 'Allow', 'perdita-core' ) . '</a>';
 			}
@@ -206,11 +187,10 @@ class Perdita_Security_Firewall_Admin {
 	public static function sanitize( $input ) {
 		// A sub-site's screen has no firewall fields, and Perdita never runs
 		// a sub-site's own firewall keys.
-		if ( ! is_array( $input ) || empty( $input['perdita_fw_section'] ) || Perdita_Firewall_Config::on_sub_site() ) {
+		if ( ! is_array( $input ) || empty( $input['perdita_fw_section'] ) || Perdita_Core_Firewall::on_sub_site() ) {
 			return array();
 		}
 		$mode  = isset( $input['firewall_mode'] ) && is_string( $input['firewall_mode'] ) ? sanitize_key( $input['firewall_mode'] ) : 'monitor';
-		$load  = isset( $input['firewall_load'] ) && is_string( $input['firewall_load'] ) ? sanitize_key( $input['firewall_load'] ) : 'plugin';
 		$cap   = isset( $input['fw_trust_roles'] ) && is_string( $input['fw_trust_roles'] ) ? sanitize_key( $input['fw_trust_roles'] ) : 'edit_posts';
 		$given = isset( $input['fw_rules'] ) && is_array( $input['fw_rules'] ) ? $input['fw_rules'] : array();
 		$rules = array();
@@ -227,7 +207,6 @@ class Perdita_Security_Firewall_Admin {
 		return array(
 			'firewall'       => ! empty( $input['firewall'] ),
 			'firewall_mode'  => in_array( $mode, array( 'monitor', 'block' ), true ) ? $mode : 'monitor',
-			'firewall_load'  => in_array( $load, array( 'plugin', 'mu', 'prepend' ), true ) ? $load : 'plugin',
 			'fw_rules'       => $rules,
 			'fw_trust_roles' => array_key_exists( $cap, self::trust_caps() ) ? $cap : 'edit_posts',
 			'fw_exclusions'  => self::sanitize_exclusions( $raw ),
@@ -257,9 +236,6 @@ class Perdita_Security_Firewall_Admin {
 		} elseif ( is_array( $raw ) ) {
 			$items = $raw;
 		}
-		if ( ! class_exists( 'Perdita_Firewall', false ) ) {
-			require_once __DIR__ . '/firewall/class-perdita-firewall.php';
-		}
 		$cats = array_keys( self::categories() );
 		$out  = array();
 		foreach ( $items as $item ) {
@@ -271,7 +247,7 @@ class Perdita_Security_Firewall_Admin {
 				continue;
 			}
 			$path = isset( $item['path'] ) && is_string( $item['path'] ) ? trim( $item['path'] ) : '';
-			$path = '' === $path ? '' : Perdita_Firewall::exclusion_path( $path );
+			$path = '' === $path ? '' : Perdita_Firewall_Rules::exclusion_path( $path );
 			$param = isset( $item['param'] ) && is_string( $item['param'] ) ? preg_replace( '/[^\w\[\].-]/', '', trim( $item['param'] ) ) : '';
 			$clean = array(
 				'rule'  => $rule,

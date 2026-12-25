@@ -238,7 +238,6 @@ class Perdita_Security {
 			// Firewall keys. The firewall screen owns their validation.
 			'firewall'         => false,
 			'firewall_mode'    => 'monitor', // monitor | block.
-			'firewall_load'    => 'plugin', // plugin | mu | prepend.
 			'fw_rules'         => array(
 				'sqli'       => true,
 				'xss'        => true,
@@ -287,7 +286,7 @@ class Perdita_Security {
 
 	/**
 	 * Every setting key this class validates itself. The firewall keys
-	 * (firewall, firewall_mode, firewall_load, fw_*) belong to the firewall
+	 * (firewall, firewall_mode, fw_*) belong to the firewall
 	 * screen.
 	 *
 	 * @return string[]

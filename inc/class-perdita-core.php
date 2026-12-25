@@ -532,24 +532,74 @@ final class Perdita_Core {
 		}
 		$state['modules'][ $id ] = (bool) $enabled;
 		$saved                   = self::save_state( $state );
-		if ( 'caching' === $id && ! $enabled ) {
-			self::remove_cache_dropin();
-		}
+		$enabled ? self::restore_server_rules( $id ) : self::shut_down_module( $id );
+		/**
+		 * Fires after a module goes on or off.
+		 *
+		 * @param string $id      Module id.
+		 * @param bool   $enabled Whether the module is on now.
+		 */
+		do_action( 'perdita_core_module_state', $id, (bool) $enabled );
 		return $saved;
 	}
 
 	/**
-	 * Take out the page cache's early-serve drop-in, if it's Perdita's. Runs
-	 * when the caching module or this plugin goes off, because a drop-in
-	 * left behind keeps serving pages that nothing purges any more.
+	 * The two modules that write server rules, loaded on demand: this runs
+	 * from a module toggle and from the plugin's own (de)activation, where
+	 * the module may not be loaded.
+	 *
+	 * @param string $id Module id.
+	 * @return bool Whether the module's class is there.
 	 */
-	public static function remove_cache_dropin() {
-		$file = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $file ) ) {
-			require_once $file;
+	private static function load_server_module( $id ) {
+		if ( 'caching' === $id ) {
+			require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+		} elseif ( 'security' === $id ) {
+			require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php';
+		} else {
+			return false;
 		}
-		if ( class_exists( 'Perdita_Caching' ) ) {
-			Perdita_Caching::remove_dropin();
+		return true;
+	}
+
+	/**
+	 * A module goes off, or the whole plugin does: take back its .htaccess
+	 * rules and its scheduled events. When PHP can't change a file, the
+	 * Plugins screen shows the lines to delete
+	 * (Perdita_Core_Htaccess::plugins_notice()).
+	 *
+	 * @param string $id Module id.
+	 */
+	public static function shut_down_module( $id ) {
+		if ( ! self::load_server_module( $id ) ) {
+			return;
+		}
+		if ( 'caching' === $id ) {
+			Perdita_Caching::shut_down();
+		} else {
+			Perdita_Security::teardown();
+		}
+	}
+
+	/**
+	 * A module comes back on, or the plugin does: put back the .htaccess
+	 * rules its settings ask for.
+	 *
+	 * @param string $id Module id.
+	 */
+	public static function restore_server_rules( $id ) {
+		if ( ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) || ! self::load_server_module( $id ) ) {
+			return;
+		}
+		if ( 'caching' === $id ) {
+			if ( ! empty( Perdita_Caching::settings()['browser_cache'] ) ) {
+				Perdita_Caching::write_htaccess_rules();
+			}
+			return;
+		}
+		$settings = get_option( 'perdita_security_settings', array() );
+		if ( is_array( $settings ) && ! empty( $settings['block_uploads_php'] ) && Perdita_Security::server_reads_htaccess() ) {
+			Perdita_Security::sync_uploads_block( true );
 		}
 	}
 
@@ -626,228 +676,51 @@ final class Perdita_Core {
 				self::on_activate( false );
 				restore_current_blog();
 			}
-			// wporg-strip:start
-			if ( ! self::is_directory_build() ) {
-				return;
-			}
-			// wporg-strip:end
-			// The root .htaccess serves every site, so a network
-			// activation puts the browser cache block back once, from the
-			// main site's settings, and no per-site pass writes it.
-			self::restore_network_browser_cache_block();
 			return;
 		}
 		self::migrate_module_state();
 		self::install_modules();
-		// wporg-strip:start
-		if ( ! self::is_directory_build() ) {
-			return;
-		}
-		// wporg-strip:end
-		if ( ! is_multisite() ) {
-			self::restore_browser_cache_block();
+		foreach ( array( 'caching', 'security' ) as $id ) {
+			if ( self::module_state( $id ) ) {
+				self::restore_server_rules( $id );
+			}
 		}
 	}
 
 	/**
-	 * Deactivation hook. Clear scheduled events.
+	 * Deactivation hook. Clear scheduled events, saved pages, and every
+	 * .htaccess rule.
 	 *
 	 * Nothing else: a deactivate/reactivate cycle has to be lossless, so no
-	 * option, table, or stored entry is touched here. Removal is uninstall.php.
+	 * setting, table, or stored entry is touched here. Removal is
+	 * uninstall.php.
 	 *
-	 * A network deactivation runs each site of this network, with the
-	 * firewall's per-site teardown, then the firewall files every site
-	 * shares, last. WordPress records the plugin as off only after this
-	 * hook, so a stop partway through leaves the firewall whole. A large
-	 * network gets this site's pass alone, since a pass over every site
-	 * can't finish in one request.
+	 * A large network gets this site's pass alone, since a pass over every
+	 * site can't finish in one request.
+	 *
+	 * @param bool $network_wide Whether the plugin goes off for a whole network.
 	 */
 	public static function on_deactivate( $network_wide = false ) {
 		if ( $network_wide && is_multisite() ) {
-			$firewall = class_exists( 'Perdita_Firewall_Config' ) && method_exists( 'Perdita_Firewall_Config', 'deactivate_network' );
-			$sites    = wp_is_large_network() ? array( get_current_blog_id() ) : get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) );
+			$sites = wp_is_large_network() ? array( get_current_blog_id() ) : get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) );
 			foreach ( $sites as $site_id ) {
 				switch_to_blog( (int) $site_id );
 				self::on_deactivate( false );
-				if ( $firewall ) {
-					Perdita_Firewall_Config::teardown_security();
-				}
 				restore_current_blog();
 			}
-			if ( $firewall ) {
-				Perdita_Firewall_Config::deactivate_network();
-			}
-			// wporg-strip:start
-			if ( ! self::is_directory_build() ) {
-				return;
-			}
-			// wporg-strip:end
-			self::undo_config_writes();
 			return;
 		}
 		foreach ( self::CRON_HOOKS as $hook ) {
 			wp_unschedule_hook( $hook );
 		}
-		self::remove_cache_dropin();
-		if ( class_exists( 'Perdita_Caching' ) && is_callable( array( 'Perdita_Caching', 'remove_litespeed' ) ) ) {
-			Perdita_Caching::remove_litespeed();
-		}
+		self::shut_down_module( 'caching' );
+		self::shut_down_module( 'security' );
+		// WordPress still knows this plugin's rewrite rules on this request.
+		// With the option gone, it builds the list again on the next one.
+		delete_option( 'rewrite_rules' );
 		// wporg-strip:start
 		delete_transient( 'perdita_core_update_manifest' );
-		if ( ! self::is_directory_build() ) {
-			return;
-		}
 		// wporg-strip:end
-		// wp-config.php and the root .htaccess serve every site on a
-		// network, so only a single site or a network deactivation (above)
-		// takes back what Perdita wrote there.
-		if ( ! is_multisite() ) {
-			self::undo_config_writes();
-		}
-	}
-
-	/**
-	 * Take back the lines Perdita wrote into wp-config.php and the site's
-	 * .htaccess, on deactivation. Each goes only when Perdita can prove it wrote it:
-	 *
-	 * - The WP_CACHE line goes when it is Perdita's exact line (it ends
-	 *   "Added by Perdita, Switch to Perdita."), it sits in the file once,
-	 *   and no advanced-cache.php is left (Perdita's own drop-in is already
-	 *   gone by now, so a file there is another plugin's and still needs the
-	 *   line).
-	 * - The browser cache block goes when it sits between Perdita's own
-	 *   "# BEGIN Perdita Cache" and "# END Perdita Cache" markers.
-	 *
-	 * Neither goes on a site with plugin file changes turned off, through a
-	 * symlink, or into a file this PHP user doesn't own or can't write. A
-	 * write happens through a temp file and a rename, and only while the
-	 * file still holds what Perdita read.
-	 *
-	 * @return array{wp_cache: bool, htaccess: bool} What came out.
-	 */
-	public static function undo_config_writes() {
-		$out = array(
-			'wp_cache' => false,
-			'htaccess' => false,
-		);
-		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
-			return $out;
-		}
-		foreach ( array( 'class-perdita-switch-backups.php', 'class-perdita-switch-leftovers.php' ) as $file ) {
-			require_once PERDITA_CORE_DIR . 'inc/switch/' . $file;
-		}
-		$writable = static function ( $path ) {
-			if ( '' === $path || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) || ! wp_is_writable( $path ) || ! wp_is_writable( dirname( $path ) ) ) {
-				return false;
-			}
-			if ( function_exists( 'posix_geteuid' ) && function_exists( 'fileowner' ) ) {
-				$owner = fileowner( $path );
-				if ( false !== $owner && (int) $owner !== (int) posix_geteuid() ) {
-					return false;
-				}
-			}
-			return true;
-		};
-
-		$config = Perdita_Switch_Leftovers::config_path();
-		if ( ! is_file( trailingslashit( WP_CONTENT_DIR ) . 'advanced-cache.php' ) && $writable( $config ) ) {
-			$body = (string) file_get_contents( $config ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php.
-			$new  = Perdita_Switch_Leftovers::config_without_wp_cache( $body );
-			if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $config, $new, $body ) ) {
-				delete_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED );
-				$out['wp_cache'] = true;
-			}
-		}
-
-		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
-			require_once $caching;
-		}
-		if ( class_exists( 'Perdita_Caching' ) ) {
-			if ( ! function_exists( 'get_home_path' ) ) {
-				require_once ABSPATH . 'wp-admin/includes/file.php';
-			}
-			$htaccess = self::browser_cache_htaccess_path();
-			if ( $writable( $htaccess ) ) {
-				$body = (string) file_get_contents( $htaccess ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local .htaccess.
-				if ( false !== strpos( $body, '# BEGIN ' . Perdita_Caching::HTACCESS_MARKER ) ) {
-					$new = Perdita_Switch_Leftovers::strip_block( $body, Perdita_Caching::HTACCESS_MARKER );
-					if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $htaccess, $new, $body ) ) {
-						$out['htaccess'] = true;
-					}
-				}
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * The .htaccess that holds the browser cache block.
-	 *
-	 * @return string
-	 */
-	private static function browser_cache_htaccess_path() {
-		/**
-		 * Filters the .htaccess Perdita takes its browser cache block out of
-		 * on deactivation, and puts it back into on activation. The tests
-		 * point it at a copy.
-		 *
-		 * @param string $path Path.
-		 */
-		return (string) apply_filters( 'perdita_core_browser_cache_htaccess_path', Perdita_Caching::htaccess_path() );
-	}
-
-	/**
-	 * Put the browser cache block back on activation when the caching
-	 * module and its browser cache setting are on, since deactivation took the block out. The WP_CACHE line stays out:
-	 * the Caching screen offers its button again while early serving waits
-	 * for the line.
-	 *
-	 * @return bool Whether Perdita wrote the block.
-	 */
-	public static function restore_browser_cache_block() {
-		if ( ! self::module_state( 'caching' ) ) {
-			return false;
-		}
-		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
-			require_once $caching;
-		}
-		if ( ! class_exists( 'Perdita_Caching' ) ) {
-			return false;
-		}
-		$settings = Perdita_Caching::settings();
-		if ( empty( $settings['browser_cache'] ) || ! Perdita_Caching::server_is_apache() || ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) ) {
-			return false;
-		}
-		if ( ! function_exists( 'get_home_path' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-		return Perdita_Caching::put_htaccess_rules( self::browser_cache_htaccess_path() );
-	}
-
-	/**
-	 * Put the browser cache block back after a network activation. The root .htaccess serves every site on the network,
-	 * so the main site's caching settings decide, and the block goes in once
-	 * through restore_browser_cache_block(), the same writer a settings
-	 * save uses. A single site goes straight to restore_browser_cache_block().
-	 *
-	 * @return bool Whether Perdita wrote the block.
-	 */
-	public static function restore_network_browser_cache_block() {
-		if ( ! is_multisite() ) {
-			return self::restore_browser_cache_block();
-		}
-		$main   = (int) get_main_site_id();
-		$switch = get_current_blog_id() !== $main;
-		if ( $switch ) {
-			switch_to_blog( $main );
-		}
-		$out = self::restore_browser_cache_block();
-		if ( $switch ) {
-			restore_current_blog();
-		}
-		return $out;
 	}
 
 	/**
@@ -898,15 +771,10 @@ final class Perdita_Core {
 	 * module that loads on demand.
 	 */
 	private function includes() {
-		$files = array(
-			'inc/class-perdita-modules.php',
-			'inc/class-perdita-seo-store.php',
-			'inc/class-perdita-shortcodes.php',
-			'inc/class-perdita-section.php',
-		);
-		foreach ( $files as $file ) {
-			require_once PERDITA_CORE_DIR . $file;
-		}
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-modules.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo-store.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-shortcodes.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-section.php';
 	}
 
 	/**
@@ -1043,13 +911,11 @@ final class Perdita_Core {
 		 * registered and discovered but before anything boots. A companion
 		 * plugin hooks this to register its own additional
 		 * modules into this SAME registry via
-		 * $modules->register( $descriptor ), with 'path' pointing into the
-		 * plugin's own directory rather than inc/modules/. From here on such a
-		 * module behaves exactly like a folder module (Modules screen
-		 * listing, enable/disable toggle, activate() lifecycle, lazy
-		 * require/instantiate), with no changes needed to Perdita_Modules
-		 * itself: register()/boot()/activate() only ever use $d['path'] to
-		 * build a require path, they never assume it lives here.
+		 * $modules->register( $descriptor ), with a 'boot' closure (and an
+		 * 'activate' one, when it has tables) that loads the companion's own
+		 * files, since this plugin never includes a file outside its own
+		 * folder. From here on such a module behaves like a folder module:
+		 * listing, toggle, activate(), and lazy loading.
 		 *
 		 * @param Perdita_Modules $modules The module registry.
 		 */

@@ -422,13 +422,13 @@ class Perdita_Security_Admin {
 			return ! empty( $s[ $key ] );
 		};
 
-		if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
+		if ( class_exists( 'Perdita_Core_Firewall' ) && Perdita_Core_Firewall::on_sub_site() ) {
 			$rows[] = array(
 				'label' => __( 'Firewall', 'perdita-core' ),
-				'on'    => Perdita_Firewall_Config::network_on(),
-				'note'  => Perdita_Firewall_Config::network_message(),
+				'on'    => Perdita_Core_Firewall::active(),
+				'note'  => Perdita_Core_Firewall::network_message(),
 			);
-		} elseif ( class_exists( 'Perdita_Firewall_Config' ) ) {
+		} elseif ( class_exists( 'Perdita_Core_Firewall' ) ) {
 			$mode   = isset( $s['firewall_mode'] ) && 'block' === $s['firewall_mode'];
 			$rows[] = array(
 				'label' => __( 'Firewall', 'perdita-core' ),
@@ -859,7 +859,6 @@ class Perdita_Security_Admin {
 			'perdita_fw_section',
 			'firewall',
 			'firewall_mode',
-			'firewall_load',
 			'fw_trust_roles',
 			'login_limit',
 			'login_max',

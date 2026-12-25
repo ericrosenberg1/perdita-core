@@ -45,7 +45,7 @@ class Perdita_Caching_CLI {
 			'Cached pages'       => number_format( (int) $stats['files'] ),
 			'Cache size'         => size_format( (int) $stats['bytes'], 1 ) ?: '0 B',
 			'Cache lifetime'     => (int) $settings['ttl_hours'] . ' hours',
-			'Early serve'        => $on_off( $settings['early_serve'] ) . ' (drop-in: ' . Perdita_Caching::dropin_state() . ')',
+			'Early serve'        => $on_off( $settings['early_serve'] ),
 			'Gzip copies'        => $on_off( $settings['gzip'] ),
 			'Serve stale'        => $on_off( $settings['serve_stale'] ),
 			'Phone cache'        => $on_off( $settings['mobile_cache'] ),

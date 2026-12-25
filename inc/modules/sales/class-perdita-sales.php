@@ -402,30 +402,14 @@ class Perdita_Sales {
 	}
 
 	/**
-	 * Folders under uploads where Perdita keeps private files,
-	 * keyed by the constant that names each one. The value is the folder name
-	 * to use when that module's class isn't loaded on this request (Switch
-	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
-	 * its old files stay). The suite fails when a constant and its fallback
-	 * drift apart. An empty key has no constant: perdita-cache comes from
-	 * Perdita_Caching::cache_dir().
-	 *
-	 * - perdita-backups: database dumps and file archives from Backups.
-	 * - perdita-switch-backups: copies of .htaccess and other plugins' config
-	 *   files that Switch to Perdita edited.
-	 * - perdita-core: the firewall's config, trust tokens, and log.
-	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
-	 *   and the cache debug log.
+	 * Folders under uploads where Perdita keeps private files. perdita-core
+	 * has the page cache and the backups. The other three are the folders
+	 * earlier versions used, so what a site still has there stays private.
 	 *
 	 * An add-on names its own folders through the
 	 * perdita_sales_private_upload_dirs filter.
 	 */
-	const PRIVATE_UPLOAD_DIRS = array(
-		'Perdita_Backups::DIR_NAME'       => 'perdita-backups',
-		'Perdita_Switch_Backups::DIR'     => 'perdita-switch-backups',
-		'Perdita_Firewall_Config::FOLDER' => 'perdita-core',
-		''                                => 'perdita-cache',
-	);
+	const PRIVATE_UPLOAD_DIRS = array( 'perdita-core', 'perdita-backups', 'perdita-cache', 'perdita-switch-backups' );
 
 	/**
 	 * File name parts a product may never deliver from any place after the
@@ -452,15 +436,12 @@ class Perdita_Sales {
 		$uploads = wp_get_upload_dir();
 		$base    = trailingslashit( (string) $uploads['basedir'] );
 		$dirs    = array();
-		foreach ( self::PRIVATE_UPLOAD_DIRS as $const => $fallback ) {
-			$name = $fallback;
-			if ( '' !== $const && defined( $const ) ) {
-				$name = (string) constant( $const );
-			} elseif ( '' === $const && class_exists( 'Perdita_Caching' ) ) {
-				$dirs[] = trailingslashit( Perdita_Caching::cache_dir() );
-				continue;
-			}
+		foreach ( self::PRIVATE_UPLOAD_DIRS as $name ) {
 			$dirs[] = $base . $name . '/';
+		}
+		if ( class_exists( 'Perdita_Backups' ) ) {
+			// A site can move its backups with the perdita_backups_dir filter.
+			$dirs[] = Perdita_Backups::dir();
 		}
 
 		/**
@@ -489,7 +470,7 @@ class Perdita_Sales {
 
 	/**
 	 * Whether a file's name marks it as something no product may deliver: a
-	 * dotfile (.htaccess, .user.ini, .env), a PHP or SQL part anywhere after
+	 * dotfile (.htaccess, .env), a PHP or SQL part anywhere after
 	 * the first dot (REFUSED_FILE_EXTENSIONS), or a log or server config
 	 * final extension (REFUSED_FINAL_EXTENSIONS). Script types such as .pl,
 	 * .py, and .sh deliver, since sellers ship tools and manuals with those

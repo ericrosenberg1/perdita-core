@@ -34,25 +34,21 @@ define( 'PERDITA_CORE_URL', plugin_dir_url( __FILE__ ) );
 require_once PERDITA_CORE_DIR . 'inc/perdita-notices.php';
 require_once PERDITA_CORE_DIR . 'inc/class-perdita-client-ip.php';
 require_once PERDITA_CORE_DIR . 'inc/class-perdita-core.php';
+require_once PERDITA_CORE_DIR . 'inc/class-perdita-core-htaccess.php';
 
 // The URI the visitor asked for, before any plugin's init callback rewrites it
 // (BetterDocs strips a .md suffix there). The page cache reads it to keep
 // Markdown URLs out of the cache.
 define( 'PERDITA_CORE_RAW_REQUEST_URI', Perdita_Core::request_uri() );
 
-// The firewall comes right after Core's own requires: in plugin mode the
-// engine runs here, before the rest of Core and after plugins that sort
-// earlier. register() also hooks the config compiler and the trust cookie.
-// With the firewall off, it costs one option read (perdita_core) while
-// Security is off, and two while Security is on. A sub-site adds a network
-// option read and a file check.
-require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php';
-Perdita_Firewall_Config::register();
+// The firewall runs on plugins_loaded. While Security is off, that costs one
+// read of an autoloaded option.
+require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-core-firewall.php';
+Perdita_Core_Firewall::register();
 if ( is_admin() ) {
 	require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security-firewall-admin.php';
+	add_action( 'admin_notices', array( 'Perdita_Core_Htaccess', 'plugins_notice' ) );
 }
-register_activation_hook( __FILE__, array( 'Perdita_Firewall_Config', 'on_activate' ) );
-register_deactivation_hook( __FILE__, array( 'Perdita_Firewall_Config', 'on_deactivate' ) );
 
 /**
  * Main accessor. The single source of truth for the plugin instance, and the

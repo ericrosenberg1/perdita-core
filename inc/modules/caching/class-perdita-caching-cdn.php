@@ -32,12 +32,14 @@ class Perdita_Caching_CDN {
 		}
 		// wporg-strip:end
 		/**
-		 * File extensions the CDN rewrite covers.
+		 * File extensions the CDN rewrite covers. Media only: an extension
+		 * this plugin doesn't list stays out, so a script or a style sheet
+		 * always comes from this site.
 		 *
 		 * @param string[] $extensions Lowercase, no dot.
 		 */
-		$list = (array) apply_filters( 'perdita_cache_cdn_extensions', $list );
-		return array_values( array_filter( array_map( 'sanitize_key', $list ), 'strlen' ) );
+		$chosen = array_map( 'sanitize_key', (array) apply_filters( 'perdita_cache_cdn_extensions', $list ) );
+		return array_values( array_intersect( $list, $chosen ) );
 	}
 
 	/**

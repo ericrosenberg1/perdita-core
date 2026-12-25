@@ -52,8 +52,6 @@ class Perdita_Caching_Admin {
 		add_action( 'admin_post_perdita_caching_preload', array( $this, 'handle_preload' ) );
 		add_action( 'admin_post_perdita_caching_delete', array( $this, 'handle_delete' ) );
 		add_action( 'admin_post_perdita_caching_log_clear', array( $this, 'handle_log_clear' ) );
-		add_action( 'admin_post_perdita_caching_wp_cache_add', array( $this, 'handle_wp_cache_add' ) );
-		add_action( 'admin_post_perdita_caching_wp_cache_remove', array( $this, 'handle_wp_cache_remove' ) );
 		add_action( 'admin_post_perdita_caching_probe', array( $this, 'handle_probe' ) );
 		add_action( 'wp_ajax_perdita_caching_preload_status', array( $this, 'ajax_preload_status' ) );
 	}
@@ -153,15 +151,17 @@ class Perdita_Caching_Admin {
 		$msg = __( 'Settings saved.', 'perdita-core' );
 		if ( $clean['browser_cache'] && ! $before['browser_cache'] ) {
 			if ( Perdita_Caching::server_is_apache() ) {
-				$msg = $this->main->write_htaccess_rules()
+				$msg = Perdita_Caching::write_htaccess_rules()
 					? __( 'Settings saved and browser-cache rules added to .htaccess.', 'perdita-core' )
 					: __( 'Settings saved, but Perdita couldn\'t write the .htaccess file. Check its permissions, or add the rules by hand.', 'perdita-core' );
 			} else {
 				$msg = __( 'Settings saved. This server isn\'t Apache, so copy the nginx snippet below into your server config.', 'perdita-core' );
 			}
 		} elseif ( ! $clean['browser_cache'] && $before['browser_cache'] ) {
-			$this->main->remove_htaccess_rules();
-			$msg = __( 'Settings saved and browser-cache rules removed from .htaccess.', 'perdita-core' );
+			$msg = Perdita_Caching::remove_htaccess_rules()
+				? __( 'Settings saved and browser-cache rules removed from .htaccess.', 'perdita-core' )
+				/* translators: %s: file path. */
+				: sprintf( __( 'Settings saved, but Perdita can\'t change %s. Delete the lines from "# BEGIN Perdita Cache" to "# END Perdita Cache" yourself.', 'perdita-core' ), Perdita_Caching::htaccess_path() );
 		}
 
 		$ls_msg = Perdita_Caching::apply_litespeed( $before, $clean );
@@ -169,40 +169,10 @@ class Perdita_Caching_Admin {
 			$msg .= ' ' . $ls_msg;
 		}
 
-		$dropin = Perdita_Caching::sync_dropin();
-		if ( $clean['early_serve'] && $clean['enabled'] ) {
-			$msg .= ' ' . $this->dropin_message( $dropin );
-		}
 		Perdita_Caching::sync_schedules();
 		Perdita_Caching::log( 'SETTINGS', 'saved' );
 
 		$this->redirect( $msg );
-	}
-
-	/**
-	 * One sentence for a sync_dropin() result.
-	 *
-	 * @param string $status Result.
-	 * @return string
-	 */
-	private function dropin_message( $status ) {
-		switch ( $status ) {
-			case 'installed':
-			case 'current':
-				return __( 'Visitors now get cached pages before WordPress loads.', 'perdita-core' );
-			case 'other_cache':
-				/* translators: %s: plugin name. */
-				return sprintf( __( '%s is still active, so you won\'t get cached pages from Perdita yet. Deactivate it first.', 'perdita-core' ), Perdita_Caching::other_page_cache() );
-			case 'foreign':
-				return __( 'wp-content/advanced-cache.php belongs to another cache plugin, so early serving is off. Deactivate that plugin, or delete the file if the plugin is already gone, then save again.', 'perdita-core' );
-			case 'no_wp_cache':
-				return __( 'Early serving needs define( \'WP_CACHE\', true ); in wp-config.php, above the "That\'s all" line. Add it, then save again.', 'perdita-core' );
-			case 'multisite':
-				return __( 'On a multisite network, every site shares one wp-content/advanced-cache.php, so early serving stays off. You still get each site\'s cached pages, served after WordPress loads.', 'perdita-core' );
-			case 'unwritable':
-				return __( 'Perdita couldn\'t write wp-content/advanced-cache.php. Check that WordPress can write to wp-content.', 'perdita-core' );
-		}
-		return '';
 	}
 
 	/**
@@ -270,32 +240,6 @@ class Perdita_Caching_Admin {
 		Perdita_Caching::load( 'tools' );
 		Perdita_Caching_Tools::log_clear();
 		$this->redirect( __( 'Debug log deleted.', 'perdita-core' ) );
-	}
-
-	/**
-	 * Add the WP_CACHE line to wp-config.php.
-	 */
-	public function handle_wp_cache_add() {
-		$this->guard();
-		check_admin_referer( 'perdita_caching_wp_cache_add' );
-		Perdita_Caching::load( 'tools' );
-		$out = Perdita_Caching_Tools::wp_cache_add();
-		if ( ! empty( $out['ok'] ) ) {
-			Perdita_Caching::sync_dropin();
-			$this->redirect( (string) $out['message'] );
-		}
-		$this->redirect( (string) $out['message'], array( 'perdita_wpc' => 1 ) );
-	}
-
-	/**
-	 * Take out the WP_CACHE line this screen or Switch added.
-	 */
-	public function handle_wp_cache_remove() {
-		$this->guard();
-		check_admin_referer( 'perdita_caching_wp_cache_remove' );
-		Perdita_Caching::load( 'tools' );
-		$out = Perdita_Caching_Tools::wp_cache_remove();
-		$this->redirect( (string) $out['message'] );
 	}
 
 	/**
@@ -382,7 +326,6 @@ class Perdita_Caching_Admin {
 		$stats  = Perdita_Caching::stats();
 		$apache = Perdita_Caching::server_is_apache();
 		$other  = Perdita_Caching::other_page_cache();
-		$dropin = Perdita_Caching::dropin_state();
 
 		Perdita_Caching::load( 'preload' );
 		Perdita_Caching::load( 'tools' );
@@ -393,11 +336,6 @@ class Perdita_Caching_Admin {
 		$litespeed = Perdita_Caching::server_is_litespeed();
 		$ls_state  = get_option( Perdita_Caching_Litespeed::STATE_OPTION, array() );
 		$edge_ok   = Perdita_Caching_Edge::check_settings();
-		$wp_cache  = Perdita_Caching::wp_cache_on();
-		$cfg_path  = class_exists( 'Perdita_Switch_Leftovers' ) ? Perdita_Switch_Leftovers::config_path() : '';
-		$cfg_body  = '' !== $cfg_path && is_readable( $cfg_path ) ? (string) file_get_contents( $cfg_path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php, read only.
-		$line_ours = $wp_cache && '' !== $cfg_body && false !== strpos( $cfg_body, Perdita_Switch_Leftovers::WP_CACHE_LINE );
-		$show_line = '' !== perdita_core_notice_text( 'perdita_wpc' ) && class_exists( 'Perdita_Switch_Leftovers' );
 		$probe     = Perdita_Caching_Tools::last_probe();
 		$no_apache = ! $apache && ! $litespeed;
 		$edge_ages = array(
@@ -444,7 +382,7 @@ class Perdita_Caching_Admin {
 			?>
 
 			<p class="perdita-cache-intro">
-				<?php esc_html_e( 'With this page cache, you save each guest page as a static file and serve that file on the next visit, so you save server work for anonymous visitors. By default, you serve cached pages from inside WordPress. Turn on "Serve before WordPress loads" for the speed of a drop-in cache. You never cache pages for logged-in users, carts, forms, searches, or any address with a query string.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'With this page cache, you save each guest page as a static file and serve that file on the next visit, so you save server work for anonymous visitors. Turn on "Serve early" for the fastest answers. You never cache pages for logged-in users, carts, forms, searches, or any address with a query string.', 'perdita-core' ); ?>
 			</p>
 
 			<?php if ( '' !== $managed ) : ?>
@@ -478,10 +416,6 @@ class Perdita_Caching_Admin {
 						);
 						?>
 					</p>
-				</div>
-			<?php elseif ( $s['enabled'] && 'foreign' === $dropin ) : ?>
-				<div class="notice notice-warning inline perdita-cache-narrow">
-					<p><?php esc_html_e( 'wp-content/advanced-cache.php belongs to another cache plugin that is no longer active. While WP_CACHE is on, WordPress loads that file on every request. Delete the file, then save these settings again.', 'perdita-core' ); ?></p>
 				</div>
 			<?php endif; ?>
 
@@ -558,38 +492,21 @@ class Perdita_Caching_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Serve before WordPress loads', 'perdita-core' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Serve early', 'perdita-core' ); ?></th>
 						<td>
 							<label>
 								<input type="checkbox" name="early_serve" value="1" <?php checked( $s['early_serve'] ); ?> />
-								<?php esc_html_e( 'Answer cached pages from wp-content/advanced-cache.php', 'perdita-core' ); ?>
+								<?php esc_html_e( 'Send a cached page before WordPress looks the page up', 'perdita-core' ); ?>
 							</label>
-							<p class="description"><?php esc_html_e( 'The fastest setting, and the way WP Super Cache and most cache plugins work. Visitors get a cached page before any plugin or theme loads. When you save, Perdita writes the drop-in, and it removes the drop-in when you turn this or the cache off. You also need define( \'WP_CACHE\', true ); in wp-config.php. Add the line yourself, or from Perdita, Switch to Perdita.', 'perdita-core' ); ?></p>
-							<?php if ( $s['early_serve'] && $s['enabled'] ) : ?>
-								<p class="description"><strong>
-									<?php
-									if ( Perdita_Caching::is_network() ) {
-										esc_html_e( 'Status: off on a multisite network. Every site shares one drop-in, so you get each site\'s cached pages after WordPress loads instead.', 'perdita-core' );
-									} elseif ( 'ours' === $dropin && Perdita_Caching::wp_cache_on() && '' === $other ) {
-										esc_html_e( 'Status: on. Visitors get cached pages before WordPress loads.', 'perdita-core' );
-									} elseif ( ! $wp_cache ) {
-										esc_html_e( 'Status: waiting for WP_CACHE. Add define( \'WP_CACHE\', true ); to wp-config.php, or run: wp config set WP_CACHE true --raw', 'perdita-core' );
-									} else {
-										esc_html_e( 'Status: not active yet. See the note above.', 'perdita-core' );
-									}
-									?>
-									</strong></p>
-							<?php endif; ?>
-							<?php if ( ! $wp_cache && class_exists( 'Perdita_Switch_Leftovers' ) ) : ?>
-								<p><button type="submit" form="perdita-cache-wpc-add" class="button button-secondary"><?php esc_html_e( 'Add WP_CACHE to wp-config.php', 'perdita-core' ); ?></button></p>
-							<?php endif; ?>
-							<?php if ( $show_line && ! $wp_cache ) : ?>
-								<p class="description"><?php esc_html_e( 'Copy this line into wp-config.php, above the "That\'s all, stop editing" line.', 'perdita-core' ); ?></p>
-								<p><input type="text" readonly class="large-text code" value="<?php echo esc_attr( Perdita_Switch_Leftovers::WP_CACHE_LINE ); ?>" aria-label="<?php esc_attr_e( 'The WP_CACHE line to copy', 'perdita-core' ); ?>" /></p>
-							<?php endif; ?>
-							<?php if ( $line_ours ) : ?>
-								<p><button type="submit" form="perdita-cache-wpc-remove" class="button button-secondary"><?php esc_html_e( 'Remove the line Perdita added', 'perdita-core' ); ?></button></p>
-							<?php endif; ?>
+							<p class="description"><?php esc_html_e( 'You skip the main database query and the theme\'s template on every cached page. Turn this off if another plugin redirects or restricts visitors while WordPress picks the template.', 'perdita-core' ); ?></p>
+							<?php
+							/**
+							 * Prints more about early serving under its checkbox.
+							 *
+							 * @param array $s Caching settings.
+							 */
+							do_action( 'perdita_cache_early_serve_field', $s );
+							?>
 						</td>
 					</tr>
 					<tr>
@@ -864,15 +781,6 @@ class Perdita_Caching_Admin {
 				<?php submit_button( __( 'Save changes', 'perdita-core' ) ); ?>
 			</form>
 
-			<form id="perdita-cache-wpc-add" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="perdita_caching_wp_cache_add" />
-				<?php wp_nonce_field( 'perdita_caching_wp_cache_add', '_wpnonce', false ); ?>
-			</form>
-			<form id="perdita-cache-wpc-remove" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="perdita_caching_wp_cache_remove" />
-				<?php wp_nonce_field( 'perdita_caching_wp_cache_remove', '_wpnonce', false ); ?>
-			</form>
-
 			<?php if ( $no_apache ) : ?>
 				<div class="card perdita-cache-card">
 					<h2 class="perdita-cache-card-title"><?php esc_html_e( 'Cache folder', 'perdita-core' ); ?></h2>
@@ -1021,7 +929,7 @@ class Perdita_Caching_Admin {
 
 			<div class="card perdita-cache-card perdita-cache-card--note">
 				<h2 class="perdita-cache-card-title"><?php esc_html_e( 'What is and is not here', 'perdita-core' ); ?></h2>
-				<p><?php esc_html_e( 'These settings fit most small WordPress sites. You save each guest page as a static file and serve that file on the next visit, which helps most on modest hosting. Perdita edits wp-config.php only when you click Add WP_CACHE to wp-config.php, and with the optional early-serve drop-in, visitors get only pages already in the cache.', 'perdita-core' ); ?></p>
+				<p><?php esc_html_e( 'These settings fit most small WordPress sites. You save each guest page as a static file and serve that file on the next visit, which helps most on modest hosting.', 'perdita-core' ); ?></p>
 				<p class="description">
 					<?php
 					echo wp_kses(

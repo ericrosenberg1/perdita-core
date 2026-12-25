@@ -106,12 +106,38 @@ class Perdita_Modules {
 	 */
 	public function discover() {
 		foreach ( (array) glob( PERDITA_CORE_DIR . 'inc/modules/*/module.php' ) as $file ) {
-			$d = include $file;
+			$folder = basename( dirname( $file ) );
+			$d      = include PERDITA_CORE_DIR . 'inc/modules/' . $folder . '/module.php';
 			if ( is_array( $d ) && ! empty( $d['id'] ) ) {
-				$d['path'] = dirname( $file );
+				$d['folder'] = $folder;
 				$this->register( $d );
 			}
 		}
+	}
+
+	/**
+	 * Load one of a module's classes: from this plugin's own folder for a
+	 * module of its own. An add-on registers a 'boot' closure that loads its
+	 * own files, so this never includes a file outside this plugin.
+	 *
+	 * @param array  $d     Descriptor.
+	 * @param string $which '' for the module, 'admin_' for its screen.
+	 * @return bool Whether the class is there.
+	 */
+	private function load_class( array $d, $which = '' ) {
+		if ( empty( $d[ $which . 'class' ] ) || empty( $d[ $which . 'file' ] ) ) {
+			return false;
+		}
+		if ( ! empty( $d['folder'] ) ) {
+			require_once PERDITA_CORE_DIR . 'inc/modules/' . $d['folder'] . '/' . $d[ $which . 'file' ];
+		}
+		// wporg-strip:start
+		// Perdita Pro before 0.19.44 has no 'boot' closure and names its folder.
+		if ( empty( $d['folder'] ) && ! empty( $d['path'] ) && ! class_exists( $d[ $which . 'class' ] ) ) {
+			require_once $d['path'] . '/' . $d[ $which . 'file' ];
+		}
+		// wporg-strip:end
+		return class_exists( $d[ $which . 'class' ] );
 	}
 
 	/**
@@ -223,20 +249,13 @@ class Perdita_Modules {
 				continue;
 			}
 
-			if ( empty( $d['class'] ) || empty( $d['file'] ) || empty( $d['path'] ) ) {
-				continue;
-			}
-			require_once $d['path'] . '/' . $d['file'];
-			if ( ! class_exists( $d['class'] ) ) {
+			if ( ! $this->load_class( $d ) ) {
 				continue;
 			}
 			$instance = new $d['class']( $this->core );
 
-			if ( is_admin() && ! empty( $d['admin_class'] ) && ! empty( $d['admin_file'] ) ) {
-				require_once $d['path'] . '/' . $d['admin_file'];
-				if ( class_exists( $d['admin_class'] ) ) {
-					new $d['admin_class']( $instance, $this->core );
-				}
+			if ( is_admin() && $this->load_class( $d, 'admin_' ) ) {
+				new $d['admin_class']( $instance, $this->core );
 			}
 		}
 	}
@@ -249,8 +268,8 @@ class Perdita_Modules {
 	 */
 	public function activate( $id ) {
 		$d = isset( $this->registry[ $id ] ) ? $this->registry[ $id ] : null;
-		if ( $d && ! empty( $d['file'] ) && ! empty( $d['path'] ) ) {
-			require_once $d['path'] . '/' . $d['file'];
+		if ( $d ) {
+			$this->load_class( $d );
 		}
 		if ( $d && isset( $d['activate'] ) && is_callable( $d['activate'] ) ) {
 			call_user_func( $d['activate'], $this->core );

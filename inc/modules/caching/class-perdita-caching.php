@@ -5,9 +5,9 @@
  * WHAT THIS IS. A page cache. On a cacheable request it serves a previously
  * saved HTML file and exits, skipping the rest of WordPress. On a cacheable
  * miss it buffers the page and writes the final HTML to disk on shutdown.
- * With "Serve before WordPress loads" on, wp-content/advanced-cache.php
- * answers hits before WordPress boots (see dropin_source()). It edits
- * wp-config.php only when the owner clicks the button that adds WP_CACHE.
+ * With "Serve early" on, hits go out on wp_loaded, before the main query and
+ * the template (see serve_early()). Everything runs from this plugin's own
+ * folder.
  *
  * Around that core, each behind its own setting and off by default:
  *  - preload: build every public page in the background (class-perdita-caching-preload.php)
@@ -21,7 +21,7 @@
  *  - CDN URL rewriting (class-perdita-caching-cdn.php)
  *  - wp perdita cache ... (class-perdita-caching-cli.php)
  *
- * FILES ON DISK, all in uploads/perdita-cache/. One page is
+ * FILES ON DISK, all in uploads/perdita-core/cache/. One page is
  * {sha1 of its URL}{variant suffix}.html, with these beside it:
  *   .html.json   headers to replay, then one entry naming the URL
  *   .html.gz     the gzip copy
@@ -52,6 +52,7 @@
  * Other plugins also code against these, so the names are a
  * contract:
  *   filter perdita_cache_output_html( string $html )           stored HTML
+ *   filter perdita_cache_serve_early( bool $early )            serve hits on wp_loaded
  *   filter perdita_cache_allow_logged_in( bool false, int $user_id )
  *   filter perdita_cache_key_variant( string '' )               key variant
  *   filter perdita_cache_preload_urls( string[] $urls, string $phase )
@@ -205,12 +206,6 @@ class Perdita_Caching {
 	const USAGE_FILE = 'usage.stamp';
 
 	/**
-	 * File in the cache dir holding the drop-in's filter values as the
-	 * front end sees them, when they differ from the admin's.
-	 */
-	const FRONT_CONFIG_FILE = 'frontend-config.json';
-
-	/**
 	 * filter_var() options for a query arg name in significant_query():
 	 * letters, digits, "_" and "-", 64 at most. Anything else fails.
 	 */
@@ -279,8 +274,11 @@ class Perdita_Caching {
 			self::$raw_request_uri = (string) PERDITA_CORE_RAW_REQUEST_URI;
 		}
 		if ( ! is_admin() ) {
+			// After every plugin's init callbacks, before the main query.
+			add_action( 'wp_loaded', array( $this, 'serve_early' ), PHP_INT_MAX );
 			add_action( 'template_redirect', array( $this, 'serve_or_capture' ), 1 );
 		}
+		add_filter( 'mod_rewrite_rules', array( __CLASS__, 'add_litespeed_rules' ) );
 
 		// Smart purge. A full clear on any of these is simple and safe: the next
 		// request for each page just regenerates. Correctness beats cleverness.
@@ -341,17 +339,6 @@ class Perdita_Caching {
 		add_action( 'updated_option', array( $this, 'purge_on_option_change' ), 10, 3 );
 		add_action( 'deleted_option', array( $this, 'purge_on_option_change' ) );
 
-		// Keep wp-content/advanced-cache.php in step with the settings: put
-		// it back after another plugin removed it, take it out when another
-		// page cache comes on. Admin and WP-CLI only, never a visitor request,
-		// and on admin_init only for a user who may change the settings.
-		if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
-			add_action( 'admin_init', array( __CLASS__, 'sync_dropin_for_admin' ) );
-			add_action( 'admin_init', array( __CLASS__, 'drop_php_logs' ), 5 );
-		}
-		add_action( 'activated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
-		add_action( 'deactivated_plugin', array( __CLASS__, 'sync_dropin_later' ) );
-
 		// Background work. The classes behind these load only when a hook
 		// fires, so an ordinary page view never parses them.
 		add_action( self::GC_HOOK, array( __CLASS__, 'run_gc' ) );
@@ -374,10 +361,6 @@ class Perdita_Caching {
 			// its cleanup booked: WP-Cron and WP-CLI requests book it too.
 			// admin_init never fires on either one.
 			add_action( 'init', array( __CLASS__, 'sync_schedules' ), 20 );
-			// Same for the early-serve drop-in: after an automatic update the
-			// file on disk is the previous release's until one of these
-			// requests rewrites it.
-			add_action( 'init', array( __CLASS__, 'sync_dropin' ), 21 );
 		}
 
 		// CDN rewriting runs in its own buffer, opened right after the capture
@@ -496,7 +479,7 @@ class Perdita_Caching {
 			'ttl_hours'       => 10,             // Cache lifetime in hours.
 			'exclude_paths'   => array(),        // Extra URL paths to never cache.
 			'browser_cache'   => false,          // Write the .htaccess rules block.
-			'early_serve'     => false,          // Serve hits from wp-content/advanced-cache.php.
+			'early_serve'     => false,          // Serve hits on wp_loaded, before the main query.
 			'serve_stale'     => false,          // Serve the old copy while a fresh one is built.
 			'gzip'            => false,          // Keep a gzip copy beside each page.
 			'mobile_cache'    => false,          // A second copy of each page for phones.
@@ -700,14 +683,10 @@ class Perdita_Caching {
 	/**
 	 * Absolute path to the cache directory, with a trailing slash.
 	 *
-	 * Lives under the uploads dir so it is writable and outside the theme. Using
-	 * wp_upload_dir() means it moves correctly on multisite and custom setups.
-	 *
 	 * @return string
 	 */
 	public static function cache_dir() {
-		$uploads = wp_upload_dir( null, false );
-		return trailingslashit( (string) $uploads['basedir'] ) . 'perdita-cache/';
+		return Perdita_Core::data_dir( 'cache' );
 	}
 
 	/**
@@ -748,7 +727,7 @@ class Perdita_Caching {
 	 * way wp_is_mobile() matches them. The default is wp_is_mobile()'s own
 	 * list, so a tablet WordPress calls mobile gets the phone copy too and a
 	 * theme that branches on wp_is_mobile() never writes its phone markup
-	 * into the desktop copy. The drop-in gets this list written into it.
+	 * into the desktop copy.
 	 *
 	 * @return string[]
 	 */
@@ -787,8 +766,7 @@ class Perdita_Caching {
 	/**
 	 * Whether a request is a phone, by the same test wp_is_mobile() runs
 	 * (before its filter): the Sec-CH-UA-Mobile client hint when the
-	 * browser sends one, otherwise the user agent. The drop-in runs this
-	 * exact test on the same list.
+	 * browser sends one, otherwise the user agent.
 	 *
 	 * @param array $server A $_SERVER-shaped array.
 	 * @return bool
@@ -870,9 +848,7 @@ class Perdita_Caching {
 		/**
 		 * A string mixed into this request's cache key, so one URL can hold
 		 * several copies (one per membership level, say). Return '' for the
-		 * shared copy. Only the in-WordPress cache reads it: the early-serve
-		 * drop-in answers the shared copy and the phone copy, so a variant
-		 * for visitors it can't tell apart also needs a rejected cookie.
+		 * shared copy.
 		 *
 		 * @param string $variant Variant. Default ''.
 		 */
@@ -923,7 +899,7 @@ class Perdita_Caching {
 	 * host, so "//hello-world/" keyed as the home page), or it has an empty,
 	 * "." or ".." segment (plain or percent-encoded), a backslash, or a
 	 * control character. The cache keys only on paths a canonical URL can
-	 * have, and the drop-in runs the same pattern.
+	 * have.
 	 *
 	 * @param string $uri Request URI, query string and all.
 	 * @return string
@@ -941,7 +917,7 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * What makes a path one the cache refuses. Shared with the drop-in.
+	 * What makes a path one the cache refuses.
 	 */
 	const BAD_PATH_PATTERN = '#//|%00|\\\\|[\x00-\x20\x7f]|(?:^|/)(?:\.|%2e){1,2}(?:/|$)#i';
 
@@ -958,8 +934,7 @@ class Perdita_Caching {
 	 * Whether a whitelisted query arg's value is one the cache keys on. A
 	 * page number is digits only and above 1 (page 1 is the plain URL), and
 	 * any other value is up to 64 letters, digits, dashes and underscores.
-	 * An array is never one. The drop-in runs the same test, so the two
-	 * agree on every request, and a visitor can't mint a new cache file per
+	 * An array is never one. So a visitor can't mint a new cache file per
 	 * made-up value.
 	 *
 	 * @param string $name  Arg name.
@@ -1019,7 +994,7 @@ class Perdita_Caching {
 	 *
 	 * @return string[]
 	 */
-	private static function ignored_query_args() {
+	public static function ignored_query_args() {
 		/**
 		 * Query args ignored entirely for caching purposes: stripped before
 		 * the whitelist check and never part of the cache key.
@@ -1156,6 +1131,78 @@ class Perdita_Caching {
 	/* ---------- serve / capture ---------- */
 
 	/**
+	 * On wp_loaded: serve a saved page and stop, before WordPress runs the
+	 * main query and loads the template. Every plugin already ran its init
+	 * callbacks.
+	 *
+	 * This checks what the request alone shows: the method, the visitor, the
+	 * cookies, the query string, the path, and the host. serve_or_capture()
+	 * already made every decision about the page itself (a 404, a search, a
+	 * password, perdita_cache_exclude) before it saved the file, so a page
+	 * that may not be cached never has a file to find.
+	 */
+	public function serve_early() {
+		$settings = self::settings();
+		/**
+		 * Whether to serve saved pages on wp_loaded. An add-on that serves
+		 * them at another point answers false.
+		 *
+		 * @param bool $early The "Serve early" setting.
+		 */
+		if ( empty( $settings['enabled'] ) || ! apply_filters( 'perdita_cache_serve_early', ! empty( $settings['early_serve'] ) ) || '' !== self::other_page_cache() ) {
+			return;
+		}
+		if ( ! $this->request_may_use_cache( $settings ) || '' !== self::custom_variant() ) {
+			return;
+		}
+		$url  = $this->request_key();
+		$file = self::file_for_key( $url, $this->request_variant( $settings ) );
+		$look = self::lookup( $file, $settings );
+		if ( 'miss' === $look['state'] || headers_sent() ) {
+			return;
+		}
+		// WordPress sends its own headers later than this, so the saved page
+		// brings the ones it went out with.
+		$saved = is_file( $file . '.json' ) ? json_decode( implode( '', (array) file( $file . '.json' ) ), true ) : array();
+		foreach ( is_array( $saved ) ? $saved : array() as $line ) {
+			if ( is_string( $line ) && false === strpbrk( $line, "\r\n" ) ) {
+				header( $line, 0 !== stripos( $line, 'link:' ) );
+			}
+		}
+		header( 'X-Perdita-Cache: early' );
+		if ( $this->serve_file( $file, $look, $settings ) ) {
+			self::log( 'hit' === $look['state'] ? 'HIT' : 'STALE', 'early ' . self::display_url( $url ) );
+			exit;
+		}
+	}
+
+	/**
+	 * The part of is_cacheable() that needs no main query.
+	 *
+	 * @param array $settings Settings.
+	 * @return bool
+	 */
+	private function request_may_use_cache( $settings ) {
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+		$accept = isset( $_SERVER['HTTP_ACCEPT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) : '';
+		if ( 'GET' !== $method || is_admin() || wp_doing_ajax() || wp_doing_cron() || is_user_logged_in() ) {
+			return false;
+		}
+		if ( self::accept_wants_markdown( $accept ) || self::url_wants_markdown() || self::page_says_do_not_cache() ) {
+			return false;
+		}
+		if ( ! empty( $settings['mobile_cache'] ) && (bool) wp_is_mobile() !== self::request_is_mobile() ) {
+			return false;
+		}
+		return ! $this->has_disallowed_query()
+			&& '' !== self::request_path()
+			&& self::request_host() === self::site_host()
+			&& ! $this->has_no_cache_cookie()
+			&& ! self::user_agent_is_rejected( self::request_user_agent(), $settings )
+			&& ! $this->path_is_excluded( $settings );
+	}
+
+	/**
 	 * Decide, on template_redirect, whether to serve a cached page or start
 	 * capturing one. On a hit we stream the file and exit before the template
 	 * loads. On a cacheable miss we open an output buffer that shutdown() flushes
@@ -1171,12 +1218,6 @@ class Perdita_Caching {
 		// one is off. The Caching screen says which plugin it's waiting on.
 		if ( '' !== self::other_page_cache() ) {
 			return;
-		}
-		// The drop-in serves with filter values it got when it was written.
-		// If this front-end request sees different ones, early serving stops
-		// until the next admin request writes a drop-in that matches.
-		if ( ! empty( $settings['early_serve'] ) ) {
-			self::check_dropin_config();
 		}
 		if ( ! $this->is_cacheable( $settings ) ) {
 			self::log( 'SKIP', self::log_uri() . ' (' . $this->skip_reason . ')' );
@@ -1854,12 +1895,15 @@ class Perdita_Caching {
 		}
 		self::load( 'litespeed' );
 		if ( ! $want ) {
-			Perdita_Caching_LiteSpeed::sync_htaccess( false );
+			$gone = Perdita_Caching_LiteSpeed::sync_htaccess( false );
 			delete_option( Perdita_Caching_LiteSpeed::STATE_OPTION );
 			if ( ! headers_sent() ) {
 				header( 'X-LiteSpeed-Purge: ' . Perdita_Caching_LiteSpeed::purge_header( array( self::litespeed_site_tag() ) ), false );
 			}
-			return __( 'LiteSpeed no longer keeps Perdita\'s pages.', 'perdita-core' );
+			return $gone
+				? __( 'LiteSpeed no longer keeps Perdita\'s pages.', 'perdita-core' )
+				/* translators: %s: file path. */
+				: sprintf( __( 'LiteSpeed no longer keeps Perdita\'s pages, but Perdita can\'t change %s. Delete the lines from "# BEGIN Perdita LiteSpeed" to "# END Perdita LiteSpeed" yourself.', 'perdita-core' ), self::htaccess_path() );
 		}
 		if ( ! Perdita_Caching_LiteSpeed::sync_htaccess( true ) ) {
 			delete_option( Perdita_Caching_LiteSpeed::STATE_OPTION );
@@ -1870,17 +1914,54 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Plugin deactivation: take the LiteSpeed block out, so LiteSpeed keeps
-	 * no Perdita page past the plugin.
+	 * mod_rewrite_rules filter: the LiteSpeed rules go inside WordPress's own
+	 * block, above its rules, while LiteSpeed caching is on.
+	 *
+	 * @param string $rules WordPress's rules.
+	 * @return string
 	 */
-	public static function remove_litespeed() {
-		$settings = self::settings();
-		if ( empty( $settings['litespeed'] ) ) {
-			return;
+	public static function add_litespeed_rules( $rules ) {
+		$state = get_option( 'perdita_cache_litespeed', array() );
+		if ( ! is_array( $state ) || empty( $state['rules'] ) || empty( self::settings()['litespeed'] ) ) {
+			return $rules;
 		}
 		self::load( 'litespeed' );
-		Perdita_Caching_LiteSpeed::sync_htaccess( false );
-		delete_option( Perdita_Caching_LiteSpeed::STATE_OPTION );
+		return Perdita_Caching_LiteSpeed::block() . $rules;
+	}
+
+	/**
+	 * The module or the plugin goes off: every .htaccess rule of this module
+	 * and every cron event goes with it. The saved pages go too, since
+	 * nothing would clear them. The settings stay.
+	 */
+	public static function shut_down() {
+		// The purge below, and the one that follows when WordPress records
+		// the plugin as off, must book no new preload.
+		remove_action( 'perdita_cache_purged_all', array( __CLASS__, 'queue_preload_all' ) );
+		remove_action( 'perdita_cache_purged_url', array( __CLASS__, 'queue_preload_url' ) );
+		remove_action( 'shutdown', array( __CLASS__, 'restart_preload' ) );
+		if ( self::owns_htaccess() ) {
+			foreach ( Perdita_Core_Htaccess::ROOT_MARKERS as $marker ) {
+				Perdita_Core_Htaccess::remove( self::htaccess_path(), $marker );
+			}
+		}
+		delete_option( 'perdita_cache_litespeed' );
+		self::purge_everything();
+		wp_unschedule_hook( self::GC_HOOK );
+		wp_unschedule_hook( self::GC_HOOK . '_soon' );
+		self::clear_preload_schedules();
+	}
+
+	/**
+	 * Uninstall: delete the cache folder and everything in it.
+	 */
+	public static function delete_files() {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		$dir = self::cache_dir();
+		if ( is_dir( $dir ) && ! is_link( untrailingslashit( $dir ) ) ) {
+			( new WP_Filesystem_Direct( null ) )->delete( $dir, true );
+		}
 	}
 
 	/**
@@ -2029,7 +2110,7 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Headers a cached page is replayed with when the drop-in serves it.
+	 * Headers a saved page goes out with again on an early hit.
 	 * Security and content headers only: never a cookie, never a caching
 	 * header (the hit sets its own).
 	 *
@@ -2037,8 +2118,8 @@ class Perdita_Caching {
 	 */
 	public static function replay_headers() {
 		/**
-		 * Response headers saved beside a cached page and sent again when
-		 * the early-serve drop-in answers before WordPress loads.
+		 * Response headers saved beside a cached page and sent again on
+		 * a hit that comes before WordPress sends its own.
 		 *
 		 * @param string[] $names Lowercase header names.
 		 */
@@ -2052,8 +2133,8 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Save this response's replayable headers next to its cache file, so a
-	 * page the drop-in serves carries the same security headers WordPress
+	 * Save this response's replayable headers next to its cache file, so an
+	 * early hit has the same security headers WordPress
 	 * sent the first time. Without it an early hit would drop every header a
 	 * plugin adds on send_headers (the Security module's CSP among them).
 	 *
@@ -2072,8 +2153,7 @@ class Perdita_Caching {
 			}
 		}
 		// The last entry is not a header line: it says which URL this file is,
-		// for the cached pages list. The drop-in replays strings only, so it
-		// skips it.
+		// for the cached pages list. An early hit replays strings only.
 		$out[] = array(
 			'url'     => self::display_url( $this->cache_url ),
 			'variant' => '' === $this->cache_variant ? '' : ( 0 === strpos( $this->cache_variant, 'mobile' ) ? 'mobile' : 'custom' ),
@@ -2204,9 +2284,7 @@ class Perdita_Caching {
 	/**
 	 * Whether an Accept header asks for Markdown (text/markdown or
 	 * text/x-markdown) with a nonzero q value. The page cache stores HTML
-	 * only, so such a request goes to WordPress. The early-serve drop-in
-	 * hands any Accept header naming markdown to WordPress, which then asks
-	 * this.
+	 * only, so such a request goes to WordPress.
 	 *
 	 * @param string $accept Accept header.
 	 * @return bool
@@ -2432,7 +2510,7 @@ class Perdita_Caching {
 		}
 		$needles = self::no_cache_cookies();
 		if ( $allow_login ) {
-			$needles = array_diff( $needles, array( 'wordpress_logged_in' ) );
+			$needles = array_diff( $needles, array( 'wordpress_' ) );
 		}
 		foreach ( array_keys( $_COOKIE ) as $raw_name ) {
 			// A name sanitize_text_field() changes (an invalid UTF-8 byte
@@ -3272,7 +3350,7 @@ class Perdita_Caching {
 			return 0;
 		}
 		$removed = 0;
-		if ( is_file( $file ) && @unlink( $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- the return value drives the removed-count; wp_delete_file() returns nothing.
+		if ( is_file( $file ) && wp_delete_file( $file ) ) {
 			$removed = 1;
 		}
 		foreach ( array( '.json', '.gz', '.stale', '.lock' ) as $ext ) {
@@ -3325,8 +3403,8 @@ class Perdita_Caching {
 				// Only ever touch our own artifacts: pages, what is stored
 				// beside them (headers, gzip copy, stale mark, rebuild lock),
 				// purge marks the stamp now covers, and half-written temp
-				// files. That leaves index.html, .htaccess, the early-serve
-				// switch, the purge stamp and the debug log alone.
+				// files. That leaves index.html, .htaccess, the purge stamp,
+				// and the debug log alone.
 				if ( ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$/', $file ) || self::INDEX_GUARD === basename( $file ) || ! is_file( $file ) ) {
 					continue;
 				}
@@ -3334,7 +3412,7 @@ class Perdita_Caching {
 				if ( false === $real || 0 !== strpos( $real, $real_dir ) ) {
 					continue;
 				}
-				if ( @unlink( $real ) && preg_match( '/\.html$/', $real ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.unlink_unlink -- the return value drives the removed-count; wp_delete_file() returns nothing.
+				if ( wp_delete_file( $real ) && preg_match( '/\.html$/', $real ) ) {
 					++$removed;
 				}
 			}
@@ -3692,10 +3770,6 @@ class Perdita_Caching {
 		if ( ! is_string( $name ) || ! preg_match( '/^[0-9a-f]{32}\z/', $name ) ) {
 			$name = bin2hex( random_bytes( 16 ) );
 			update_option( self::LOG_NAME_OPTION, $name, true );
-			// The debug logs versions before 0.19.44 wrote as .php files.
-			foreach ( (array) glob( self::cache_dir() . 'debug-*.log.php' ) as $file ) {
-				wp_delete_file( (string) $file );
-			}
 		}
 		return self::cache_dir() . 'debug-' . $name . '.log';
 	}
@@ -3707,16 +3781,6 @@ class Perdita_Caching {
 	 */
 	public static function old_log_path() {
 		return substr( self::log_path(), 0, -4 ) . '.old.log';
-	}
-
-	/**
-	 * admin_init callback: name the debug log once per site, which also
-	 * deletes the .php logs an earlier version wrote.
-	 */
-	public static function drop_php_logs() {
-		if ( '' === get_option( self::LOG_NAME_OPTION, '' ) && current_user_can( 'manage_options' ) ) {
-			self::log_path();
-		}
 	}
 
 	/**
@@ -3813,294 +3877,11 @@ class Perdita_Caching {
 		return 'pd' . substr( md5( home_url( '/' ) ), 0, 8 );
 	}
 
-	/* ---------- early serve (wp-content/advanced-cache.php) ---------- */
+	/* ---------- cookies ---------- */
 
 	/**
-	 * First line of every drop-in this module writes, so it never touches
-	 * an advanced-cache.php that belongs to another plugin.
-	 */
-	const DROPIN_MARKER = 'Perdita Cache early-serve drop-in';
-
-	/**
-	 * Drop-in format version. Bump when dropin_source() changes, and the
-	 * next admin request rewrites the file.
-	 */
-	const DROPIN_VERSION = '6';
-
-	/**
-	 * @return string Absolute path to wp-content/advanced-cache.php.
-	 */
-	public static function dropin_path() {
-		return trailingslashit( WP_CONTENT_DIR ) . 'advanced-cache.php';
-	}
-
-	/**
-	 * What sits at advanced-cache.php: none, ours (current), stale (ours,
-	 * older settings or format), or foreign (another plugin's).
-	 *
-	 * @return string
-	 */
-	public static function dropin_state() {
-		$path = self::dropin_path();
-		if ( ! is_file( $path ) ) {
-			return 'none';
-		}
-		$head = (string) file_get_contents( $path, false, null, 0, 4096 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-		if ( false === strpos( $head, self::DROPIN_MARKER ) ) {
-			return 'foreign';
-		}
-		return (string) file_get_contents( $path ) === self::dropin_source() ? 'ours' : 'stale'; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-	}
-
-	/**
-	 * Whether WordPress will load advanced-cache.php at all.
-	 *
-	 * @return bool
-	 */
-	public static function wp_cache_on() {
-		return defined( 'WP_CACHE' ) && WP_CACHE;
-	}
-
-	/**
-	 * The drop-in's PHP. Everything it needs is written into it as plain
-	 * values, because it runs before WordPress has a database connection.
-	 *
-	 * It answers only a request the in-WordPress cache would have answered
-	 * for the same visitor: a GET with no form body, this site's own host,
-	 * no login, post-password, comment or cart cookie, and no query argument
-	 * outside the tracking list and the pagination whitelist. Everything
-	 * page-related (404s, searches, feeds, previews, excluded paths, the
-	 * perdita_cache_exclude filter) already decided whether a file exists,
-	 * so a page that may not be cached never has one to find.
-	 *
-	 * @return string
-	 */
-	public static function dropin_source() {
-		$settings = self::settings();
-		$front    = self::dropin_filter_config();
-		$config   = array(
-			'dir'             => self::cache_dir(),
-			'host'            => self::site_host(),
-			'ttl'             => (int) $settings['ttl_hours'] * HOUR_IN_SECONDS,
-			'ignore'          => $front['ignore'],
-			'allow'           => $front['allow'],
-			'numeric'         => self::numeric_query_args(),
-			'bad_path'        => self::BAD_PATH_PATTERN,
-			'cookies'         => array_values( array_unique( array_merge( $front['cookies'], $settings['reject_cookies'] ) ) ),
-			'max_age'         => self::CLIENT_CACHE_MAX_AGE,
-			'edge'            => (int) $front['edge'],
-			'ls'              => self::litespeed_active( $settings ) ? (int) $settings['ttl_hours'] * HOUR_IN_SECONDS : 0,
-			'ls_tag'          => self::litespeed_active( $settings ) ? self::litespeed_site_tag() : '',
-			'charset'         => (string) get_option( 'blog_charset', 'UTF-8' ),
-			'reject_ua'       => array_values( $settings['reject_user_agents'] ),
-			'mobile'          => ! empty( $settings['mobile_cache'] ),
-			'mobile_ua'       => $front['mobile_ua'],
-			'mobile_filtered' => $front['mobile_filtered'],
-			'mobile_suffix'   => self::variant_suffix( 'mobile' ),
-			'gzip'            => ! empty( $settings['gzip'] ),
-			'stale'           => ! empty( $settings['serve_stale'] ),
-			'stale_max'       => $front['stale_max'],
-			'lock_ttl'        => self::LOCK_TTL,
-			'log'             => ! empty( $settings['debug_log'] ) ? self::log_path() : '',
-			'log_old'         => ! empty( $settings['debug_log'] ) ? self::old_log_path() : '',
-			'log_max'         => 1048576,
-			'log_until'       => ! empty( $settings['debug_log'] ) ? (int) $settings['debug_log_until'] : 0,
-		);
-		// The settings go into the PHP source as a JSON string literal:
-		// json_decode() needs nothing WordPress provides, and a
-		// single-quoted literal only has to escape \\ and '.
-		$json   = (string) wp_json_encode( $config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-		$export = "json_decode( '" . str_replace( array( '\\', "'" ), array( '\\\\', "\\'" ), $json ) . "', true )";
-		$marker = self::DROPIN_MARKER;
-		$ver    = self::DROPIN_VERSION;
-		$template = array(
-			'<?php',
-			'/**',
-			' * %%PERDITA_MARKER%% v%%PERDITA_VER%%.',
-			' *',
-			' * Perdita Core wrote this file and rewrites or removes it from the Caching',
-			' * screen. Edits here are lost. It serves a page Perdita already cached before',
-			' * WordPress loads, and hands every other request to WordPress unchanged.',
-			' */',
-			'',
-			'defined( \'ABSPATH\' ) || exit;',
-			'',
-			'( function () {',
-			'	$c = %%PERDITA_CONFIG%%;',
-			'	if ( ( defined( \'WP_CLI\' ) && WP_CLI ) || ! is_file( $c[\'dir\'] . \'early-serve.on\' ) ) {',
-			'		return;',
-			'	}',
-			'	if ( \'GET\' !== strtoupper( (string) ( $_SERVER[\'REQUEST_METHOD\'] ?? \'GET\' ) ) || ! empty( $_POST ) ) {',
-			'		return;',
-			'	}',
-			'	if ( false !== stripos( (string) ( $_SERVER[\'HTTP_ACCEPT\'] ?? \'\' ), \'markdown\' ) ) {',
-			'		return;',
-			'	}',
-			'	$host = strtolower( (string) preg_replace( \'/:\\d+$/\', \'\', (string) ( $_SERVER[\'HTTP_HOST\'] ?? \'\' ) ) );',
-			'	if ( $host !== $c[\'host\'] ) {',
-			'		return;',
-			'	}',
-			'	foreach ( array_keys( $_COOKIE ) as $name ) {',
-			'		foreach ( $c[\'cookies\'] as $needle ) {',
-			'			if ( false !== stripos( (string) $name, $needle ) ) {',
-			'				return;',
-			'			}',
-			'		}',
-			'	}',
-			'	$pairs = array();',
-			'	foreach ( $_GET as $k => $v ) {',
-			'		if ( in_array( (string) $k, $c[\'ignore\'], true ) ) {',
-			'			continue;',
-			'		}',
-			'		if ( ! in_array( (string) $k, $c[\'allow\'], true ) || ! is_string( $v ) ) {',
-			'			return;',
-			'		}',
-			'		if ( in_array( (string) $k, $c[\'numeric\'], true ) ? ( ! preg_match( \'/^[1-9][0-9]{0,8}$/\', $v ) || (int) $v < 2 ) : ! preg_match( \'/^[A-Za-z0-9_-]{1,64}$/\', $v ) ) {',
-			'			return;',
-			'		}',
-			'		$pairs[ (string) $k ] = $v;',
-			'	}',
-			'	ksort( $pairs );',
-			'	$query = array();',
-			'	foreach ( $pairs as $k => $v ) {',
-			'		$query[] = rawurlencode( $k ) . \'=\' . rawurlencode( $v );',
-			'	}',
-			'	$uri  = (string) ( $_SERVER[\'REQUEST_URI\'] ?? \'/\' );',
-			'	$path = substr( $uri, 0, strcspn( $uri, \'?#\' ) );',
-			'	$path = \'\' === $path ? \'/\' : $path;',
-			'	if ( \'/\' !== $path[0] || preg_match( $c[\'bad_path\'], $path ) ) {',
-			'		return;',
-			'	}',
-			'	$https = ( isset( $_SERVER[\'HTTPS\'] ) && ( \'on\' === strtolower( (string) $_SERVER[\'HTTPS\'] ) || \'1\' === (string) $_SERVER[\'HTTPS\'] ) ) || ( isset( $_SERVER[\'SERVER_PORT\'] ) && \'443\' === (string) $_SERVER[\'SERVER_PORT\'] );',
-			'	$key  = ( $https ? \'https\' : \'http\' ) . \'://\' . $c[\'host\'] . $path . ( $query ? \'?\' . implode( \'&\', $query ) : \'\' );',
-			'	$ua   = (string) ( $_SERVER[\'HTTP_USER_AGENT\'] ?? \'\' );',
-			'	foreach ( $c[\'reject_ua\'] as $needle ) {',
-			'		if ( \'\' !== $needle && false !== stripos( $ua, $needle ) ) {',
-			'			return;',
-			'		}',
-			'	}',
-			'	$suffix = \'\';',
-			'	if ( $c[\'mobile\'] ) {',
-			'		if ( $c[\'mobile_filtered\'] ) {',
-			'			return;',
-			'		}',
-			'		if ( isset( $_SERVER[\'HTTP_SEC_CH_UA_MOBILE\'] ) ) {',
-			'			$phone = \'?1\' === $_SERVER[\'HTTP_SEC_CH_UA_MOBILE\'];',
-			'		} else {',
-			'			$phone = false;',
-			'			foreach ( $c[\'mobile_ua\'] as $needle ) {',
-			'				if ( \'\' !== $needle && false !== strpos( $ua, $needle ) ) {',
-			'					$phone = true;',
-			'					break;',
-			'				}',
-			'			}',
-			'		}',
-			'		$suffix = $phone ? $c[\'mobile_suffix\'] : \'\';',
-			'	}',
-			'	$file = $c[\'dir\'] . sha1( $key ) . $suffix . \'.html\';',
-			'	$mtime = (int) @filemtime( $file );',
-			'	if ( $mtime <= 0 || headers_sent() ) {',
-			'		return;',
-			'	}',
-			'	$now   = time();',
-			'	$state = \'HIT\';',
-			'	$mark  = is_file( $file . \'.stale\' );',
-			'	if ( $mark || $now - $mtime > $c[\'ttl\'] ) {',
-			'		if ( ! $c[\'stale\'] ) {',
-			'			return;',
-			'		}',
-			'		$since = $mtime + $c[\'ttl\'];',
-			'		if ( $mark ) {',
-			'			$since = (int) @file_get_contents( $file . \'.stale\' );',
-			'			$since = $since > 0 ? $since : (int) @filemtime( $file . \'.stale\' );',
-			'		}',
-			'		$lock = (int) @filemtime( $file . \'.lock\' );',
-			'		if ( $now - $since > $c[\'stale_max\'] || $lock <= 0 || $now - $lock > $c[\'lock_ttl\'] ) {',
-			'			return;',
-			'		}',
-			'		$state = \'STALE\';',
-			'	}',
-			'	$size = (int) @filesize( $file );',
-			'	$send = $file;',
-			'	$gzip = false;',
-			'	if ( $c[\'gzip\'] ) {',
-			'		$accept = (string) ( $_SERVER[\'HTTP_ACCEPT_ENCODING\'] ?? \'\' );',
-			'		if ( false !== stripos( $accept, \'gzip\' ) && ! preg_match( \'/gzip\\s*;\\s*q=0(?:\\.0*)?\\s*(?:,|$)/i\', $accept )',
-			'			&& in_array( strtolower( (string) ini_get( \'zlib.output_compression\' ) ), array( \'\', \'0\', \'off\' ), true )',
-			'			&& ! array_diff( ob_list_handlers(), array( \'default output handler\' ) )',
-			'			&& (int) @filemtime( $file . \'.gz\' ) >= $mtime ) {',
-			'			$send = $file . \'.gz\';',
-			'			$gzip = true;',
-			'		}',
-			'	}',
-			'	$etag = \'"\' . $mtime . \'-\' . $size . ( $gzip ? \'-gz\' : \'\' ) . \'"\';',
-			'	$sent = array();',
-			'	$side = @file_get_contents( $file . \'.json\' );',
-			'	foreach ( (array) json_decode( (string) $side, true ) as $line ) {',
-			'		if ( is_string( $line ) && false === strpbrk( $line, "\\r\\n" ) ) {',
-			'			$name = strtolower( trim( (string) strtok( $line, \':\' ) ) );',
-			'			header( $line, \'link\' !== $name );',
-			'			$sent[ $name ] = true;',
-			'		}',
-			'	}',
-			'	if ( empty( $sent[\'content-type\'] ) ) {',
-			'		header( \'Content-Type: text/html; charset=\' . $c[\'charset\'] );',
-			'	}',
-			'	header( \'X-Cache: \' . $state );',
-			'	header( \'X-Perdita-Cache: early\' );',
-			'	header( \'Cache-Control: max-age=\' . ( \'STALE\' === $state ? 0 : (int) $c[\'max_age\'] ) . \', public\' . ( \'STALE\' !== $state && $c[\'edge\'] > 0 ? \', s-maxage=\' . (int) $c[\'edge\'] : \'\' ) );',
-			'	if ( $c[\'ls\'] > 0 ) {',
-			'		header( \'X-LiteSpeed-Cache-Control: \' . ( \'STALE\' === $state ? \'no-cache\' : \'public,max-age=\' . (int) $c[\'ls\'] ) );',
-			'		header( \'X-LiteSpeed-Tag: \' . $c[\'ls_tag\'] . \',\' . $c[\'ls_tag\'] . \'_\' . substr( md5( $c[\'host\'] . $path ), 0, 12 ) );',
-			'	}',
-			'	if ( $c[\'gzip\'] ) {',
-			'		header( \'Vary: Accept-Encoding\', false );',
-			'	}',
-			'	if ( $c[\'mobile\'] ) {',
-			'		header( \'Vary: User-Agent\', false );',
-			'		header( \'Vary: Sec-CH-UA-Mobile\', false );',
-			'	}',
-			'	header( \'Age: \' . max( 0, $now - $mtime ) );',
-			'	header( \'ETag: \' . $etag );',
-			'	header( \'Last-Modified: \' . gmdate( \'D, d M Y H:i:s\', $mtime ) . \' GMT\' );',
-			'	if ( \'\' !== $c[\'log\'] && $now < $c[\'log_until\'] && is_file( $c[\'log\'] ) ) {',
-			'		if ( (int) @filesize( $c[\'log\'] ) > $c[\'log_max\'] ) {',
-			'			@rename( $c[\'log\'], $c[\'log_old\'] );',
-			'		}',
-			'	}',
-			'	if ( \'\' !== $c[\'log\'] && $now < $c[\'log_until\'] && is_file( $c[\'log\'] ) ) {',
-			'		@file_put_contents( $c[\'log\'], \'[\' . gmdate( \'Y-m-d H:i:s\' ) . \'] \' . $state . \' early \' . (string) preg_replace( \'/[^\\x20-\\x7E]/\', \'\', $path ) . "\\n", FILE_APPEND | LOCK_EX );',
-			'	}',
-			'	$inm = (string) ( $_SERVER[\'HTTP_IF_NONE_MATCH\'] ?? \'\' );',
-			'	$ims = isset( $_SERVER[\'HTTP_IF_MODIFIED_SINCE\'] ) ? strtotime( (string) $_SERVER[\'HTTP_IF_MODIFIED_SINCE\'] ) : false;',
-			'	if ( ( \'\' !== $inm && $inm === $etag ) || ( false !== $ims && $ims >= $mtime ) ) {',
-			'		http_response_code( 304 );',
-			'		exit;',
-			'	}',
-			'	if ( $gzip ) {',
-			'		header( \'Content-Encoding: gzip\' );',
-			'		header( \'Content-Length: \' . (int) @filesize( $send ) );',
-			'	}',
-			'	readfile( $send );',
-			'	exit;',
-			'} )();',
-			'',
-		);
-		// A plain list of lines, not a heredoc: the wordpress.org Plugin Check
-		// refuses heredoc syntax.
-		return strtr(
-			implode( "\n", $template ),
-			array(
-				'%%PERDITA_MARKER%%' => $marker,
-				'%%PERDITA_VER%%'    => $ver,
-				'%%PERDITA_CONFIG%%' => $export,
-			)
-		);
-	}
-
-	/**
-	 * Cookie name fragments that keep a visitor out of the cache. One list
-	 * for has_no_cache_cookie() and the drop-in, so the two can't disagree.
+	 * Cookie name fragments that keep a visitor out of the cache. Only the
+	 * names count: no code here reads a cookie's value.
 	 *
 	 * @return string[]
 	 */
@@ -4128,7 +3909,8 @@ class Perdita_Caching {
 			(array) apply_filters(
 				'perdita_cache_no_cache_cookies',
 				array(
-					'wordpress_logged_in',
+					// WordPress's own cookies: someone who signs in here.
+					'wordpress_',
 					// A visitor who entered a post password sees that post (and any
 					// archive listing it) unlocked, so nothing they load is safe to
 					// store or to serve them from the shared cache.
@@ -4148,229 +3930,11 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * The parts of the drop-in's settings that come from filters, worked
-	 * out here: the tracking args it ignores, the query whitelist, the
-	 * rejected cookies, the phone list, whether anything filters
-	 * wp_is_mobile(), and the stale cap.
-	 *
-	 * @return array
-	 */
-	public static function dropin_filter_values() {
-		return array(
-			'ignore'          => array_values( self::ignored_query_args() ),
-			'allow'           => self::query_whitelist(),
-			'cookies'         => self::no_cache_cookie_base(),
-			'mobile_ua'       => self::mobile_user_agents(),
-			'mobile_filtered' => (bool) has_filter( 'wp_is_mobile' ),
-			'stale_max'       => self::stale_max_age(),
-			'edge'            => self::edge_max_age( self::settings() ),
-		);
-	}
-
-	/**
-	 * The filter values the drop-in is written with.
-	 *
-	 * Plugins and themes often add their filters only on the front end, and
-	 * the drop-in is written from an admin request. So the front end checks
-	 * the values it sees against the ones the drop-in has (see
-	 * check_dropin_config()), saves its own when they differ, and those are
-	 * the ones the next drop-in gets. Until then the admin request's own
-	 * values are used.
-	 *
-	 * @return array
-	 */
-	public static function dropin_filter_config() {
-		$values = self::dropin_filter_values();
-		$file   = self::cache_dir() . self::FRONT_CONFIG_FILE;
-		if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a small JSON file in our own cache dir.
-			$saved = is_file( $file ) ? json_decode( (string) @file_get_contents( $file ), true ) : null;
-			if ( is_array( $saved ) && ! array_diff_key( $values, $saved ) ) {
-				$values = array_intersect_key( $saved, $values );
-			}
-		}
-		$values['ignore']          = array_values( array_map( 'strval', (array) $values['ignore'] ) );
-		$values['allow']           = array_values( array_map( 'strval', (array) $values['allow'] ) );
-		$values['cookies']         = array_values( array_map( 'strval', (array) $values['cookies'] ) );
-		$values['mobile_ua']       = array_values( array_map( 'strval', (array) $values['mobile_ua'] ) );
-		$values['mobile_filtered'] = (bool) $values['mobile_filtered'];
-		$values['stale_max']       = max( 0, (int) $values['stale_max'] );
-		$values['edge']            = max( 0, (int) ( $values['edge'] ?? 0 ) );
-		return $values;
-	}
-
-	/**
-	 * A short fingerprint of a set of drop-in filter values.
-	 *
-	 * @param array $values From dropin_filter_values().
-	 * @return string
-	 */
-	public static function dropin_fingerprint( $values ) {
-		$values['ignore']          = array_values( array_map( 'strval', (array) $values['ignore'] ) );
-		$values['allow']           = array_values( array_map( 'strval', (array) $values['allow'] ) );
-		$values['cookies']         = array_values( array_map( 'strval', (array) $values['cookies'] ) );
-		$values['mobile_ua']       = array_values( array_map( 'strval', (array) $values['mobile_ua'] ) );
-		$values['mobile_filtered'] = (bool) $values['mobile_filtered'];
-		$values['stale_max']       = max( 0, (int) $values['stale_max'] );
-		$values['edge']            = max( 0, (int) ( $values['edge'] ?? 0 ) );
-		ksort( $values );
-		return md5( (string) wp_json_encode( $values ) );
-	}
-
-	/**
-	 * On a front-end request with early serving on: when this request's
-	 * filter values differ from the ones the drop-in was written with (the
-	 * switch file holds their fingerprint), save this request's values and
-	 * turn early serving off. The next admin request writes a drop-in with
-	 * them and turns it back on. In the meantime WordPress serves every
-	 * page, with the values it sees itself.
-	 *
-	 * @return bool Whether the drop-in matches.
-	 */
-	public static function check_dropin_config() {
-		$flag = self::cache_dir() . 'early-serve.on';
-		if ( ! is_file( $flag ) ) {
-			return false;
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- the switch file in our own cache dir.
-		$have   = trim( (string) @file_get_contents( $flag, false, null, 0, 64 ) );
-		$values = self::dropin_filter_values();
-		if ( hash_equals( self::dropin_fingerprint( $values ), $have ) ) {
-			return true;
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a small JSON file in our own cache dir.
-		@file_put_contents( self::cache_dir() . self::FRONT_CONFIG_FILE, (string) wp_json_encode( $values ), LOCK_EX );
-		wp_delete_file( $flag );
-		self::log( 'EARLY', 'off until the next admin request: the front end sees different filter values' );
-		return false;
-	}
-
-	/**
-	 * Whether this is a multisite network. Every site on a network shares
-	 * one wp-content/advanced-cache.php, and the drop-in knows one site's
-	 * settings, so early serving stays off there.
-	 *
-	 * @return bool
-	 */
-	public static function is_network() {
-		/**
-		 * Whether to treat this install as a multisite network.
-		 *
-		 * @param bool $network is_multisite().
-		 */
-		return (bool) apply_filters( 'perdita_cache_is_multisite', is_multisite() );
-	}
-
-	/**
-	 * Bring advanced-cache.php in line with the settings, and say how it went.
-	 *
-	 * Writes the drop-in when the page cache and early serving are both on,
-	 * no other page-cache plugin is active, WP_CACHE is true and the file is
-	 * free or already Perdita's. Removes Perdita's drop-in in every other
-	 * case. Never touches another plugin's file, and never wp-config.php.
-	 *
-	 * @return string installed, current, removed, off, multisite, other_cache, foreign, no_wp_cache or unwritable.
-	 */
-	public static function sync_dropin() {
-		$settings = self::settings();
-		$want     = ! empty( $settings['enabled'] ) && ! empty( $settings['early_serve'] ) && self::module_is_on();
-		$state    = self::dropin_state();
-		$flag     = self::cache_dir() . 'early-serve.on';
-
-		$network  = self::is_network();
-		if ( ! $want || $network || '' !== self::other_page_cache() || ! self::wp_cache_on() ) {
-			$why = ! $want ? 'off' : ( $network ? 'multisite' : ( '' !== self::other_page_cache() ? 'other_cache' : 'no_wp_cache' ) );
-			if ( is_file( $flag ) ) {
-				wp_delete_file( $flag );
-			}
-			if ( in_array( $state, array( 'ours', 'stale' ), true ) ) {
-				wp_delete_file( self::dropin_path() );
-				return is_file( self::dropin_path() ) ? 'unwritable' : ( 'off' === $why ? 'removed' : $why );
-			}
-			return $why;
-		}
-		if ( 'foreign' === $state ) {
-			if ( is_file( $flag ) ) {
-				wp_delete_file( $flag );
-			}
-			return 'foreign';
-		}
-		if ( 'ours' !== $state ) {
-			$path = self::dropin_path();
-			$tmp  = $path . '.' . wp_generate_password( 8, false ) . '.tmp';
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- the drop-in has to be a real file WordPress includes before it loads.
-			if ( false === @file_put_contents( $tmp, self::dropin_source(), LOCK_EX ) || ! @rename( $tmp, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- atomic swap so a request never includes half a file.
-				if ( is_file( $tmp ) ) {
-					wp_delete_file( $tmp );
-				}
-				return 'unwritable';
-			}
-			if ( function_exists( 'opcache_invalidate' ) ) {
-				@opcache_invalidate( $path, true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- opcache may be restricted.
-			}
-		}
-		self::install();
-		// The switch holds the fingerprint of the filter values the drop-in
-		// was written with, so the front end can tell when they differ.
-		$print = self::dropin_fingerprint( self::dropin_filter_config() );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- the switch file in our own cache dir.
-		if ( ! is_file( $flag ) || trim( (string) @file_get_contents( $flag ) ) !== $print ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- the switch the drop-in checks before serving anything.
-			@file_put_contents( $flag, $print, LOCK_EX );
-		}
-		return 'ours' === $state ? 'current' : 'installed';
-	}
-
-	/**
-	 * sync_dropin() on admin_init, for a user who may change the caching
-	 * settings: manage_options, or manage_network_options on multisite, where
-	 * every site shares one advanced-cache.php. admin_init also fires for
-	 * subscribers and on admin-ajax.php and admin-post.php without a login,
-	 * and none of those writes the drop-in. An administrator's next admin
-	 * page still writes it, the way check_dropin_config() expects.
-	 */
-	public static function sync_dropin_for_admin() {
-		if ( current_user_can( is_multisite() ? 'manage_network_options' : 'manage_options' ) ) {
-			self::sync_dropin();
-		}
-	}
-
-	/**
-	 * Re-sync once the plugin list has changed, at the end of the request
-	 * that changed it.
-	 */
-	public static function sync_dropin_later() {
-		if ( ! has_action( 'shutdown', array( __CLASS__, 'sync_dropin' ) ) ) {
-			add_action( 'shutdown', array( __CLASS__, 'sync_dropin' ) );
-		}
-	}
-
-	/**
-	 * Remove Perdita's drop-in and its switch, whatever the settings say.
-	 * Runs when the module or the plugin goes off, so nothing keeps serving
-	 * pages no one is purging any more.
-	 */
-	public static function remove_dropin() {
-		$flag = self::cache_dir() . 'early-serve.on';
-		if ( is_file( $flag ) ) {
-			wp_delete_file( $flag );
-		}
-		if ( in_array( self::dropin_state(), array( 'ours', 'stale' ), true ) ) {
-			wp_delete_file( self::dropin_path() );
-		}
-		// The module's cron events go with it: nothing should preload or
-		// sweep a cache nobody serves.
-		wp_unschedule_hook( self::GC_HOOK );
-		wp_unschedule_hook( self::GC_HOOK . '_soon' );
-		self::clear_preload_schedules();
-	}
-
-	/**
 	 * Whether the caching module is switched on in Perdita's module list.
 	 *
 	 * @return bool
 	 */
-	private static function module_is_on() {
+	public static function module_is_on() {
 		if ( function_exists( 'perdita_core' ) && isset( perdita_core()->modules ) && method_exists( perdita_core()->modules, 'is_enabled' ) ) {
 			return (bool) perdita_core()->modules->is_enabled( 'caching' );
 		}
@@ -4401,10 +3965,7 @@ class Perdita_Caching {
 	 * @return string
 	 */
 	public static function htaccess_path() {
-		if ( ! function_exists( 'get_home_path' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-		return get_home_path() . '.htaccess';
+		return Perdita_Core_Htaccess::root_file();
 	}
 
 	/**
@@ -4466,9 +4027,9 @@ class Perdita_Caching {
 				'    access_log off;',
 				'}',
 				'',
-				'# Apache blocks the cache folder with its .htaccess. nginx needs this rule, since',
-				'# a signed-in visitor\'s saved page sits there under a name only its owner should know.',
-				'location ^~ /' . $path . '/perdita-cache/ {',
+				'# Apache blocks this folder with its .htaccess. nginx needs this rule, since saved',
+				'# pages and backups sit there.',
+				'location ^~ /' . $path . '/perdita-core/ {',
 				'    return 404;',
 				'}',
 			)
@@ -4476,59 +4037,30 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Write the browser-cache rules into .htaccess under the Perdita Cache
-	 * marker. Uses insert_with_markers(), which only replaces the marked block
-	 * and leaves the rest of the file (including WordPress's own rewrite rules)
-	 * untouched. No-op on non-Apache servers or when .htaccess is not writable.
+	 * Whether this site's settings decide the root .htaccess. Every site of a
+	 * network shares that file, so there only the main site does.
 	 *
-	 * @return bool Whether the rules were written.
+	 * @return bool
 	 */
-	public function write_htaccess_rules() {
-		if ( ! self::server_is_apache() ) {
-			return false;
-		}
-		return self::put_htaccess_rules( self::htaccess_path() );
+	public static function owns_htaccess() {
+		return ! is_multisite() || is_main_site();
 	}
 
 	/**
-	 * Write the Perdita Cache block into the .htaccess at $path. The settings
-	 * save (write_htaccess_rules()) and the plugin's activation
-	 * (Perdita_Core::restore_browser_cache_block()) both write through here,
-	 * so both write the same block the same way.
+	 * Write the browser cache block, on a server that reads .htaccess.
 	 *
-	 * @param string $path Absolute path to the .htaccess.
-	 * @return bool Whether the rules were written.
+	 * @return bool Whether the rules are in the file.
 	 */
-	public static function put_htaccess_rules( $path ) {
-		if ( ! function_exists( 'insert_with_markers' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-		}
-		$path = (string) $path;
-		// insert_with_markers creates the file if missing, but only in a writable
-		// dir. Guard so we never fatal on a locked-down host.
-		if ( ( file_exists( $path ) && ! wp_is_writable( $path ) ) || ( ! file_exists( $path ) && ! wp_is_writable( dirname( $path ) ) ) ) {
-			return false;
-		}
-		return (bool) insert_with_markers( $path, self::HTACCESS_MARKER, self::htaccess_rules() );
+	public static function write_htaccess_rules() {
+		return self::owns_htaccess() && self::server_is_apache() && Perdita_Core_Htaccess::put( self::htaccess_path(), self::HTACCESS_MARKER, self::htaccess_rules() );
 	}
 
 	/**
-	 * Remove the Perdita Cache block from .htaccess. Passing an empty array to
-	 * insert_with_markers strips the marked block and nothing else.
+	 * Take the browser cache block out.
 	 *
-	 * @return bool Whether the removal ran (or there was nothing to remove).
+	 * @return bool Whether the rules are gone.
 	 */
-	public function remove_htaccess_rules() {
-		if ( ! function_exists( 'insert_with_markers' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-		}
-		$path = self::htaccess_path();
-		if ( ! file_exists( $path ) ) {
-			return true;
-		}
-		if ( ! wp_is_writable( $path ) ) {
-			return false;
-		}
-		return (bool) insert_with_markers( $path, self::HTACCESS_MARKER, array() );
+	public static function remove_htaccess_rules() {
+		return ! self::owns_htaccess() || Perdita_Core_Htaccess::remove( self::htaccess_path(), self::HTACCESS_MARKER );
 	}
 }

@@ -29,7 +29,7 @@ defined( 'ABSPATH' ) || exit;
  * @return string[]
  */
 function perdita_core_notice_params() {
-	return array( 'perdita_msg', 'perdita_err', 'perdita_mcp_msg', 'perdita_mcp_err', 'perdita_sc_msg', 'perdita_smtp_err', 'perdita_saved', 'perdita_bad_id', 'perdita_bad_color', 'perdita_psi_ran', 'perdita_sc_status', 'perdita_sales_msg', 'perdita_smtp_msg', 'perdita_backups', 'perdita_wpc' );
+	return array( 'perdita_msg', 'perdita_err', 'perdita_mcp_msg', 'perdita_mcp_err', 'perdita_sc_msg', 'perdita_smtp_err', 'perdita_saved', 'perdita_bad_id', 'perdita_bad_color', 'perdita_psi_ran', 'perdita_sc_status', 'perdita_sales_msg', 'perdita_smtp_msg', 'perdita_backups' );
 }
 
 /**
