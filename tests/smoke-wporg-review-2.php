@@ -48,7 +48,7 @@ $ok( false === strpos( $__r2_cdn, 'ob_start' ) && false !== strpos( $__r2_cdn, "
 
 /* Backups put the time limit back -------------------------------------- */
 $__r2_bk = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( 2 === substr_count( $__r2_bk, 'set_time_limit(' ) && false !== strpos( $__r2_bk, '@set_time_limit( $limit );' ), 'review 2: backups lift the time limit in one helper and put it back' );
+$ok( 2 === substr_count( $__r2_bk, 'set_time_limit(' ) && false !== strpos( $__r2_bk, 'set_time_limit( $limit );' ), 'review 2: backups lift the time limit in one helper and put it back' );
 $__r2_wt = new ReflectionMethod( 'Perdita_Backups', 'without_time_limit' );
 if ( PHP_VERSION_ID < 80100 ) {
 	$__r2_wt->setAccessible( true );

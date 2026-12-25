@@ -4,8 +4,9 @@
  *
  * Shows a "Back up now" button, the list of existing backup sets with Download,
  * Restore, and Delete actions, the schedule and retention controls, the
- * what-to-include toggle, and the storage-location note (including the nginx
- * deny snippet). Every action posts to admin-post.php with a capability check
+ * what-to-include toggle, and the storage-location note. When anyone can
+ * download from the backups folder, or Perdita can't tell, Perdita also shows
+ * the nginx deny rule and a Check again button. Every action posts to admin-post.php with a capability check
  * and a nonce, handled on the engine class. Values are escaped on output.
  *
  * @package Perdita_Core
@@ -82,8 +83,12 @@ class Perdita_Backups_Admin {
 		$settings = Perdita_Backups::settings();
 		$sets     = Perdita_Backups::list_sets();
 		$dir      = Perdita_Backups::dir();
-		$uploads  = wp_upload_dir( null, false );
-		$url_path = trailingslashit( (string) wp_parse_url( $uploads['baseurl'], PHP_URL_PATH ) ) . Perdita_Backups::DIR_NAME . '/';
+		$check    = Perdita_Backups::last_check();
+		if ( ! $check || time() - (int) $check['time'] >= DAY_IN_SECONDS ) {
+			Perdita_Backups::check_folder();
+			$check = Perdita_Backups::last_check();
+		}
+		$access = $check ? $check['result'] : 'unknown';
 
 		$status = perdita_core_notice_text( 'perdita_backups' );
 		$detail = get_transient( 'perdita_backups_notice_' . get_current_user_id() );
@@ -95,6 +100,8 @@ class Perdita_Backups_Admin {
 			<h1><?php esc_html_e( 'Backups', 'perdita-core' ); ?></h1>
 
 			<?php $this->notice( $status, is_string( $detail ) ? $detail : '' ); ?>
+
+			<?php $this->access_warning( $access, ! empty( $settings['allow_public'] ) ); ?>
 
 			<p class="description" style="max-width:760px;">
 				<?php esc_html_e( 'Take on-demand or scheduled backups of your database and files, and restore any set with one click. A backup is a full copy of your site, so treat the download like a password.', 'perdita-core' ); ?>
@@ -233,6 +240,16 @@ class Perdita_Backups_Admin {
 							<p class="description"><?php esc_html_e( 'Perdita deletes older sets past this number after each new backup.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
+
+					<?php if ( 'readable' === $access || ! empty( $settings['allow_public'] ) ) : ?>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Public backups', 'perdita-core' ); ?></th>
+						<td>
+							<input type="hidden" name="perdita_backups[allow_public]" value="0" />
+							<label><input type="checkbox" name="perdita_backups[allow_public]" value="1" <?php checked( ! empty( $settings['allow_public'] ) ); ?> /> <?php esc_html_e( 'Write backups even though anyone who guesses a file name can download them', 'perdita-core' ); ?></label>
+						</td>
+					</tr>
+					<?php endif; ?>
 				</table>
 
 				<?php submit_button( __( 'Save settings', 'perdita-core' ) ); ?>
@@ -246,17 +263,64 @@ class Perdita_Backups_Admin {
 				?>
 			</p>
 			<p class="description" style="max-width:760px;">
-				<?php esc_html_e( 'Perdita locks down that folder several ways. It adds an .htaccess and a web.config to deny direct web access, adds an index.html to stop directory browsing, and puts a random token in every filename so nobody can guess the paths. Downloads only ever happen through this authenticated screen, never a direct URL.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Perdita adds .htaccess and web.config rules to deny web requests, adds an index.html to stop directory browsing, and puts a random token in every file name. You download each backup from this screen. To keep backups outside your web root, name a folder with the perdita_backups_dir filter.', 'perdita-core' ); ?>
 			</p>
-			<p class="description" style="max-width:760px;">
-				<strong><?php esc_html_e( 'Using nginx?', 'perdita-core' ); ?></strong>
-				<?php esc_html_e( 'nginx ignores .htaccess, so add this to your server block to deny direct access. Even without it, you still have unguessable filenames and authenticated-only downloads.', 'perdita-core' ); ?>
-			</p>
-			<pre class="perdita-code" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'nginx rule to block direct access to the backups folder', 'perdita-core' ); ?>"><code>location ^~ <?php echo esc_html( $url_path ); ?> {
-    deny all;
-    return 403;
-}</code></pre>
+			<?php if ( 'blocked' === $access ) : ?>
+				<p class="description" style="max-width:760px;">
+					<?php
+					/* translators: %s: date and time of the check. */
+					echo esc_html( sprintf( __( 'Perdita asked your server for a test file in this folder on %s and got none.', 'perdita-core' ), wp_date( 'Y-m-d H:i', (int) $check['time'] ) ) );
+					?>
+				</p>
+				<?php $this->check_again_form(); ?>
+			<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * The warning for a folder anyone can read, or the notice when Perdita
+	 * couldn't tell, with the nginx rule and a Check again button.
+	 *
+	 * @param string $access       'blocked', 'readable', or 'unknown'.
+	 * @param bool   $allow_public Whether the owner allows public backups.
+	 */
+	private function access_warning( $access, $allow_public ) {
+		if ( 'blocked' === $access ) {
+			return;
+		}
+		if ( 'readable' !== $access ) {
+			$type = 'warning';
+			$text = __( 'Perdita couldn\'t check whether anyone can download files from the backups folder. Perdita puts a random token in every backup file name, so nobody can guess one. On nginx, add this rule to your server block.', 'perdita-core' );
+		} elseif ( $allow_public ) {
+			$type = 'warning';
+			$text = __( 'Anyone who has the address of a backup file can download it from your server. You allowed public backups, so Perdita still writes them. On nginx, add this rule to your server block. On Apache, turn on AllowOverride for this folder.', 'perdita-core' );
+		} else {
+			$type = 'error';
+			$text = __( 'Anyone who has the address of a backup file can download it from your server, so Perdita is writing no backups. On nginx, add this rule to your server block. On Apache, turn on AllowOverride for this folder. Then press Check again. Delete any backup you don\'t need.', 'perdita-core' );
+		}
+		$rule = Perdita_Backups::nginx_rule();
+		?>
+		<div class="notice notice-<?php echo esc_attr( $type ); ?> inline" style="max-width:760px;">
+			<p><?php echo esc_html( $text ); ?></p>
+			<?php if ( '' !== $rule ) : ?>
+				<pre class="perdita-code" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'nginx rule to block direct access to the backups folder', 'perdita-core' ); ?>"><code><?php echo esc_html( $rule ); ?></code></pre>
+			<?php endif; ?>
+			<?php $this->check_again_form(); ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The Check again button.
+	 */
+	private function check_again_form() {
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="perdita_backups_check" />
+			<?php wp_nonce_field( 'perdita_backups_check' ); ?>
+			<p><?php submit_button( __( 'Check again', 'perdita-core' ), 'secondary', 'submit', false ); ?></p>
+		</form>
 		<?php
 	}
 
@@ -293,6 +357,7 @@ class Perdita_Backups_Admin {
 			'restored' => array( 'success', __( 'Restore complete. Perdita restored your site from the selected backup.', 'perdita-core' ) ),
 			'deleted'  => array( 'success', __( 'Backup deleted.', 'perdita-core' ) ),
 			'saved'    => array( 'success', __( 'Settings saved.', 'perdita-core' ) ),
+			'checked'  => array( 'success', __( 'Perdita checked the backups folder.', 'perdita-core' ) ),
 			'error'    => array( 'error', __( 'Something went wrong.', 'perdita-core' ) ),
 		);
 		if ( ! isset( $map[ $status ] ) ) {
