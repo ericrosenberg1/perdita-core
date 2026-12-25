@@ -1665,16 +1665,16 @@ class Perdita_Sales {
 	 * route uses.
 	 */
 	public function maybe_stream_download() {
-		if ( ! filter_input( INPUT_GET, 'perdita_sales_dl' ) ) {
+		if ( '' === Perdita_Core::query_text( 'perdita_sales_dl' ) ) {
 			return;
 		}
 		// The signed token is the check here, so the link carries no nonce.
 		$args = array(
-			'order'   => (int) filter_input( INPUT_GET, 'order' ),
-			'product' => (int) filter_input( INPUT_GET, 'product' ),
-			'file'    => (int) filter_input( INPUT_GET, 'file' ),
-			'expires' => (int) filter_input( INPUT_GET, 'expires' ),
-			'token'   => sanitize_text_field( (string) filter_input( INPUT_GET, 'token' ) ),
+			'order'   => (int) filter_input( INPUT_GET, 'order', FILTER_SANITIZE_NUMBER_INT ),
+			'product' => (int) filter_input( INPUT_GET, 'product', FILTER_SANITIZE_NUMBER_INT ),
+			'file'    => (int) filter_input( INPUT_GET, 'file', FILTER_SANITIZE_NUMBER_INT ),
+			'expires' => (int) filter_input( INPUT_GET, 'expires', FILTER_SANITIZE_NUMBER_INT ),
+			'token'   => Perdita_Core::query_text( 'token' ),
 		);
 
 		$error = $this->stream_download( $args['order'], $args['product'], $args['file'], $args['expires'], $args['token'] );
@@ -2084,9 +2084,9 @@ class Perdita_Sales {
 		// Returning from Stripe?
 		// A read-only status flag. The order's real status comes from the
 		// verified webhook, never from the address.
-		$flag = sanitize_key( (string) filter_input( INPUT_GET, 'perdita_sales' ) );
+		$flag = sanitize_key( Perdita_Core::query_text( 'perdita_sales' ) );
 		if ( 'success' === $flag ) {
-			return $this->render_success( (int) filter_input( INPUT_GET, 'order' ), sanitize_text_field( (string) filter_input( INPUT_GET, 'session_id' ) ) );
+			return $this->render_success( (int) filter_input( INPUT_GET, 'order', FILTER_SANITIZE_NUMBER_INT ), Perdita_Core::query_text( 'session_id' ) );
 		}
 		if ( 'cancel' === $flag ) {
 			return '<p class="perdita-sales-notice">' . esc_html__( 'You cancelled your payment. Your cart is still here whenever you\'re ready.', 'perdita-core' ) . '</p>';

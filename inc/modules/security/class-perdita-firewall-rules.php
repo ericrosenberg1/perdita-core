@@ -379,6 +379,8 @@ class Perdita_Firewall_Rules {
 				$sctx['rfi']  = false;
 				$sctx['trav'] = false;
 				foreach ( $cookie as $name => $value ) {
+					// PHP turns a cookie named a[b] into an array.
+					$value = is_array( $value ) ? implode( "\n", self::flatten( $value ) ) : $value;
 					if ( is_string( $value ) && '' !== $value ) {
 						$r = self::scan_value( $sctx, 'cookie', (string) $name, $value, false );
 						if ( $r ) {

@@ -379,6 +379,26 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * One value from the address, or from a posted form, as plain text. For
+	 * links and callbacks where a signed token or a stored state is the check.
+	 *
+	 * @param string $name   Field name.
+	 * @param int    $source INPUT_GET or INPUT_POST.
+	 * @return string Sanitized, or '' when it's missing or an array.
+	 */
+	public static function query_text( $name, $source = INPUT_GET ) {
+		return (string) filter_input(
+			$source,
+			$name,
+			FILTER_CALLBACK,
+			array(
+				'options' => 'sanitize_text_field',
+				'flags'   => FILTER_REQUIRE_SCALAR,
+			)
+		);
+	}
+
+	/**
 	 * Whether a request to this site's own address checks the TLS certificate.
 	 * WordPress asks the same filter for its own loopback requests. The
 	 * default is false, since many hosts can't verify their own certificate

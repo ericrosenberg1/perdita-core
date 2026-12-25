@@ -255,6 +255,7 @@ class Perdita_SMTP_Admin {
 			'password',
 			FILTER_CALLBACK,
 			array(
+				'flags'   => FILTER_REQUIRE_SCALAR,
 				'options' => static function ( $typed ) {
 					return preg_replace( '/[\x00-\x1F\x7F]/', '', $typed );
 				},

@@ -320,8 +320,9 @@ class Perdita_Core_Firewall {
 	 * @return array
 	 */
 	public static function request() {
-		$get    = filter_input_array( INPUT_GET, FILTER_UNSAFE_RAW );
-		$post   = filter_input_array( INPUT_POST, FILTER_UNSAFE_RAW );
+		$clean  = array( 'options' => array( __CLASS__, 'clean_text' ) );
+		$get    = filter_var( $_GET, FILTER_CALLBACK, $clean ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the firewall checks every request, whoever sent it, and changes nothing.
+		$post   = filter_var( $_POST, FILTER_CALLBACK, $clean ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the firewall checks every request, whoever sent it, and changes nothing.
 		$server = array_fill_keys( array( 'REQUEST_URI', 'REQUEST_METHOD', 'CONTENT_TYPE', 'HTTP_USER_AGENT', 'SERVER_ADDR' ), '' );
 		$known  = (bool) $_COOKIE;
 		foreach ( $_SERVER as $key => $value ) {
@@ -332,12 +333,12 @@ class Perdita_Core_Firewall {
 			}
 		}
 		$cookies = array();
-		foreach ( array_keys( $_COOKIE ) as $name ) {
+		foreach ( array_keys( $_COOKIE ) as $key ) {
 			// WordPress's own cookies (sign-in, test, and post password) stay
 			// unread.
-			$name = (string) $name;
+			$name = (string) $key;
 			if ( 0 !== strpos( $name, 'wordpress_' ) && 0 !== strpos( $name, 'wp-postpass_' ) ) {
-				$cookies[ self::clean_text( $name ) ] = self::clean_text( filter_input( INPUT_COOKIE, $name, FILTER_UNSAFE_RAW ) );
+				$cookies[ self::clean_text( $name ) ] = self::clean_values( filter_var( $_COOKIE[ $key ], FILTER_CALLBACK, $clean ) );
 			}
 		}
 		$files = array();

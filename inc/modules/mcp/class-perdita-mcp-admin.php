@@ -574,9 +574,9 @@ class Perdita_MCP_Admin {
 		// POST from the MCP settings screen, GET (a nonce link) from the
 		// profile screen, which cannot hold a form of its own. The nonce
 		// action includes the client id, so it's read first.
-		$client_id = sanitize_text_field( (string) filter_input( INPUT_POST, 'client_id' ) );
+		$client_id = Perdita_Core::query_text( 'client_id', INPUT_POST );
 		if ( '' === $client_id ) {
-			$client_id = sanitize_text_field( (string) filter_input( INPUT_GET, 'client_id' ) );
+			$client_id = Perdita_Core::query_text( 'client_id', INPUT_GET );
 		}
 		check_admin_referer( self::ACTION_REVOKE_CONNECTION . '_' . $client_id );
 

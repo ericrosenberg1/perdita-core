@@ -281,6 +281,7 @@ $__r3_known = array(
 	'inc/class-perdita-core-updater.php:flush_on_force_check'                         => 'WordPress\'s own Check again link, not in the directory build',
 	'inc/class-perdita-seo-admin.php'                                                 => 'guard() runs first in every save handler',
 	'inc/modules/security/class-perdita-security-admin.php'                           => 'save() checks before the readers it calls',
+	'inc/modules/security/class-perdita-core-firewall.php:request'                     => 'the firewall checks every request, whoever sent it, and changes nothing',
 	'inc/modules/sales/class-perdita-sales.php:maybe_stream_download'                 => 'a buyer\'s signed download link',
 	'inc/modules/sales/class-perdita-sales.php'                                       => 'public store pages: handlers check, and the rest read a status or a Stripe session id',
 	'inc/modules/security/class-perdita-security.php'                                 => 'public login screen, before anyone signs in',
@@ -320,6 +321,14 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 		}
 	}
 }
+// wordpress.org asks for a filter that sanitizes in every filter call.
+$__r3_raw = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR . 'inc', FilesystemIterator::SKIP_DOTS ) ) as $__r3_f ) {
+	if ( 'php' === $__r3_f->getExtension() && preg_match( '/FILTER_UNSAFE_RAW|FILTER_DEFAULT|filter_input(?:_array)?\(\s*\$?\w+(?:,\s*[\'"$\w]+)?\s*\)/', (string) file_get_contents( $__r3_f->getPathname() ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+		$__r3_raw[] = $__r3_f->getFilename();
+	}
+}
+$ok( array() === $__r3_raw, 'review 3: every filter call names a filter that sanitizes (' . implode( ', ', $__r3_raw ) . ')' );
 $ok( array() === $__r3_loose, 'review 3: every function that reads the request checks a nonce, or is on the list with its reason' . ( $__r3_loose ? ' (' . implode( ', ', $__r3_loose ) . ')' : '' ) );
 
 /* ------------------------------------------------------------------ */

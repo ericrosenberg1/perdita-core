@@ -918,18 +918,18 @@ class Perdita_MCP_OAuth {
 		// This is the OAuth authorization request itself, a GET from the MCP
 		// client's browser redirect, so there's no nonce to check. The
 		// Allow/Deny POST below carries one.
-		$client_id    = sanitize_text_field( (string) filter_input( INPUT_GET, 'client_id' ) );
-		$redirect_uri = esc_url_raw( (string) filter_input( INPUT_GET, 'redirect_uri' ) );
+		$client_id    = Perdita_Core::query_text( 'client_id' );
+		$redirect_uri = esc_url_raw( (string) filter_input( INPUT_GET, 'redirect_uri', FILTER_SANITIZE_URL ) );
 		// state goes back to the client untouched (RFC 6749 4.1.2), so it is
 		// not run through sanitize_text_field(), which strips %XX sequences
 		// and breaks a client's own CSRF check. filter_input() validates it
 		// as it's read: printable ASCII up to 1 KB, else ''. \z, not $, so a
 		// trailing newline fails too. It only goes in the redirect URL, encoded.
 		$state                 = (string) filter_input( INPUT_GET, 'state', FILTER_VALIDATE_REGEXP, self::STATE_FILTER );
-		$code_challenge        = sanitize_text_field( (string) filter_input( INPUT_GET, 'code_challenge' ) );
-		$code_challenge_method = sanitize_text_field( (string) filter_input( INPUT_GET, 'code_challenge_method' ) );
-		$resource              = esc_url_raw( (string) filter_input( INPUT_GET, 'resource' ) );
-		$response_type         = sanitize_text_field( (string) filter_input( INPUT_GET, 'response_type' ) );
+		$code_challenge        = Perdita_Core::query_text( 'code_challenge' );
+		$code_challenge_method = Perdita_Core::query_text( 'code_challenge_method' );
+		$resource              = esc_url_raw( (string) filter_input( INPUT_GET, 'resource', FILTER_SANITIZE_URL ) );
+		$response_type         = Perdita_Core::query_text( 'response_type' );
 		// One scope exists. Whatever a client asks for, the grant is 'mcp',
 		// so nothing caller-supplied is stored or echoed back as a scope.
 		$scope = 'mcp';

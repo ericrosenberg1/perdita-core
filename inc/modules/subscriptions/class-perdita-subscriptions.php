@@ -692,7 +692,7 @@ class Perdita_Subscriptions {
 	 */
 	public function maybe_handle_confirm() {
 		// A link from the confirmation email, where the random token is the check.
-		$token = (string) filter_input( INPUT_GET, 'perdita_subscribe_confirm' );
+		$token = Perdita_Core::query_text( 'perdita_subscribe_confirm' );
 		if ( '' !== $token ) {
 			$this->confirm( $token );
 		}

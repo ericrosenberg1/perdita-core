@@ -152,9 +152,9 @@ class Perdita_Search_Console_OAuth {
 		// Google's redirect carries no nonce. The stored state is the CSRF
 		// proof, checked in complete().
 		$this->complete(
-			sanitize_text_field( (string) filter_input( INPUT_GET, 'error' ) ),
-			sanitize_text_field( (string) filter_input( INPUT_GET, 'code' ) ),
-			sanitize_text_field( (string) filter_input( INPUT_GET, 'state' ) )
+			Perdita_Core::query_text( 'error' ),
+			Perdita_Core::query_text( 'code' ),
+			Perdita_Core::query_text( 'state' )
 		);
 	}
 
