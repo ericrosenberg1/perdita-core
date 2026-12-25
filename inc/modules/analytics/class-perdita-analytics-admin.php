@@ -193,9 +193,9 @@ class Perdita_Analytics_Admin {
 			return;
 		}
 		$s = $this->main->get_settings();
-		$saved     = '1' === perdita_notice_text( 'perdita_saved' );
-		$bad_id    = '1' === perdita_notice_text( 'perdita_bad_id' );
-		$bad_color = '1' === perdita_notice_text( 'perdita_bad_color' );
+		$saved     = '1' === perdita_core_notice_text( 'perdita_saved' );
+		$bad_id    = '1' === perdita_core_notice_text( 'perdita_bad_id' );
+		$bad_color = '1' === perdita_core_notice_text( 'perdita_bad_color' );
 		$stored    = Perdita_Analytics::raw_settings();
 		$moved     = isset( $stored['consent_model'] ) && $stored['consent_model'] !== $s['consent_model'];
 		$privacy      = Perdita_Analytics::privacy_url();

@@ -90,8 +90,8 @@ class Perdita_Subscriptions_Admin {
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Subscriptions', 'perdita-core' ) . '</h1>';
 
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 
 		$this->box_shortcode();

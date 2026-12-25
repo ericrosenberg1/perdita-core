@@ -727,13 +727,13 @@ parse_str( (string) wp_parse_url( Perdita_Sales_Admin::order_url( 12 ), PHP_URL_
 $ok( '12' === $__r3_q['order'] && (bool) wp_verify_nonce( $__r3_q['_wpnonce'], 'perdita_view_order_12' ), 'review 3: an order link carries a nonce for that order' );
 
 // Result notices: signed with a nonce for the exact value.
-parse_str( (string) wp_parse_url( perdita_sign_notice_redirect( admin_url( 'admin.php?page=x&perdita_saved=1&perdita_msg=Done' ) ), PHP_URL_QUERY ), $__r3_q );
+parse_str( (string) wp_parse_url( perdita_core_sign_notice_redirect( admin_url( 'admin.php?page=x&perdita_saved=1&perdita_msg=Done' ) ), PHP_URL_QUERY ), $__r3_q );
 $_GET = $__r3_q;
-$ok( '1' === perdita_notice_text( 'perdita_saved' ) && 'Done' === perdita_notice_text( 'perdita_msg' ), 'review 3: a redirect\'s result reads back with its nonce' );
+$ok( '1' === perdita_core_notice_text( 'perdita_saved' ) && 'Done' === perdita_core_notice_text( 'perdita_msg' ), 'review 3: a redirect\'s result reads back with its nonce' );
 $_GET['perdita_msg'] = 'Call this number';
-$ok( '' === perdita_notice_text( 'perdita_msg' ), 'review 3: a changed notice fails its nonce' );
-unset( $_GET['perdita_saved_sig'] );
-$ok( '' === perdita_notice_text( 'perdita_saved' ), 'review 3: a result code with no nonce shows nothing' );
+$ok( '' === perdita_core_notice_text( 'perdita_msg' ), 'review 3: a changed notice fails its nonce' );
+unset( $_GET['perdita_saved_nonce'] );
+$ok( '' === perdita_core_notice_text( 'perdita_saved' ), 'review 3: a result code with no nonce shows nothing' );
 $_GET = $__r3_get_was;
 
 // Every shipped function that reads $_GET, $_POST, or $_REQUEST checks a

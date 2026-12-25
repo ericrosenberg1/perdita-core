@@ -171,7 +171,7 @@ class Perdita_SMTP_Admin {
 	 * Render success/error notices from a redirect.
 	 */
 	private function render_notices() {
-		$status = perdita_notice_text( 'perdita_smtp_msg' );
+		$status = perdita_core_notice_text( 'perdita_smtp_msg' );
 		if ( '' === $status ) {
 			return;
 		}
@@ -182,7 +182,7 @@ class Perdita_SMTP_Admin {
 		} elseif ( 'test_ok' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Test email sent. Check your inbox.', 'perdita-core' ) . '</p></div>';
 		} elseif ( 'test_failed' === $status ) {
-			$detail = perdita_notice_text( 'perdita_smtp_err' );
+			$detail = perdita_core_notice_text( 'perdita_smtp_err' );
 			$line   = __( 'Test email failed to send.', 'perdita-core' );
 			if ( '' !== $detail ) {
 				$line .= ' ' . $detail;

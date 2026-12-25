@@ -146,11 +146,11 @@ class Perdita_MCP_Admin {
 	 * Render redirect-carried success notices.
 	 */
 	private function render_notices() {
-		$msg = perdita_notice_text( 'perdita_mcp_msg' );
+		$msg = perdita_core_notice_text( 'perdita_mcp_msg' );
 		if ( '' !== $msg ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
 		}
-		$err = perdita_notice_text( 'perdita_mcp_err' );
+		$err = perdita_core_notice_text( 'perdita_mcp_err' );
 		if ( '' !== $err ) {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $err ) . '</p></div>';
 		}

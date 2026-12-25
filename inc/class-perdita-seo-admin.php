@@ -114,8 +114,8 @@ class Perdita_SEO_Admin {
 	private function open( $title ) {
 		echo '<div class="wrap"><h1>' . esc_html( $title ) . '</h1>';
 		$this->nav();
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		$other = Perdita_SEO::other_seo_name();
 		if ( '' !== $other ) {

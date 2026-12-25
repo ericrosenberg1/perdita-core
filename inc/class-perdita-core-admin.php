@@ -97,8 +97,8 @@ class Perdita_Core_Admin {
 		}
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Perdita', 'perdita-core' ) . ' <span class="perdita-version">' . esc_html( PERDITA_CORE_VERSION ) . '</span></h1>';
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		?>
 		<h2><?php esc_html_e( 'Modules', 'perdita-core' ); ?></h2>

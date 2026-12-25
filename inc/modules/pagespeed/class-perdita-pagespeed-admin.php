@@ -150,8 +150,8 @@ class Perdita_Pagespeed_Admin {
 		$s        = Perdita_Pagespeed::get_settings();
 		$has_key  = '' !== (string) $s['api_key'];
 
-		$saved = '1' === perdita_notice_text( 'perdita_saved' );
-		$ran   = perdita_notice_text( 'perdita_psi_ran' );
+		$saved = '1' === perdita_core_notice_text( 'perdita_saved' );
+		$ran   = perdita_core_notice_text( 'perdita_psi_ran' );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'PageSpeed Insights', 'perdita-core' ); ?></h1>

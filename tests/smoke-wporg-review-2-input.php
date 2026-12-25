@@ -135,16 +135,16 @@ $r2i_admins = isset( $r2i_admins ) ? $r2i_admins : get_users(
 );
 if ( $r2i_admins ) {
 	wp_set_current_user( (int) $r2i_admins[0] );
-	$r2i_loc = perdita_sign_notice_redirect( admin_url( 'admin.php?page=perdita&perdita_msg=' . rawurlencode( 'Settings saved.' ) ) );
+	$r2i_loc = perdita_core_sign_notice_redirect( admin_url( 'admin.php?page=perdita&perdita_msg=' . rawurlencode( 'Settings saved.' ) ) );
 	parse_str( (string) wp_parse_url( $r2i_loc, PHP_URL_QUERY ), $r2i_args );
 	$_GET = wp_slash( $r2i_args );
-	$ok( 'Settings saved.' === perdita_notice_text( 'perdita_msg' ), 'review 2 input: a signed notice still shows its text' );
+	$ok( 'Settings saved.' === perdita_core_notice_text( 'perdita_msg' ), 'review 2 input: a signed notice still shows its text' );
 	$_GET['perdita_msg'] = wp_slash( 'Your license expired' );
-	$ok( '' === perdita_notice_text( 'perdita_msg' ), 'review 2 input: changed notice text fails the signature' );
-	$r2i_loc = perdita_sign_notice_redirect( admin_url( 'admin.php?page=perdita&perdita_msg=' . rawurlencode( 'Saved <b>now</b>' ) ) );
+	$ok( '' === perdita_core_notice_text( 'perdita_msg' ), 'review 2 input: changed notice text fails the signature' );
+	$r2i_loc = perdita_core_sign_notice_redirect( admin_url( 'admin.php?page=perdita&perdita_msg=' . rawurlencode( 'Saved <b>now</b>' ) ) );
 	parse_str( (string) wp_parse_url( $r2i_loc, PHP_URL_QUERY ), $r2i_args );
 	$_GET = wp_slash( $r2i_args );
-	$ok( 'Saved now' === perdita_notice_text( 'perdita_msg' ), 'review 2 input: notice text a sanitizer changes still verifies, since both sides sign the sanitized text' );
+	$ok( 'Saved now' === perdita_core_notice_text( 'perdita_msg' ), 'review 2 input: notice text a sanitizer changes still verifies, since both sides sign the sanitized text' );
 	$_GET = $r2i_saved['get'];
 }
 

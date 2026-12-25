@@ -135,8 +135,8 @@ class Perdita_Search_Console_Admin {
 	 * Render redirect-carried success/error notices.
 	 */
 	private function render_notices() {
-		$status = sanitize_key( perdita_notice_text( 'perdita_sc_status' ) );
-		$msg = perdita_notice_text( 'perdita_sc_msg' );
+		$status = sanitize_key( perdita_core_notice_text( 'perdita_sc_status' ) );
+		$msg = perdita_core_notice_text( 'perdita_sc_msg' );
 
 		if ( '' === $status && '' === $msg ) {
 			return;

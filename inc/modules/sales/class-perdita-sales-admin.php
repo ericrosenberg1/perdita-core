@@ -639,7 +639,7 @@ class Perdita_Sales_Admin {
 	 * Render a saved notice after a settings save redirect.
 	 */
 	private function render_settings_notice() {
-		$status = perdita_notice_text( 'perdita_sales_msg' );
+		$status = perdita_core_notice_text( 'perdita_sales_msg' );
 		if ( 'saved' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved.', 'perdita-core' ) . '</p></div>';
 		}
