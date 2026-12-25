@@ -93,6 +93,7 @@ class Perdita_Related_Posts_Admin {
 				'heading'  => isset( $_POST['heading'] ) ? sanitize_text_field( wp_unslash( $_POST['heading'] ) ) : null,
 			)
 		);
+		Perdita_Related_Posts::forget_cached_lists();
 		update_option( Perdita_Related_Posts::OPTION, $clean );
 		wp_safe_redirect( add_query_arg( 'perdita_msg', rawurlencode( __( 'Settings saved.', 'perdita-core' ) ), admin_url( 'admin.php?page=perdita-related-posts' ) ) );
 		exit;

@@ -247,6 +247,15 @@ class Perdita_Related_Posts {
 	}
 
 	/**
+	 * Delete every post's cached list for the current settings. The settings
+	 * screen runs this before it saves new ones, since a new setting reads a
+	 * new meta key and the old rows would stay.
+	 */
+	public static function forget_cached_lists() {
+		delete_post_meta_by_key( self::cache_key() );
+	}
+
+	/**
 	 * Drop every cached related-post list for one post.
 	 *
 	 * Hooked to save_post, set_object_terms, and deleted_post, all of which
