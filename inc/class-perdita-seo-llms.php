@@ -183,7 +183,7 @@ class Perdita_SEO_Llms {
 			if ( ! is_file( $file ) || ! is_readable( $file ) ) {
 				continue;
 			}
-			$head           = (string) file_get_contents( $file, false, null, 0, 2048 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file in the site root, not a URL.
+			$head           = (string) file_get_contents( $file, false, null, 0, 2048 ); // A local file in the site root, not a URL.
 			$found[ $name ] = '';
 			foreach ( $markers as $marker => $generator ) {
 				if ( false !== strpos( $head, $marker ) ) {

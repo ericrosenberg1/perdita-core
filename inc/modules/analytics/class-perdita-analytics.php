@@ -459,7 +459,7 @@ class Perdita_Analytics {
 		unset( $wp_filter[ $hook ] );
 		$stored = get_option( self::OPTION, array() );
 		if ( null !== $saved ) {
-			$wp_filter[ $hook ] = $saved; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- restoring the exact hook object removed two lines up.
+			$wp_filter[ $hook ] = $saved; // Restoring the exact hook object removed two lines up.
 		}
 		return is_array( $stored ) ? $stored : array();
 	}
@@ -579,7 +579,7 @@ class Perdita_Analytics {
 	public static function bootstrap_js() {
 		static $js = null;
 		if ( null === $js ) {
-			$js = (string) file_get_contents( __DIR__ . '/assets/consent-bootstrap.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file shipped in this plugin, inlined so it runs before gtag.js.
+			$js = (string) file_get_contents( __DIR__ . '/assets/consent-bootstrap.js' ); // A file shipped in this plugin, inlined so it runs before gtag.js.
 			$js = (string) preg_replace( '#\A\s*/\*\*.*?\*/\s*#s', '', $js, 1 );
 			// wporg-strip:start
 			$js = (string) preg_replace( '#^\s*/\* wporg-' . 'strip:(?:start|end) \*/\n#m', '', $js );

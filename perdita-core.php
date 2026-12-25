@@ -181,7 +181,7 @@ add_action( 'admin_post_perdita_core_dismiss_version_notice', 'perdita_core_dism
 
 /**
  * The out-of-step notice for a version_drift() result: which versions differ,
- * then one button per piece that is behind ("Update Perdita Pro to match"),
+ * then one button per piece that is behind ("Update Perdita Core to match"),
  * which runs WordPress's own updater for it.
  *
  * @param array $drift slug => version, from Perdita_Core::version_drift().
@@ -190,8 +190,7 @@ function perdita_core_render_version_notice( array $drift ) {
 	$labels = array(
 		'theme' => __( 'Perdita theme', 'perdita-core' ),
 		'core'  => __( 'Perdita Core', 'perdita-core' ),
-		'pro'   => __( 'Perdita Pro', 'perdita-core' ),
-	);
+	) + wp_list_pluck( Perdita_Core::companions(), 'name' );
 	$parts = array();
 	foreach ( $drift as $slug => $version ) {
 		$parts[] = ( isset( $labels[ $slug ] ) ? $labels[ $slug ] : $slug ) . ' ' . $version;
@@ -253,8 +252,11 @@ function perdita_core_version_actions( array $drift ) {
 	$labels  = array(
 		'theme' => __( 'Update the Perdita theme to match', 'perdita-core' ),
 		'core'  => __( 'Update Perdita Core to match', 'perdita-core' ),
-		'pro'   => __( 'Update Perdita Pro to match', 'perdita-core' ),
 	);
+	foreach ( Perdita_Core::companions() as $slug => $one ) {
+		/* translators: %s: plugin name. */
+		$labels[ $slug ] = sprintf( __( 'Update %s to match', 'perdita-core' ), $one['name'] );
+	}
 	$actions = array();
 	foreach ( $drift as $slug => $version ) {
 		if ( ! isset( $labels[ $slug ] ) || version_compare( Perdita_Core::release_number( $version ), $top, '>=' ) ) {
@@ -273,7 +275,7 @@ function perdita_core_version_actions( array $drift ) {
  * WordPress's nonced one-click update link for one piece, or '' when the
  * update transient holds no offer for it or the user can't update it.
  *
- * @param string $slug theme|core|pro.
+ * @param string $slug theme, core, or a companion's slug.
  * @return string
  */
 function perdita_core_version_update_url( $slug ) {
@@ -287,10 +289,12 @@ function perdita_core_version_update_url( $slug ) {
 	}
 	if ( 'core' === $slug ) {
 		$file = defined( 'PERDITA_CORE_FILE' ) ? plugin_basename( PERDITA_CORE_FILE ) : 'perdita-core/perdita-core.php';
-	} elseif ( 'pro' === $slug ) {
-		$file = defined( 'PERDITA_PRO_FILE' ) ? plugin_basename( PERDITA_PRO_FILE ) : 'perdita-pro/perdita-pro.php';
 	} else {
-		return '';
+		$companions = Perdita_Core::companions();
+		if ( ! isset( $companions[ $slug ] ) ) {
+			return '';
+		}
+		$file = $companions[ $slug ]['file'];
 	}
 	$offers = get_site_transient( 'update_plugins' );
 	if ( ! current_user_can( 'update_plugins' ) || ! is_object( $offers ) || empty( $offers->response[ $file ] ) ) {

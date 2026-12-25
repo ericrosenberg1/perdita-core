@@ -70,7 +70,7 @@ class Perdita_Caching_Tools {
 		if ( ! $handle ) {
 			return 0;
 		}
-		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- the standard readdir() loop.
+		// The standard readdir() loop.
 		while ( false !== ( $name = readdir( $handle ) ) ) {
 			if ( microtime( true ) > $deadline ) {
 				$complete = false;
@@ -78,7 +78,7 @@ class Perdita_Caching_Tools {
 			}
 			$file = $dir . $name;
 			if ( preg_match( '/^' . self::PAGE_ID . '\.html$/', $name ) ) {
-				$mtime = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				$mtime = (int) @filemtime( $file ); // The file can vanish mid-sweep.
 				if ( $mtime <= 0 ) {
 					continue;
 				}
@@ -91,17 +91,17 @@ class Perdita_Caching_Tools {
 					$total         += $bytes;
 				}
 			} elseif ( preg_match( '/^(' . self::PAGE_ID . '\.html)\.(json|gz|stale|lock)$/', $name, $m ) ) {
-				$age = $now - (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				$age = $now - (int) @filemtime( $file ); // The file can vanish mid-sweep.
 				// A leftover whose page is gone. The page is always written
 				// first, so a minute's grace covers a write in progress.
 				if ( ( ! is_file( $dir . $m[1] ) && $age > MINUTE_IN_SECONDS ) || ( 'lock' === $m[2] && $age > Perdita_Caching::LOCK_TTL ) ) {
 					wp_delete_file( $file );
 				}
 			} elseif ( preg_match( '/^[a-f0-9]{40}\.purged$/', $name ) ) {
-				if ( $now - (int) @filemtime( $file ) > Perdita_Caching::PURGE_MARK_TTL ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				if ( $now - (int) @filemtime( $file ) > Perdita_Caching::PURGE_MARK_TTL ) { // The file can vanish mid-sweep.
 					wp_delete_file( $file );
 				}
-			} elseif ( '.tmp' === substr( $name, -4 ) && is_file( $file ) && $now - (int) @filemtime( $file ) > 5 * MINUTE_IN_SECONDS ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+			} elseif ( '.tmp' === substr( $name, -4 ) && is_file( $file ) && $now - (int) @filemtime( $file ) > 5 * MINUTE_IN_SECONDS ) { // The file can vanish mid-sweep.
 				wp_delete_file( $file );
 			}
 		}
@@ -149,7 +149,7 @@ class Perdita_Caching_Tools {
 			'variant' => '',
 			'type'    => 'page',
 		);
-		$raw  = is_file( $file . '.json' ) ? @file_get_contents( $file . '.json' ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a small local sidecar.
+		$raw  = is_file( $file . '.json' ) ? @file_get_contents( $file . '.json' ) : false; // A small local sidecar.
 		$data = false !== $raw ? json_decode( (string) $raw, true ) : null;
 		$last = is_array( $data ) ? end( $data ) : null;
 		if ( is_array( $last ) ) {
@@ -171,7 +171,7 @@ class Perdita_Caching_Tools {
 	 */
 	private static function row( $dir, $name ) {
 		$file  = $dir . $name;
-		$mtime = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish between the listing and here.
+		$mtime = (int) @filemtime( $file ); // The file can vanish between the listing and here.
 		if ( $mtime <= 0 ) {
 			return null;
 		}
@@ -183,7 +183,7 @@ class Perdita_Caching_Tools {
 			'type'    => $meta['type'],
 			'mtime'   => $mtime,
 			'age'     => max( 0, time() - $mtime ),
-			'bytes'   => (int) @filesize( $file ), // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- same.
+			'bytes'   => (int) @filesize( $file ), // The same race.
 			'stale'   => is_file( $file . '.stale' ),
 		);
 	}
@@ -220,7 +220,7 @@ class Perdita_Caching_Tools {
 
 		$handle = opendir( $dir );
 		if ( $handle ) {
-			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- the standard readdir() loop.
+			// The standard readdir() loop.
 			while ( false !== ( $name = readdir( $handle ) ) ) {
 				if ( ! preg_match( '/^' . self::PAGE_ID . '\.html$/', $name ) ) {
 					continue;
@@ -330,7 +330,7 @@ class Perdita_Caching_Tools {
 		$line = '[' . gmdate( 'Y-m-d H:i:s' ) . '] ' . $event . ' ' . $detail;
 		$line = (string) preg_replace( '/[^\x20-\x7E]/', '', $line );
 		$line = substr( $line, 0, 500 ) . "\n";
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- appending to our own log inside the cache dir.
+		// Appending to our own log inside the cache dir.
 		@file_put_contents( $path, $line, FILE_APPEND | LOCK_EX );
 	}
 
@@ -347,7 +347,7 @@ class Perdita_Caching_Tools {
 		}
 		$size = (int) filesize( $path );
 		$read = min( $size, 65536 );
-		$text = (string) file_get_contents( $path, false, null, max( 0, $size - $read ), $read ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the tail of our own local log.
+		$text = (string) file_get_contents( $path, false, null, max( 0, $size - $read ), $read ); // The tail of our own local log.
 		$rows = array_values(
 			array_filter(
 				explode( "\n", $text ),
@@ -388,7 +388,7 @@ class Perdita_Caching_Tools {
 		$token = wp_generate_password( 24, false );
 		$name  = 'perdita-probe-' . strtolower( wp_generate_password( 12, false ) ) . '.html';
 		$state = 'unknown';
-		if ( wp_mkdir_p( $dir ) && false !== file_put_contents( $dir . $name, $token ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- a probe file in our own cache dir, deleted below.
+		if ( wp_mkdir_p( $dir ) && false !== file_put_contents( $dir . $name, $token ) ) { // A probe file in our own cache dir, deleted below.
 			$url = Perdita_Core::data_url( 'cache' ) . $name;
 			$res = wp_remote_get(
 				$url,

@@ -418,7 +418,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		if ( ! is_string( $path ) || '' === $path || ! is_file( $path ) || is_link( $path ) || ! is_readable( $path ) || filesize( $path ) > 1048576 ) {
 			return '';
 		}
-		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read as text and never included.
+		$raw = file_get_contents( $path ); // A local file, read as text and never included.
 		if ( ! is_string( $raw ) || 0 !== strpos( $raw, '<?php' ) ) {
 			return '';
 		}

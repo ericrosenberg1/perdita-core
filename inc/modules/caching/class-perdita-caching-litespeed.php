@@ -181,12 +181,12 @@ class Perdita_Caching_LiteSpeed {
 	 */
 	private static function save_pending( array $tags ) {
 		$file = Perdita_Caching::cache_dir() . self::PENDING_FILE;
-		$old  = is_file( $file ) ? (array) json_decode( (string) file_get_contents( $file ), true ) : array(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own small file.
+		$old  = is_file( $file ) ? (array) json_decode( (string) file_get_contents( $file ), true ) : array(); // Our own small file.
 		$all  = array_values( array_unique( array_merge( array_map( 'strval', $old ), $tags ) ) );
 		if ( count( $all ) > 200 ) {
 			$all = array( Perdita_Caching::litespeed_site_tag() );
 		}
-		file_put_contents( $file, (string) wp_json_encode( $all ), LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- our own small file.
+		file_put_contents( $file, (string) wp_json_encode( $all ), LOCK_EX ); // Our own small file.
 		wp_remote_get(
 			add_query_arg( 'perdita_ls_purge', '1', home_url( '/' ) ),
 			array(
@@ -205,7 +205,7 @@ class Perdita_Caching_LiteSpeed {
 		if ( headers_sent() || ! is_file( $file ) ) {
 			return;
 		}
-		$tags = array_filter( array_map( 'strval', (array) json_decode( (string) file_get_contents( $file ), true ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own small file.
+		$tags = array_filter( array_map( 'strval', (array) json_decode( (string) file_get_contents( $file ), true ) ) ); // Our own small file.
 		wp_delete_file( $file );
 		if ( $tags ) {
 			header( 'X-LiteSpeed-Purge: ' . self::purge_header( $tags ), false );

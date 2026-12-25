@@ -195,7 +195,7 @@ class Perdita_SEO_Admin {
 		// wporg-strip:end
 		// The one mention of the add-on on this screen,
 		// and none once the add-on runs.
-		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
+		if ( Perdita_Core::companions() ) {
 			return;
 		}
 		printf(

@@ -772,7 +772,7 @@ class Perdita_MCP {
 		// One IPv6 subscriber usually holds a whole /64, so each counter
 		// keys on the /64 rather than handing every address its own budget.
 		$ip = (string) $ip;
-		$packed = false !== strpos( $ip, ':' ) ? @inet_pton( $ip ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid input simply keeps the raw string.
+		$packed = false !== strpos( $ip, ':' ) ? @inet_pton( $ip ) : false; // Invalid input simply keeps the raw string.
 		if ( false !== $packed && 16 === strlen( $packed ) ) {
 			// An IPv4-mapped address (::ffff:203.0.113.9) is one IPv4 client.
 			// Its first 8 bytes are all zero, so keying it on the /64 would put

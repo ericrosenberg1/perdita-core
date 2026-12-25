@@ -75,7 +75,7 @@ class Perdita_Switch_Source_Sucuri extends Perdita_Switch_Security_Source {
 		if ( ! is_file( $file ) || is_link( $file ) || filesize( $file ) > 1048576 ) {
 			return false;
 		}
-		$c = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
+		$c = file_get_contents( $file ); // A local file.
 		return is_string( $c ) && false !== strpos( $c, '<FilesMatch "\.(?i:php)$">' ) && false !== strpos( $c, 'Require all denied' );
 	}
 

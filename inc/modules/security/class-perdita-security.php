@@ -934,11 +934,10 @@ class Perdita_Security {
 			$this->unlock_redirect( 'sent' );
 		}
 
-		// phpcs:disable WordPress.Security.NonceVerification -- the one-time key and its HMAC are the credential.
+		// The one-time key and its HMAC are the credential.
 		$raw = $post ? ( isset( $_POST['perdita_unlock_key'] ) && is_string( $_POST['perdita_unlock_key'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_key'] ) ) : '' ) : ( isset( $_GET['key'] ) && is_string( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '' );
 		$key = preg_replace( '/[^A-Za-z0-9]/', '', $raw );
 		$sent_nonce = $post && isset( $_POST['perdita_unlock_nonce'] ) && is_string( $_POST['perdita_unlock_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_nonce'] ) ) : '';
-		// phpcs:enable
 		if ( '' === $key || '' === $ip ) {
 			$this->unlock_redirect( '' );
 		}
@@ -1130,7 +1129,7 @@ class Perdita_Security {
 		if ( ! $this->turnstile_active() ) {
 			return;
 		}
-		wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- third-party endpoint, versionless by design.
+		Perdita_Core::enqueue_turnstile();
 	}
 
 	/**
@@ -1168,26 +1167,11 @@ class Perdita_Security {
 		if ( '' === $this->turnstile_token ) {
 			return $this->turnstile_memo = __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
-		$resp = wp_remote_post(
-			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
-			array(
-				'timeout' => 10,
-				'body'    => array(
-					'secret'   => $keys[1],
-					'response' => $this->turnstile_token,
-					'remoteip' => $this->client_ip(),
-				),
-			)
-		);
-		if ( is_wp_error( $resp ) ) {
+		$data = Perdita_Core::ask_turnstile( $keys[1], $this->turnstile_token, $this->client_ip() );
+		if ( null === $data ) {
 			return $this->turnstile_memo = $memo;
 		}
-		$code = (int) wp_remote_retrieve_response_code( $resp );
-		if ( 429 === $code || $code >= 500 ) {
-			return $this->turnstile_memo = $memo;
-		}
-		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
-		if ( is_array( $data ) && ! empty( $data['success'] ) ) {
+		if ( ! empty( $data['success'] ) ) {
 			if ( class_exists( 'Perdita_Forms' ) ) {
 				Perdita_Forms::clear_turnstile_key_error();
 			}

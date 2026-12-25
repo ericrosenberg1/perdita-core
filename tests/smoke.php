@@ -162,6 +162,16 @@ if ( $__vd_admin ) {
 	};
 	add_filter( 'pre_site_transient_update_plugins', $__vd_offers );
 	add_filter( 'pre_site_transient_update_themes', $__vd_no_offers );
+	$ok( defined( 'PERDITA_PRO_VERSION' ) === isset( Perdita_Core::companions()['pro'] ) && isset( Perdita_Core::versions()['pro'] ) === defined( 'PERDITA_PRO_VERSION' ), 'lock step: Perdita Pro is a companion while it runs, and only then' );
+	$__vd_comp = function ( $all ) use ( $__vd_pro ) {
+		return array(
+			'pro'  => array( 'version' => '0.17.1-alpha', 'name' => 'Perdita Pro', 'file' => $__vd_pro ),
+			'core' => array( 'version' => '9', 'name' => 'x', 'file' => 'x' ),
+			'junk' => 'x',
+		);
+	};
+	add_filter( 'perdita_companion_plugins', $__vd_comp, 99 );
+	$ok( array( 'pro' ) === array_keys( Perdita_Core::companions() ) && PERDITA_CORE_VERSION === Perdita_Core::versions()['core'], 'lock step: a companion can\'t stand in for the theme or Core, and junk is dropped' );
 	$__vd2        = array( 'theme' => '0.17.1-alpha', 'core' => '0.18.0-alpha', 'pro' => '0.17.1-alpha' );
 	$__vd_actions = perdita_core_version_actions( $__vd2 );
 	$ok( array( 'theme', 'pro' ) === wp_list_pluck( $__vd_actions, 'slug' ), 'lock step: every piece behind the newest gets an action, the newest gets none' );
@@ -189,6 +199,7 @@ if ( $__vd_admin ) {
 	remove_filter( 'pre_site_transient_update_plugins', $__vd_no_offers );
 	wp_set_current_user( 0 );
 	$ok( '' === perdita_core_version_update_url( 'pro' ), 'lock step: no update link for a visitor who cannot update plugins' );
+	remove_filter( 'perdita_companion_plugins', $__vd_comp, 99 );
 	wp_set_current_user( $__vd_user );
 }
 

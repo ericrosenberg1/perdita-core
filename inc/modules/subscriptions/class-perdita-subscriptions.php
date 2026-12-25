@@ -583,7 +583,7 @@ class Perdita_Subscriptions {
 		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
-		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.
+		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // Presence check only, the value is never read or trusted.
 	}
 
 	/**
@@ -619,7 +619,7 @@ class Perdita_Subscriptions {
 	 * Handle the notice's dismiss link.
 	 */
 	public static function maybe_dismiss_proxy_ip_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce is verified immediately below, once we know this request is the dismissal.
+		// The nonce is verified immediately below, once we know this request is the dismissal.
 		$which = isset( $_GET['perdita_dismiss_proxy_ip_notice'] ) ? sanitize_key( wp_unslash( $_GET['perdita_dismiss_proxy_ip_notice'] ) ) : '';
 		if ( 'subscriptions' !== $which ) {
 			return;

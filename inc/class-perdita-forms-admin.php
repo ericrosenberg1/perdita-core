@@ -432,7 +432,7 @@ class Perdita_Forms_Admin {
 				)
 			);
 			if ( $links ) {
-				echo '<p class="perdita-entries__pagination" style="margin-top:12px;">' . wp_kses_post( $links ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_kses_post above.
+				echo '<p class="perdita-entries__pagination" style="margin-top:12px;">' . wp_kses_post( $links ) . '</p>';
 			}
 		}
 		echo '</div>';

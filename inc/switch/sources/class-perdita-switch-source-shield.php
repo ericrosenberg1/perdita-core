@@ -52,7 +52,7 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 			return array();
 		}
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $rules, 'deleted_at' ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- another plugin's table, read once for the preview.
+			// Another plugin's table, read once for the preview.
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT HEX(i.ip) AS h, r.cidr, r.is_range FROM %i r JOIN %i i ON i.id = r.ip_ref WHERE r.type = %s AND r.deleted_at = 0 LIMIT 500', $rules, $ips, $type ), ARRAY_A );
 		} else {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an older table with no deleted_at column.

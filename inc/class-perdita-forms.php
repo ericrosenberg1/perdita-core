@@ -471,10 +471,7 @@ class Perdita_Forms {
 
 		$turnstile_site = $this->turnstile_site_key();
 		if ( '' !== $turnstile_site ) {
-			// Cloudflare's own script. It finds the .cf-turnstile div, solves
-			// the challenge, and injects a hidden cf-turnstile-response field
-			// that FormData submits with the rest of the form.
-			wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- third-party endpoint, versionless by design.
+			Perdita_Core::enqueue_turnstile();
 		}
 
 		$cfg             = $this->config( $id );
@@ -766,30 +763,11 @@ class Perdita_Forms {
 		if ( '' === $token ) {
 			return __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
-		$resp = wp_remote_post(
-			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
-			array(
-				'timeout' => 10,
-				'body'    => array(
-					'secret'   => $secret,
-					'response' => $token,
-					'remoteip' => $this->client_ip(),
-				),
-			)
-		);
-		if ( is_wp_error( $resp ) ) {
-			return ''; // Fail open on a verify-endpoint outage.
+		$data = Perdita_Core::ask_turnstile( $secret, $token, $this->client_ip() );
+		if ( null === $data ) {
+			return ''; // Fail open on an outage.
 		}
-		// A 5xx or 429 from siteverify is an outage too, and its body is an
-		// HTML error page, not a verdict. Before 2026-10-09 this fell through
-		// to "did not pass" and turned every visitor away while Cloudflare
-		// was down. A verdict always comes back as a 200 with JSON.
-		$code = (int) wp_remote_retrieve_response_code( $resp );
-		if ( 429 === $code || $code >= 500 ) {
-			return '';
-		}
-		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
-		if ( is_array( $data ) && ! empty( $data['success'] ) ) {
+		if ( ! empty( $data['success'] ) ) {
 			self::clear_turnstile_key_error();
 			return '';
 		}
@@ -897,7 +875,7 @@ class Perdita_Forms {
 		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
-		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.
+		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // Presence check only, the value is never read or trusted.
 	}
 
 	/**
@@ -934,7 +912,7 @@ class Perdita_Forms {
 	 * Handle the notice's dismiss link.
 	 */
 	public static function maybe_dismiss_proxy_ip_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce is verified immediately below, once we know this request is the dismissal.
+		// The nonce is verified immediately below, once we know this request is the dismissal.
 		$which = isset( $_GET['perdita_dismiss_proxy_ip_notice'] ) ? sanitize_key( wp_unslash( $_GET['perdita_dismiss_proxy_ip_notice'] ) ) : '';
 		if ( 'forms' !== $which ) {
 			return;

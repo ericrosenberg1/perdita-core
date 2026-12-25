@@ -1262,7 +1262,7 @@ class Perdita_Caching {
 		// lock tells every other request to keep serving the old copy until
 		// the new one lands.
 		if ( ! empty( $settings['serve_stale'] ) && $look['exists'] && ! $this->logged_in_allowed ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a rebuild lock beside our own cache file.
+			// A rebuild lock beside our own cache file.
 			@file_put_contents( $this->cache_file . '.lock', (string) time() );
 		}
 		$this->capture_started = microtime( true );
@@ -1310,7 +1310,7 @@ class Perdita_Caching {
 			return false;
 		}
 
-		$mtime = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort; falsy mtime just skips the conditional-GET checks below.
+		$mtime = (int) @filemtime( $file ); // Best-effort; falsy mtime just skips the conditional-GET checks below.
 		$etag  = self::etag_for_file( $file );
 		if ( $gz_bytes > 0 ) {
 			// The gzip copy is a different representation, so it gets its own tag.
@@ -1383,7 +1383,7 @@ class Perdita_Caching {
 	 * @return array{state:string,mtime:int,exists:bool}
 	 */
 	public static function lookup( $file, $settings ) {
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- another request can delete the file between the two calls.
+		// Another request can delete the file between the two calls.
 		$mtime = ( '' !== $file && is_file( $file ) ) ? (int) @filemtime( $file ) : 0;
 		if ( $mtime <= 0 ) {
 			return array(
@@ -1400,7 +1400,7 @@ class Perdita_Caching {
 			$state = 'hit';
 		} elseif ( ! empty( $settings['serve_stale'] ) ) {
 			$since = $marked ? self::stale_since( $file ) : $mtime + $ttl;
-			$lock  = is_file( $file . '.lock' ) ? (int) @filemtime( $file . '.lock' ) : 0; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the lock can vanish between the two calls.
+			$lock  = is_file( $file . '.lock' ) ? (int) @filemtime( $file . '.lock' ) : 0; // The lock can vanish between the two calls.
 			if ( $now - $since <= self::stale_max_age() && $lock > 0 && $now - $lock <= self::LOCK_TTL ) {
 				$state = 'stale';
 			}
@@ -1438,8 +1438,8 @@ class Perdita_Caching {
 		if ( ! is_file( $file . '.stale' ) ) {
 			return 0;
 		}
-		$first = (int) @file_get_contents( $file . '.stale' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a ten-byte local mark.
-		return $first > 0 ? $first : (int) @filemtime( $file . '.stale' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the mark can vanish between the two calls.
+		$first = (int) @file_get_contents( $file . '.stale' ); // A ten-byte local mark.
+		return $first > 0 ? $first : (int) @filemtime( $file . '.stale' ); // The mark can vanish between the two calls.
 	}
 
 	/**
@@ -1534,9 +1534,9 @@ class Perdita_Caching {
 	 * @return string Quoted ETag value.
 	 */
 	private static function etag_for_file( $file ) {
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort stat; a failure just yields a stable "0-0" tag.
+		// Best-effort stat; a failure just yields a stable "0-0" tag.
 		$mtime = (int) @filemtime( $file );
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- same stat cache as above, so this is free.
+		// Same stat cache as above, so this is free.
 		$size = (int) @filesize( $file );
 		return '"' . $mtime . '-' . $size . '"';
 	}
@@ -2182,7 +2182,7 @@ class Perdita_Caching {
 			'variant' => '' === $this->cache_variant ? '' : ( 0 === strpos( $this->cache_variant, 'mobile' ) ? 'mobile' : 'custom' ),
 			'type'    => $this->is_feed_request ? 'feed' : 'page',
 		);
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a small sidecar next to our own cache file.
+		// A small sidecar next to our own cache file.
 		@file_put_contents( $file . '.json', (string) wp_json_encode( $out ), LOCK_EX );
 	}
 
@@ -2253,8 +2253,8 @@ class Perdita_Caching {
 		}
 
 		$tmp = $file . '.' . wp_generate_password( 8, false ) . '.tmp';
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing a local cache artifact, not user content.
-		$ok = @file_put_contents( $tmp, $html, LOCK_EX ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		// Writing a local cache artifact, not user content.
+		$ok = @file_put_contents( $tmp, $html, LOCK_EX );
 		if ( false === $ok ) {
 			return;
 		}
@@ -3264,7 +3264,7 @@ class Perdita_Caching {
 			if ( false === $real_dir ) {
 				continue;
 			}
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a purge mark inside our own cache dir.
+			// A purge mark inside our own cache dir.
 			@file_put_contents( $dir . $hash . '.purged', sprintf( '%.6F', $now ), LOCK_EX );
 			$files = array( $dir . $hash . '.html', $dir . $hash . self::variant_suffix( 'mobile' ) . '.html' );
 			// Copies under a variant another plugin chose. Their names can't be
@@ -3336,7 +3336,7 @@ class Perdita_Caching {
 		if ( ! is_file( $file ) ) {
 			return 0.0;
 		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a short stamp in our own cache dir.
+		// A short stamp in our own cache dir.
 		$raw = @file_get_contents( $file, false, null, 0, 32 );
 		return is_string( $raw ) && is_numeric( trim( $raw ) ) ? (float) trim( $raw ) : 0.0;
 	}
@@ -3353,7 +3353,7 @@ class Perdita_Caching {
 	private static function mark_stale( $file ) {
 		$mark  = $file . '.stale';
 		$first = self::stale_since( $file );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a ten-byte mark beside our own cache file.
+		// A ten-byte mark beside our own cache file.
 		return false !== @file_put_contents( $mark, (string) ( $first > 0 ? $first : time() ), LOCK_EX ) ? 1 : 0;
 	}
 
@@ -3416,7 +3416,7 @@ class Perdita_Caching {
 		self::$purged_all_at = $now;
 		self::$purged_url_at = array();
 		if ( is_dir( $dir ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a purge stamp inside our own cache dir.
+			// A purge stamp inside our own cache dir.
 			@file_put_contents( $dir . self::PURGE_STAMP, sprintf( '%.6F', $now ), LOCK_EX );
 		}
 		$real_dir = realpath( $dir );
@@ -3498,7 +3498,7 @@ class Perdita_Caching {
 	public static function write_usage( $bytes ) {
 		$dir = self::cache_dir();
 		if ( is_dir( $dir ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a byte count inside our own cache dir.
+			// A byte count inside our own cache dir.
 			@file_put_contents( $dir . self::USAGE_FILE, (string) max( 0, (int) $bytes ), LOCK_EX );
 		}
 	}
@@ -3600,8 +3600,8 @@ class Perdita_Caching {
 	private static function write_guards( $dir ) {
 		$index = $dir . self::INDEX_GUARD;
 		if ( ! file_exists( $index ) ) {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing a static guard file.
-			@file_put_contents( $index, '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			// Writing a static guard file.
+			@file_put_contents( $index, '' );
 		}
 		$htaccess = $dir . '.htaccess';
 		if ( ! file_exists( $htaccess ) ) {
@@ -3616,8 +3616,8 @@ class Perdita_Caching {
 				'</IfModule>',
 				'',
 			);
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing a static guard file.
-			@file_put_contents( $htaccess, implode( "\n", $rules ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			// Writing a static guard file.
+			@file_put_contents( $htaccess, implode( "\n", $rules ) );
 		}
 	}
 

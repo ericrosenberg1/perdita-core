@@ -222,7 +222,7 @@ class Perdita_Related_Posts {
 				<?php foreach ( $posts as $p ) : ?>
 					<a class="perdita-related__card" href="<?php echo esc_url( get_permalink( $p ) ); ?>">
 						<?php if ( has_post_thumbnail( $p ) ) : ?>
-							<span class="perdita-related__thumb"><?php echo get_the_post_thumbnail( $p, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core template tag, self-escaping. ?></span>
+							<span class="perdita-related__thumb"><?php echo get_the_post_thumbnail( $p, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) ); // Core template tag, self-escaping. ?></span>
 						<?php endif; ?>
 						<span class="perdita-related__title"><?php echo esc_html( get_the_title( $p ) ); ?></span>
 						<span class="perdita-related__date"><?php echo esc_html( get_the_date( '', $p ) ); ?></span>

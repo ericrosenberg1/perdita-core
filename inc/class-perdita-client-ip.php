@@ -74,8 +74,8 @@ class Perdita_Client_IP {
 	 */
 	public static function in_range( $ip, $cidr ) {
 		$parts = explode( '/', (string) $cidr, 2 );
-		$net   = @inet_pton( $parts[0] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a malformed range just doesn't match.
-		$addr  = @inet_pton( (string) $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a malformed address just doesn't match.
+		$net   = @inet_pton( $parts[0] ); // A malformed range just doesn't match.
+		$addr  = @inet_pton( (string) $ip ); // A malformed address just doesn't match.
 		if ( false === $net || false === $addr || strlen( $net ) !== strlen( $addr ) ) {
 			return false;
 		}

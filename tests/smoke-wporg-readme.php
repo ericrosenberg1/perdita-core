@@ -178,9 +178,14 @@ $wr_marked = $wr_plain . '-beta';
 $ok( (bool) preg_match( '/^\d+\.\d+\.\d+$/', $wr_plain ) && '1.2.3' === Perdita_Core::release_number( '1.2.3-rc.2' ), 'wporg version: release_number() drops the pre-release label (' . $wr_plain . ')' );
 $ok( array() === Perdita_Core::version_drift( array( 'theme' => $wr_marked, 'core' => $wr_plain, 'pro' => $wr_marked ) ), 'wporg version: a label alone is no drift' );
 $ok( array() !== Perdita_Core::version_drift( array( 'theme' => '9.9.1-beta', 'core' => '9.9.0' ) ), 'wporg version: a different number is still drift' );
+$wr_comp = static function () {
+	return array( 'pro' => array( 'version' => '9.9.0-beta', 'name' => 'Perdita Pro', 'file' => 'perdita-pro/perdita-pro.php' ) );
+};
+add_filter( 'perdita_companion_plugins', $wr_comp, 99 );
 $wr_actions = perdita_core_version_actions( array( 'theme' => '9.9.1-beta', 'core' => '9.9.1', 'pro' => '9.9.0-beta' ) );
 $ok( array( 'pro' ) === array_column( $wr_actions, 'slug' ), 'wporg version: only the piece behind by number gets an update button' );
-unset( $wr_plain, $wr_marked, $wr_actions );
+remove_filter( 'perdita_companion_plugins', $wr_comp, 99 );
+unset( $wr_plain, $wr_marked, $wr_actions, $wr_comp );
 
 // Detailed Plugin Guideline 9: no screen says the plugin makes a site comply
 // with a law, or says what a law requires of the site.

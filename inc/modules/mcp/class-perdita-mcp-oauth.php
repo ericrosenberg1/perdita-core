@@ -1815,7 +1815,7 @@ class Perdita_MCP_OAuth {
 	 * @return string
 	 */
 	private static function pkce_challenge_from_verifier( $verifier ) {
-		return rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- PKCE, matches Perdita_OpenRouter_OAuth::start()'s identical construction.
+		return rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ); // PKCE, matches Perdita_OpenRouter_OAuth::start()'s identical construction.
 	}
 
 	/**

@@ -369,7 +369,8 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * Every installed Perdita piece and its version, keyed theme|core|pro.
+	 * Every installed Perdita piece and its version: theme, core, and one per
+	 * companion plugin.
 	 * A piece that is not installed is simply absent.
 	 *
 	 * @return array slug => version
@@ -380,10 +381,41 @@ final class Perdita_Core {
 			$v['theme'] = (string) PERDITA_VERSION;
 		}
 		$v['core'] = (string) PERDITA_CORE_VERSION;
-		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
-			$v['pro'] = (string) PERDITA_PRO_VERSION;
+		return $v + wp_list_pluck( self::companions(), 'version' );
+	}
+
+	/**
+	 * Plugins that work beside this one and share its version number. Each
+	 * one names itself through the filter.
+	 *
+	 * @return array[] slug => array( 'version', 'name', 'file' ), all text.
+	 */
+	public static function companions() {
+		/**
+		 * Add a plugin that shares Perdita Core's version number.
+		 *
+		 * @param array[] $companions slug => array( 'version' => '1.2.3',
+		 *                            'name' => plugin name, 'file' => plugin
+		 *                            basename ).
+		 */
+		$all = apply_filters( 'perdita_companion_plugins', array() );
+		// wporg-strip:start
+		// A Perdita Pro from before the filter names itself with constants.
+		if ( defined( 'PERDITA_PRO_VERSION' ) && defined( 'PERDITA_PRO_FILE' ) && is_array( $all ) && ! isset( $all['pro'] ) ) {
+			$all['pro'] = array(
+				'version' => (string) PERDITA_PRO_VERSION,
+				'name'    => 'Perdita Pro',
+				'file'    => plugin_basename( PERDITA_PRO_FILE ),
+			);
 		}
-		return $v;
+		// wporg-strip:end
+		$out = array();
+		foreach ( is_array( $all ) ? $all : array() as $slug => $one ) {
+			if ( is_string( $slug ) && ! in_array( $slug, array( 'theme', 'core' ), true ) && isset( $one['version'], $one['name'], $one['file'] ) ) {
+				$out[ $slug ] = array_map( 'strval', $one );
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -404,6 +436,46 @@ final class Perdita_Core {
 				'flags'   => FILTER_REQUIRE_SCALAR,
 			)
 		);
+	}
+
+	/**
+	 * Load Cloudflare Turnstile's script, for the contact forms and the login
+	 * screens. The script finds the .cf-turnstile element and adds the visitor's
+	 * token to the form. Cloudflare asks sites to load the file from this
+	 * address and keep no copy, so there is no version to name.
+	 */
+	public static function enqueue_turnstile() {
+		wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- a service the owner turns on with their own keys, named in readme.txt.
+	}
+
+	/**
+	 * Ask Cloudflare about one visitor's Turnstile token.
+	 *
+	 * @param string $secret The site's secret key.
+	 * @param string $token  Token from the form.
+	 * @param string $ip     Visitor's address.
+	 * @return array|null Cloudflare's answer, or null on an outage. A 429 or a
+	 *                    5xx is an outage. A verdict always comes back as a
+	 *                    200 with JSON.
+	 */
+	public static function ask_turnstile( $secret, $token, $ip ) {
+		$resp = wp_remote_post(
+			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side token check. No file loads from here.
+			array(
+				'timeout' => 10,
+				'body'    => array(
+					'secret'   => $secret,
+					'response' => $token,
+					'remoteip' => $ip,
+				),
+			)
+		);
+		$code = (int) wp_remote_retrieve_response_code( $resp );
+		if ( is_wp_error( $resp ) || 429 === $code || $code >= 500 ) {
+			return null;
+		}
+		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
+		return is_array( $data ) ? $data : array();
 	}
 
 	/**
@@ -505,7 +577,7 @@ final class Perdita_Core {
 		/**
 		 * Pieces to leave out of the lock-step comparison.
 		 *
-		 * @param string[] $exempt Slugs to skip: theme, core, or pro.
+		 * @param string[] $exempt Slugs to skip: theme, core, or a companion's.
 		 * @param array    $v      slug => version for every installed piece.
 		 */
 		foreach ( (array) apply_filters( 'perdita_version_drift_exempt', array(), $v ) as $slug ) {

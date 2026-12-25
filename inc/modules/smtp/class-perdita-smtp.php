@@ -164,12 +164,12 @@ class Perdita_SMTP {
 		$s = self::settings();
 
 		$phpmailer->isSMTP();
-		$phpmailer->Host = $s['host']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-		$phpmailer->Port = (int) $s['port']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->Host = $s['host'];
+		$phpmailer->Port = (int) $s['port'];
 
 		// Encryption: '' means none, otherwise 'tls' or 'ssl'.
 		$enc = in_array( $s['encryption'], array( 'tls', 'ssl' ), true ) ? $s['encryption'] : '';
-		$phpmailer->SMTPSecure = $enc; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPSecure = $enc;
 		// Only enable auto-TLS negotiation when the owner did not pick a
 		// scheme. The condition used to be inverted against this comment:
 		// picking 'tls' or 'ssl' turned auto-TLS ON (harmless, SMTPSecure
@@ -177,11 +177,11 @@ class Perdita_SMTP {
 		// which silently disabled opportunistic STARTTLS and sent the
 		// username and password in the clear to any server that would have
 		// upgraded the connection.
-		$phpmailer->SMTPAutoTLS = ( '' === $enc ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPAutoTLS = ( '' === $enc );
 
-		$phpmailer->SMTPAuth = (bool) $s['auth']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPAuth = (bool) $s['auth'];
 		if ( $s['auth'] ) {
-			$phpmailer->Username = $s['username']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$phpmailer->Username = $s['username'];
 			// Decrypt the stored password only here, at send time.
 			// decrypt(), not decrypt_strict(): an unreadable password and an
 			// empty one lead to the same safe outcome here (the server
@@ -189,7 +189,7 @@ class Perdita_SMTP {
 			// nothing to fail closed on. Passing a context means the owner
 			// still gets an admin notice naming SMTP as the thing that
 			// broke when the key changed.
-			$phpmailer->Password = Perdita_Crypto::decrypt( $s['password'], __( 'SMTP password', 'perdita-core' ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$phpmailer->Password = Perdita_Crypto::decrypt( $s['password'], __( 'SMTP password', 'perdita-core' ) );
 		}
 	}
 
@@ -342,7 +342,7 @@ class Perdita_SMTP {
 	public static function clear_log() {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal, TRUNCATE takes no args.
+		// Table name is a computed literal, TRUNCATE takes no args.
 		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $table ) );
 	}
 

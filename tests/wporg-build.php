@@ -60,6 +60,7 @@ $wc_hits = array(
 	'salt'       => array(),
 	'cookie'     => array(),
 	'phpfile'    => array(),
+	'pro'        => array(),
 );
 $wc_addon_lines = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR, FilesystemIterator::SKIP_DOTS ) ) as $wc_file ) {
@@ -98,6 +99,9 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 	if ( preg_match( '/file_put_contents\s*\([^;]*<\?php|["\']index\.php["\']\s*=>/', $wc_src ) ) {
 		$wc_hits['phpfile'][] = $wc_rel;
 	}
+	if ( preg_match( '~PERDITA_PRO|Perdita_Pro|perdita-pro/~', $wc_src ) ) {
+		$wc_hits['pro'][] = $wc_rel;
+	}
 	foreach ( explode( "\n", $wc_src ) as $wc_n => $wc_line ) {
 		if ( false !== strpos( $wc_line, 'Perdita Pro' ) && ! preg_match( '~^\s*(?:\*|//|/\*)~', $wc_line ) ) {
 			$wc_addon_lines[] = $wc_rel . ':' . ( $wc_n + 1 );
@@ -109,8 +113,9 @@ $wc_ok( ! $wc_hits['trialware'], 'build: no wording that reads like a limited ve
 $wc_ok( ! $wc_hits['salt'], 'build: no file names a WordPress key or salt (' . implode( ', ', $wc_hits['salt'] ) . ')' );
 $wc_ok( ! $wc_hits['cookie'], 'build: no code names or reads a WordPress sign-in cookie (' . implode( ', ', $wc_hits['cookie'] ) . ')' );
 $wc_ok( ! $wc_hits['phpfile'], 'build: no guard file is PHP (' . implode( ', ', $wc_hits['phpfile'] ) . ')' );
-// Two version labels, and one pointer each on SEO, Subscriptions, and Caching.
-$wc_ok( 5 === count( $wc_addon_lines ), 'build: five code lines name the add-on, no more (' . implode( ', ', $wc_addon_lines ) . ')' );
+// One pointer each on SEO, Subscriptions, and Caching.
+$wc_ok( 3 === count( $wc_addon_lines ), 'build: three code lines name the add-on, no more (' . implode( ', ', $wc_addon_lines ) . ')' );
+$wc_ok( ! $wc_hits['pro'], 'build: no code looks for the add-on (' . implode( ', ', $wc_hits['pro'] ) . ')' );
 $wc_ok( ! $wc_hits['marker'], 'build: no strip marker text left (' . implode( ', ', $wc_hits['marker'] ) . ')' );
 $wc_ok( ! $wc_hits['updater'], 'build: no updater name, Update URI, or update filter (' . implode( ', ', $wc_hits['updater'] ) . ')' );
 $wc_ok( ! $wc_hits['activation'], 'build: no call that changes a plugin\'s activation (' . implode( ', ', $wc_hits['activation'] ) . ')' );

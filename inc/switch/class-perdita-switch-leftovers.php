@@ -113,7 +113,7 @@ class Perdita_Switch_Leftovers {
 		if ( ! $signatures || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return false;
 		}
-		$head = (string) file_get_contents( $path, false, null, 0, 8192 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file, only read.
+		$head = (string) file_get_contents( $path, false, null, 0, 8192 ); // Local file, only read.
 		foreach ( $signatures as $sig ) {
 			if ( '' !== $sig && false !== stripos( $head, $sig ) ) {
 				return true;
