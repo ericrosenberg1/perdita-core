@@ -242,7 +242,7 @@ final class Perdita_Core {
 	/**
 	 * A random secret of this site's own, made on first use. For file names
 	 * nobody should guess and for short-lived links, so none of them needs
-	 * WordPress's authentication keys or salts.
+	 * one of WordPress's own secrets.
 	 *
 	 * @return string 64 hex characters.
 	 */

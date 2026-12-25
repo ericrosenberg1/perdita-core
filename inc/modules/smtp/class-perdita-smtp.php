@@ -8,11 +8,8 @@
  * inbox.
  *
  * DESIGN NUANCE (secrets): the SMTP password is encrypted at rest with
- * Perdita_Crypto, whose key is derived from the site's wp-config salts (which
- * live in wp-config.php, not the database). So a database dump alone does not
- * reveal the password. This is the pragmatic balance between the "no plaintext
- * secret in the DB" rule and letting a non-technical site owner just type the
- * password into the admin screen and have it work.
+ * Perdita_Crypto: a non-technical site owner types the password into the
+ * admin screen, and no settings export or screen shows it again.
  *
  * @package Perdita_Core
  */
@@ -191,7 +188,7 @@ class Perdita_SMTP {
 			// rejects the login and wp_mail() fails loudly), so there is
 			// nothing to fail closed on. Passing a context means the owner
 			// still gets an admin notice naming SMTP as the thing that
-			// broke when the salts changed.
+			// broke when the key changed.
 			$phpmailer->Password = Perdita_Crypto::decrypt( $s['password'], __( 'SMTP password', 'perdita-core' ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		}
 	}

@@ -242,6 +242,7 @@ if [ "$wporg" = "1" ]; then
 	# We keep the call between strip markers, and we fail the build in
 	# bin/wporg-gates.py on the file or any reference to the class.
 	rm -f "$work/$slug/inc/class-perdita-core-legacy.php"
+	rm -f "$work/$slug/inc/class-perdita-crypto-upgrade.php"
 	ok "--wporg: self-hosted clean-up class removed from the staged tree"
 	# Self-hosted-only regions. An unbalanced or nested marker stops the
 	# build with its file and line, and a clean run lists each file it cut.

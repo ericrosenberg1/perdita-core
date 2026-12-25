@@ -729,7 +729,7 @@ class Perdita_Forms {
 	 * secret (invalid-input-response, timeout-or-duplicate) still blocks.
 	 *
 	 * It does NOT fail open on an unreadable secret. The secret is encrypted
-	 * with a key derived from the wp-config salts, so rotating those salts
+	 * with the site's own key (see Perdita_Crypto), so losing that key
 	 * makes it undecryptable, and decrypt()'s '' return is indistinguishable
 	 * from "the owner never configured Turnstile". That combination silently
 	 * turned anti-spam off on sites that thought it was on: the widget still

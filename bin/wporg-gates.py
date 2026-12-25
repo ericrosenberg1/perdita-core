@@ -40,7 +40,7 @@ RULES = [
     ('a hard-coded uploads folder (use wp_upload_dir())',
      r'wp-content[\\/]+uploads|WP_CONTENT_(?:DIR|URL)\s*\.\s*[\'"]/?uploads', None),
     ('a pre-release label in a version string', LABEL, None),
-    ('the self-hosted clean-up class', r'Perdita_Core_Legacy|class-perdita-core-legacy', None),
+    ('the self-hosted clean-up class', r'Perdita_Core_Legacy|class-perdita-core-legacy|Perdita_Crypto_Upgrade|class-perdita-crypto-upgrade', None),
 ]
 INCLUDE_MESSAGE = 'include or require with a path not built from PERDITA_CORE_DIR or __DIR__'
 OWN_FOLDER = re.compile(r'^(?:PERDITA_CORE_DIR\b|__DIR__\b|dirname\s*\(\s*__DIR__\s*(?:,\s*\d+\s*)?\)|dirname\s*\(\s*__FILE__\s*\))\s*(?:\.|$)')

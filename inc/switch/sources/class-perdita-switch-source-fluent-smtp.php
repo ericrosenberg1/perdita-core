@@ -1,12 +1,9 @@
 <?php
 /**
  * FluentSMTP. Its connections are in the fluentmail-settings option, and
- * the default connection is the one Perdita imports. It can encrypt the
- * password with AES-256-CTR. With FluentSMTP's own FLUENTMAIL_ENCRYPT_KEY
- * and FLUENTMAIL_ENCRYPT_SALT in wp-config.php, Perdita decrypts it in memory
- * only to encrypt it again. Without them, FluentSMTP uses WordPress's
- * authentication keys, which Perdita doesn't read, so the owner types the
- * password in.
+ * the default connection is the one Perdita imports. Perdita never decrypts
+ * another plugin's secret, so when FluentSMTP encrypts the password, the
+ * owner types it in.
  *
  * @package Perdita_Core
  */
@@ -30,30 +27,6 @@ class Perdita_Switch_Source_FluentSMTP extends Perdita_Switch_SMTP_Source {
 	public function has_settings() {
 		$o = get_option( 'fluentmail-settings' );
 		return is_array( $o ) && ! empty( $o['connections'] );
-	}
-
-	/**
-	 * A secret FluentSMTP encrypted, or null when it can't be read.
-	 *
-	 * @param string $stored Stored value.
-	 * @return string|null
-	 */
-	public static function decrypt( $stored ) {
-		if ( ! function_exists( 'openssl_decrypt' ) || ! defined( 'FLUENTMAIL_ENCRYPT_KEY' ) || ! defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ) {
-			return null;
-		}
-		$key  = (string) constant( 'FLUENTMAIL_ENCRYPT_KEY' );
-		$salt = (string) constant( 'FLUENTMAIL_ENCRYPT_SALT' );
-		$raw  = base64_decode( (string) $stored, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- FluentSMTP's stored format.
-		$len  = openssl_cipher_iv_length( 'aes-256-ctr' );
-		if ( false === $raw || ! $len || strlen( $raw ) <= $len ) {
-			return null;
-		}
-		$plain = openssl_decrypt( substr( $raw, $len ), 'aes-256-ctr', $key, 0, substr( $raw, 0, $len ) );
-		if ( ! is_string( $plain ) || ( '' !== $salt && substr( $plain, -strlen( $salt ) ) !== $salt ) ) {
-			return null;
-		}
-		return '' === $salt ? $plain : substr( $plain, 0, -strlen( $salt ) );
 	}
 
 	/**
@@ -104,11 +77,10 @@ class Perdita_Switch_Source_FluentSMTP extends Perdita_Switch_SMTP_Source {
 			if ( 'wp_config' === self::val( $p, 'key_store' ) ) {
 				$m['secret_error'] = __( 'You set this in wp-config.php for FluentSMTP. Enter the value on Perdita, Email.', 'perdita-core' );
 			} elseif ( '' !== $stored ) {
-				$plain = $encrypt ? self::decrypt( $stored ) : $stored;
-				if ( null === $plain ) {
-					$m['secret_error'] = __( 'Perdita couldn\'t read the encrypted password. Enter the password on Perdita, Email.', 'perdita-core' );
+				if ( $encrypt ) {
+					$m['secret_error'] = __( 'FluentSMTP encrypts this password, and Perdita doesn\'t read it. Enter the password on Perdita, Email.', 'perdita-core' );
 				} else {
-					$m['secret'] = $plain;
+					$m['secret'] = $stored;
 				}
 			}
 		}

@@ -25,8 +25,7 @@
  *      nothing on its own.
  *
  * Secrets (the Stripe secret key and webhook signing secret) are stored
- * encrypted with Perdita_Crypto, whose key derives from wp-config salts, so a
- * database dump alone does not reveal them.
+ * encrypted with Perdita_Crypto.
  *
  * Scope: one gateway (Stripe hosted Checkout, which keeps card data off-site so
  * there is no PCI card handling here), for one-time purchases.
