@@ -332,15 +332,14 @@ class Perdita_Core_Firewall {
 				$known = $known || ! empty( $value );
 			}
 		}
-		$cookies = array();
-		foreach ( array_keys( $_COOKIE ) as $key ) {
-			// WordPress's own cookies (sign-in, test, and post password) stay
-			// unread.
-			$name = (string) $key;
-			if ( 0 !== strpos( $name, 'wordpress_' ) && 0 !== strpos( $name, 'wp-postpass_' ) ) {
-				$cookies[ self::clean_text( $name ) ] = self::clean_values( filter_var( $_COOKIE[ $key ], FILTER_CALLBACK, $clean ) );
+		// WordPress's own cookies (sign-in, test, and post password) stay unread.
+		$names   = array_filter(
+			array_keys( $_COOKIE ),
+			static function ( $name ) {
+				return 0 !== strpos( (string) $name, 'wordpress_' ) && 0 !== strpos( (string) $name, 'wp-postpass_' );
 			}
-		}
+		);
+		$cookies = filter_var( array_intersect_key( $_COOKIE, array_flip( $names ) ), FILTER_CALLBACK, $clean );
 		$files = array();
 		foreach ( $_FILES as $name => $file ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the firewall checks every upload, whichever form sent it, and changes nothing.
 			if ( is_array( $file ) && isset( $file['name'], $file['tmp_name'] ) ) {
@@ -359,7 +358,7 @@ class Perdita_Core_Firewall {
 			'server_ip' => (string) filter_var( $server['SERVER_ADDR'], FILTER_VALIDATE_IP ),
 			'get'       => is_array( $get ) ? self::clean_values( $get ) : array(),
 			'post'      => is_array( $post ) ? self::clean_values( $post ) : array(),
-			'cookie'    => $cookies,
+			'cookie'    => is_array( $cookies ) ? self::clean_values( $cookies ) : array(),
 			'files'     => $files,
 			'body'      => array( __CLASS__, 'body' ),
 			'known'     => $known,
