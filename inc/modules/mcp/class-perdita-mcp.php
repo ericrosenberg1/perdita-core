@@ -467,9 +467,8 @@ class Perdita_MCP {
 
 	/**
 	 * Handle 'initialize': the protocol handshake. Returns our supported
-	 * protocol version, declared capabilities (tools only: this v1
-	 * deliberately does not implement resources/* or prompts/*, keeping the
-	 * surface focused), and server identity.
+	 * protocol version, declared capabilities (tools only, with
+	 * no resources/* or prompts/*), and server identity.
 	 *
 	 * @param array $params Client's initialize params (protocolVersion, capabilities, clientInfo). Unused beyond acknowledging the handshake: this stateless server does not need to remember client capabilities between calls.
 	 * @return array

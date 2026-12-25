@@ -55,6 +55,7 @@ $wc_hits = array(
 	'trialware'  => array(),
 	'salt'       => array(),
 	'cookie'     => array(),
+	'phpfile'    => array(),
 );
 $wc_addon_lines = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR, FilesystemIterator::SKIP_DOTS ) ) as $wc_file ) {
@@ -90,6 +91,9 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 	if ( preg_match( '/\b(?:AUTH_COOKIE|SECURE_AUTH_COOKIE|LOGGED_IN_COOKIE)\b|wp_parse_auth_cookie|wp_validate_auth_cookie|\$_SERVER\[\s*[\'"]HTTP_COOKIE/', $wc_src ) ) {
 		$wc_hits['cookie'][] = $wc_rel;
 	}
+	if ( preg_match( '/file_put_contents\s*\([^;]*<\?php|["\']index\.php["\']\s*=>/', $wc_src ) ) {
+		$wc_hits['phpfile'][] = $wc_rel;
+	}
 	foreach ( explode( "\n", $wc_src ) as $wc_n => $wc_line ) {
 		if ( false !== strpos( $wc_line, 'Perdita Pro' ) && ! preg_match( '~^\s*(?:\*|//|/\*)~', $wc_line ) ) {
 			$wc_addon_lines[] = $wc_rel . ':' . ( $wc_n + 1 );
@@ -100,6 +104,7 @@ $wc_ok( ! $wc_hits['switch'], 'build: Switch has no code that turns a plugin off
 $wc_ok( ! $wc_hits['trialware'], 'build: no wording that reads like a limited version (' . implode( ', ', $wc_hits['trialware'] ) . ')' );
 $wc_ok( ! array_diff( $wc_hits['salt'], array( 'inc/class-perdita-crypto.php' ) ), 'build: only Perdita_Crypto names a WordPress salt (' . implode( ', ', $wc_hits['salt'] ) . ')' );
 $wc_ok( ! $wc_hits['cookie'], 'build: no code names or reads a WordPress sign-in cookie (' . implode( ', ', $wc_hits['cookie'] ) . ')' );
+$wc_ok( ! $wc_hits['phpfile'], 'build: no guard file is PHP (' . implode( ', ', $wc_hits['phpfile'] ) . ')' );
 // Two version labels, and one pointer each on SEO, Subscriptions, and Caching.
 $wc_ok( 5 === count( $wc_addon_lines ), 'build: five code lines name the add-on, no more (' . implode( ', ', $wc_addon_lines ) . ')' );
 $wc_ok( ! $wc_hits['marker'], 'build: no strip marker text left (' . implode( ', ', $wc_hits['marker'] ) . ')' );

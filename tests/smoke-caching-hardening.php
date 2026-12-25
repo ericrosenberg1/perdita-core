@@ -110,7 +110,7 @@ $chd_cleanup                 = static function () use ( $chd_dir, $chd_before, $
 	delete_transient( Perdita_Caching_Preload::LOCK );
 	_set_cron_array( $chd_cron );
 	foreach ( (array) glob( $chd_dir . '{,.}[!.]*', GLOB_BRACE ) as $chd_f ) {
-		if ( is_file( $chd_f ) && ! in_array( basename( $chd_f ), array_merge( $chd_before, array( '.htaccess', 'index.php' ) ), true ) ) {
+		if ( is_file( $chd_f ) && ! in_array( basename( $chd_f ), array_merge( $chd_before, array( '.htaccess', 'index.html' ) ), true ) ) {
 			unlink( $chd_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
 	}

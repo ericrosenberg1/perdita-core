@@ -797,9 +797,8 @@ class Perdita_Subscriptions {
 	/**
 	 * Handle ?perdita_unsubscribe=TOKEN.
 	 *
-	 * Deliberately requires NO login and NO nonce: the unsubscribe token is
-	 * itself the authenticator, and it only ever exists inside mail sent to
-	 * that address. It does, however, require a POST. A bare GET that
+	 * Needs no login: the unsubscribe token only ever exists inside mail sent
+	 * to that address. A change takes a POST with the token and a nonce. A bare GET that
 	 * changes state gets triggered by everything that touches a link without
 	 * a human deciding to: mail-security link scanners, inbox previews,
 	 * prefetchers, corporate proxies. Those quietly unsubscribed people who

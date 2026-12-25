@@ -46,7 +46,7 @@ $cpar_keepers  = static function ( $dir ) {
 	foreach ( (array) glob( $dir . '{,.}[!.]*', GLOB_BRACE ) as $f ) {
 		// Purge stamps, purge marks and the running size total are runtime
 		// state that comes and goes with every purge.
-		if ( ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$|(?:^|\/)(?:purged-all|usage)\.stamp$/', $f ) ) {
+		if ( 'index.html' === basename( $f ) || ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$|(?:^|\/)(?:purged-all|usage)\.stamp$/', $f ) ) {
 			$names[] = basename( $f );
 		}
 	}
@@ -80,7 +80,7 @@ $cpar_cleanup                 = static function () use ( $cpar_dir, $cpar_before
 	wp_clear_scheduled_hook( Perdita_Caching::GC_HOOK );
 	Perdita_Caching::clear_preload_schedules();
 	foreach ( (array) glob( $cpar_dir . '{,.}[!.]*', GLOB_BRACE ) as $cpar_f ) {
-		if ( is_file( $cpar_f ) && ! in_array( basename( $cpar_f ), array_merge( $cpar_before, array( '.htaccess', 'index.php' ) ), true ) ) {
+		if ( is_file( $cpar_f ) && ! in_array( basename( $cpar_f ), array_merge( $cpar_before, array( '.htaccess', 'index.html' ) ), true ) ) {
 			unlink( $cpar_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
 	}
@@ -246,11 +246,11 @@ $cpar_removed = $cpar_cache->purge_all();
 $cpar_left    = array_filter(
 	(array) glob( $cpar_dir . '*' ),
 	static function ( $f ) {
-		return (bool) preg_match( '/\.html(\.(json|gz|stale|lock))?$/', $f );
+		return 'index.html' !== basename( $f ) && preg_match( '/\.html(\.(json|gz|stale|lock))?$/', $f );
 	}
 );
 $ok( array() === $cpar_left, 'cache parity: a full purge with serve stale ON still deletes every page, gzip copy, sidecar, stale mark and lock at once (the 0.19.8 stale-HTML bug)' );
-$ok( $cpar_removed >= 3 && is_file( $cpar_dir . 'index.php' ) && is_file( $cpar_dir . '.htaccess' ) && is_file( $cpar_log_keep ), 'cache parity: a full purge counts pages and leaves index.php, .htaccess and the debug log alone' );
+$ok( $cpar_removed >= 3 && is_file( $cpar_dir . 'index.html' ) && is_file( $cpar_dir . '.htaccess' ) && is_file( $cpar_log_keep ), 'cache parity: a full purge counts pages and leaves index.html, .htaccess and the debug log alone' );
 $ok( array( array( 'old', $cpar_removed ), array( 'all', $cpar_removed ) ) === $cpar_events, 'cache parity: perdita_caching_purged still fires, and perdita_cache_purged_all fires after it' );
 unlink( $cpar_log_keep ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 $ok( false !== strpos( (string) file_get_contents( $cpar_dir . '.htaccess' ), 'Require all denied' ), 'cache parity: the cache directory refuses direct requests on Apache' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
@@ -954,7 +954,7 @@ $cpar_gc = Perdita_Caching::run_gc();
 $ok( 2 === $cpar_gc && ! is_file( $cpar_old ) && ! is_file( $cpar_oldm ) && ! is_file( $cpar_old . '.gz' ) && ! is_file( $cpar_old . '.json' ), 'cache parity gc: expired pages go, every copy, with what sits beside them' );
 $ok( is_file( $cpar_new ), 'cache parity gc: a fresh page stays' );
 $ok( ! is_file( $cpar_orphan ) && ! is_file( $cpar_tmpf ), 'cache parity gc: a sidecar with no page and an abandoned temp file are swept' );
-$ok( is_file( $cpar_dir . 'index.php' ) && is_file( $cpar_dir . '.htaccess' ), 'cache parity gc: the guard files stay' );
+$ok( is_file( $cpar_dir . 'index.html' ) && is_file( $cpar_dir . '.htaccess' ), 'cache parity gc: the guard files stay' );
 // With serve stale on, a just-expired page is kept for the stale window.
 $cpar_set(
 	array(
@@ -1252,7 +1252,7 @@ $_SERVER = $cpar_state['server'];
 wp_set_current_user( $cpar_state['user'] );
 $cpar_cleanup();
 $cpar_after  = $cpar_keepers( $cpar_dir );
-$cpar_expect = array_values( array_unique( array_merge( $cpar_before, array( '.htaccess', 'index.php' ) ) ) );
+$cpar_expect = array_values( array_unique( array_merge( $cpar_before, array( '.htaccess', 'index.html' ) ) ) );
 sort( $cpar_expect );
 $ok( $cpar_after === $cpar_expect, 'cache parity: the fragment leaves the cache directory as it found it' . ( $cpar_after === $cpar_expect ? '' : ' (' . implode( ', ', array_merge( array_diff( $cpar_after, $cpar_expect ), array_diff( $cpar_expect, $cpar_after ) ) ) . ')' ) );
 unset( $GLOBALS['cpar_settings'] );

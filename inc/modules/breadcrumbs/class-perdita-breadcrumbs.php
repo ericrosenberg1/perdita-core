@@ -760,7 +760,9 @@ if ( ! function_exists( 'perdita_breadcrumbs' ) ) {
 	function perdita_breadcrumbs( $args = array(), $echo = true ) {
 		$html = Perdita_Breadcrumbs::render( (array) $args );
 		if ( $echo ) {
-			echo wp_kses_post( $html );
+			// The trail, and the style tag that comes with it once wp_head is over.
+			$tags = array_merge( wp_kses_allowed_html( 'post' ), array( 'style' => array( 'id' => true ) ) );
+			echo wp_kses( $html, $tags );
 		}
 		return $html;
 	}

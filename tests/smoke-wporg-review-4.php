@@ -173,6 +173,36 @@ if ( '__absent__' === $__r4_sales_was ) {
 	update_option( Perdita_Sales::OPTION, $__r4_sales_was );
 }
 
+/* ---------- breadcrumbs keep their style tag ---------- */
+
+require_once PERDITA_CORE_DIR . 'inc/modules/breadcrumbs/class-perdita-breadcrumbs.php';
+$__r4_head = isset( $GLOBALS['wp_actions']['wp_head'] ) ? $GLOBALS['wp_actions']['wp_head'] : null;
+$__r4_post = (int) wp_insert_post( array( 'post_title' => 'R4 trail', 'post_status' => 'publish' ) );
+$GLOBALS['wp_actions']['wp_head'] = 1;
+wp_styles()->done = array_diff( wp_styles()->done, array( Perdita_Breadcrumbs::STYLE_HANDLE ) );
+ob_start();
+perdita_breadcrumbs( array( 'post' => $__r4_post ) );
+$__r4_trail = (string) ob_get_clean();
+if ( null === $__r4_head ) {
+	unset( $GLOBALS['wp_actions']['wp_head'] );
+} else {
+	$GLOBALS['wp_actions']['wp_head'] = $__r4_head;
+}
+wp_delete_post( $__r4_post, true );
+$ok( 1 === preg_match( '~<style[^>]*>[^<]*\.perdita-breadcrumbs ol\{~', $__r4_trail ) && false === strpos( wp_strip_all_tags( $__r4_trail ), 'list-style' ), 'review 4: the template tag prints its CSS inside a style tag, never as text' );
+
+/* ---------- asset folders come from WordPress's URLs ---------- */
+
+require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+$__r4_url = static function () {
+	return 'https://example.com/assets/media';
+};
+$__r4_std = Perdita_Caching::asset_dirs();
+add_filter( 'content_url', $__r4_url );
+$__r4_moved = Perdita_Caching::asset_dirs();
+remove_filter( 'content_url', $__r4_url );
+$ok( array( 'wp-content', 'wp-includes' ) === $__r4_std && 'assets/media' === $__r4_moved[0], 'review 4: the CDN folders follow content_url() and includes_url()' );
+
 /* ---------- backups ---------- */
 
 require_once PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php';

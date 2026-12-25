@@ -463,16 +463,26 @@ class Perdita_Caching {
 		}
 	}
 
+	/** The empty file that stops a directory listing. No page has this name. */
+	const INDEX_GUARD = 'index.html';
+
 	/* ---------- settings ---------- */
 
 	/**
-	 * The folders a CDN serves media from by default: this site's content
-	 * folder and WordPress's own includes folder.
+	 * The URL paths of this site's content folder and WordPress's includes
+	 * folder, relative to the WordPress address and without slashes at the
+	 * ends.
 	 *
 	 * @return string[]
 	 */
-	private static function default_cdn_dirs() {
-		return array( basename( WP_CONTENT_DIR ), WPINC );
+	public static function asset_dirs() {
+		$base = trailingslashit( (string) wp_parse_url( site_url(), PHP_URL_PATH ) );
+		$dirs = array();
+		foreach ( array( content_url(), includes_url() ) as $url ) {
+			$path   = trailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+			$dirs[] = trim( 0 === strpos( $path, $base ) ? substr( $path, strlen( $base ) ) : $path, '/' );
+		}
+		return array_values( array_filter( $dirs, 'strlen' ) );
 	}
 
 	/**
@@ -501,7 +511,7 @@ class Perdita_Caching {
 			'purge_on_save'   => 'all',          // all (clear everything on a post save) or smart.
 			'cdn_enabled'     => false,          // Rewrite static asset URLs to the CDN host.
 			'cdn_host'        => '',             // CDN hostname.
-			'cdn_dirs'        => self::default_cdn_dirs(),
+			'cdn_dirs'        => self::asset_dirs(),
 			'cdn_exclude'     => array( '.php' ),
 			'debug_log'       => false,          // Write cache decisions to a log file.
 			'debug_log_until' => 0,              // When the log switches itself off.
@@ -619,7 +629,7 @@ class Perdita_Caching {
 		}
 		$cdn_dirs = array_values( array_unique( $cdn_dirs ) );
 		if ( empty( $cdn_dirs ) ) {
-			$cdn_dirs = self::default_cdn_dirs();
+			$cdn_dirs = self::asset_dirs();
 		}
 
 		$gc = isset( $input['gc_schedule'] ) && in_array( $input['gc_schedule'], self::gc_schedules(), true ) ? $input['gc_schedule'] : 'daily';
@@ -2352,7 +2362,7 @@ class Perdita_Caching {
 		 * the page cache.
 		 *
 		 * This is the module's public extension point. Any other module (the
-		 * Forms module, a future commerce/sales module, a membership add-on) that
+		 * Forms module, the Sales module, a membership plugin) that
 		 * renders per-visitor content should hook this and return true on its own
 		 * pages so they are never served from cache. Example:
 		 *
@@ -3315,9 +3325,9 @@ class Perdita_Caching {
 				// Only ever touch our own artifacts: pages, what is stored
 				// beside them (headers, gzip copy, stale mark, rebuild lock),
 				// purge marks the stamp now covers, and half-written temp
-				// files. That leaves index.php, .htaccess, the early-serve
+				// files. That leaves index.html, .htaccess, the early-serve
 				// switch, the purge stamp and the debug log alone.
-				if ( ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$/', $file ) || ! is_file( $file ) ) {
+				if ( ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$/', $file ) || self::INDEX_GUARD === basename( $file ) || ! is_file( $file ) ) {
 					continue;
 				}
 				$real = realpath( $file );
@@ -3446,7 +3456,7 @@ class Perdita_Caching {
 		$files = 0;
 		if ( is_dir( $dir ) ) {
 			foreach ( (array) glob( $dir . '*.html' ) as $file ) {
-				if ( is_file( $file ) ) {
+				if ( is_file( $file ) && self::INDEX_GUARD !== basename( $file ) ) {
 					$bytes += (int) filesize( $file );
 					++$files;
 				}
@@ -3478,18 +3488,18 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Write the directory's guard files when they are missing: an index.php
-	 * against directory listings, and an .htaccess that refuses every direct
+	 * Write the directory's guard files when they are missing: an empty
+	 * index.html against directory listings, and an .htaccess that refuses every direct
 	 * request on Apache and LiteSpeed. Nothing in this directory is meant to
 	 * be fetched by URL. PHP reads the files and sends them.
 	 *
 	 * @param string $dir Directory path (trailing slash).
 	 */
 	private static function write_guards( $dir ) {
-		$index = $dir . 'index.php';
+		$index = $dir . self::INDEX_GUARD;
 		if ( ! file_exists( $index ) ) {
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents -- writing a static guard file.
-			@file_put_contents( $index, "<?php // Silence is golden.\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@file_put_contents( $index, '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		}
 		$htaccess = $dir . '.htaccess';
 		if ( ! file_exists( $htaccess ) ) {

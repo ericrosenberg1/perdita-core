@@ -243,9 +243,9 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 		);
 		if ( ! isset( $map[ $base ] ) ) {
 			$reasons = array(
-				'file'      => __( 'Perdita Forms has no file upload field.', 'perdita-core' ),
-				'quiz'      => __( 'Perdita Forms has no quiz field. It stops spam with a hidden field and Cloudflare Turnstile.', 'perdita-core' ),
-				'hidden'    => __( 'Perdita Forms has no hidden field.', 'perdita-core' ),
+				'file'      => __( 'Perdita doesn\'t import file upload fields.', 'perdita-core' ),
+				'quiz'      => __( 'Perdita doesn\'t import quiz fields. Perdita Forms stops spam with a hidden field and Cloudflare Turnstile.', 'perdita-core' ),
+				'hidden'    => __( 'Perdita doesn\'t import hidden fields.', 'perdita-core' ),
 				'submit'    => __( 'Every Perdita form has its own Send button at the end.', 'perdita-core' ),
 				'captchac'  => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
 				'captchar'  => __( 'Perdita Forms stops spam with a hidden field and Cloudflare Turnstile instead.', 'perdita-core' ),
@@ -257,7 +257,7 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 				$reasons['file'] = __( 'Perdita Forms has no file upload field. Perdita Pro\'s Forms Pro does.', 'perdita-core' );
 			}
 			// wporg-strip:end
-			$out['reason'] = isset( $reasons[ $base ] ) ? $reasons[ $base ] : __( 'Perdita Forms has no field like this one.', 'perdita-core' );
+			$out['reason'] = isset( $reasons[ $base ] ) ? $reasons[ $base ] : __( 'Perdita doesn\'t import this kind of field.', 'perdita-core' );
 			return $out;
 		}
 		$opts     = $tag['options'];

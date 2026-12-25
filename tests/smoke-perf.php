@@ -440,8 +440,8 @@ foreach ( $__perf_files as $__perf_group ) {
 	}
 }
 if ( ! $__perf_dir_preexists && is_dir( $__perf_cache_dir ) ) {
-	if ( is_file( $__perf_cache_dir . 'index.php' ) ) {
-		unlink( $__perf_cache_dir . 'index.php' );
+	if ( is_file( $__perf_cache_dir . 'index.html' ) ) {
+		unlink( $__perf_cache_dir . 'index.html' );
 	}
 	@rmdir( $__perf_cache_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort; a non-empty dir is left in place.
 }

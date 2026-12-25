@@ -818,8 +818,8 @@ class Perdita_Backups {
 			);
 		}
 
-		// Retention runs after the restore, so it can never delete the set
-		// this restore still has to read.
+		// No retention here: it could delete the set this restore still has to
+		// read. The next backup applies the limit.
 		try {
 			// Step 2: database.
 			if ( '' !== $sql_real ) {

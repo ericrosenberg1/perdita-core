@@ -35,7 +35,7 @@
  *   - Backup archives in uploads/perdita-backups/. They are the last copy of
  *     something, by definition.
  *   - Switch to Perdita's backup copies in uploads/perdita-switch-backups/
- *     (.htaccess, wp-config.php, and other plugins' files saved before a
+ *     (.htaccess, and other plugins' files saved before a
  *     leftover was removed). Same reason. The Switch screen's "Delete backup
  *     copies" button clears them while the plugin is still installed.
  *   - Page cache files in uploads/perdita-cache/. Nothing serves them once the

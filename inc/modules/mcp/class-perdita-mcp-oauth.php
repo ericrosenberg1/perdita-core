@@ -788,7 +788,7 @@ class Perdita_MCP_OAuth {
 		// cannot safely trust redirect_uri enough to bounce the browser to
 		// it yet (that trust is exactly what "exact match against a
 		// pre-registered value" establishes). This is the hard security
-		// requirement from the task and the spec: no prefix/partial match,
+		// requirement from the spec: no prefix/partial match,
 		// full string equality only.
 		if ( ! $client || ! in_array( $redirect_uri, $client['redirect_uris'], true ) ) {
 			$this->render_fatal_error(
@@ -921,7 +921,7 @@ class Perdita_MCP_OAuth {
 	/**
 	 * Render the consent screen: names the requesting client, states plainly
 	 * what it would be able to do (reusing the MCP server's own tool list/
-	 * description, per the task requirement to not invent new copy), and
+	 * description), and
 	 * offers real Allow/Deny buttons, each a POST with its own nonce.
 	 *
 	 * @param array  $client     The registered client record (from get_client()).

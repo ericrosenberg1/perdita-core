@@ -46,7 +46,10 @@ class Perdita_Caching_Edge {
 	 * @return string[]
 	 */
 	public static function bypass_paths() {
-		$paths = array( '/wp-admin', '/wp-login.php', '/' . rest_get_url_prefix(), '/xmlrpc.php', '/wp-cron.php', '/' . basename( WP_CONTENT_DIR ) . '/', '/' . WPINC . '/' );
+		$paths = array( '/wp-admin', '/wp-login.php', '/' . rest_get_url_prefix(), '/xmlrpc.php', '/wp-cron.php' );
+		foreach ( Perdita_Caching::asset_dirs() as $dir ) {
+			$paths[] = '/' . $dir . '/';
+		}
 		// WooCommerce's cart, checkout and account pages.
 		if ( function_exists( 'wc_get_page_id' ) ) {
 			foreach ( array( 'cart', 'checkout', 'myaccount' ) as $page ) {
