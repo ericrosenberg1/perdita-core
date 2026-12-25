@@ -15,8 +15,7 @@
  *   3. Perdita_Firewall_Rules::run() matches the request and returns a verdict.
  *   4. A content match on a request with a cookie or an Authorization header
  *      waits for init, where WordPress says who the visitor is. A user with
- *      the capability from the settings gets through. Until then an output
- *      buffer keeps what the request prints.
+ *      the capability from the settings gets through.
  *   5. A match goes in the log. In block mode the visitor gets a 403 page.
  *
  * On a network, the main site's settings run the firewall for every site, and
@@ -443,12 +442,11 @@ class Perdita_Core_Firewall {
 		self::$pending      = array(
 			'verdict' => $verdict,
 			'request' => $request,
-			'buffer'  => ob_start() ? ob_get_level() : 0,
 		);
 		add_action( 'init', array( __CLASS__, 'settle' ), PHP_INT_MIN );
-		// A request that ends before init still gets the 403. WordPress
-		// flushes every buffer on its own shutdown callback, so this one goes
-		// first.
+		// A request that ends before init still gets the 403, unless the code
+		// that ended it already sent output. WordPress flushes PHP's output
+		// buffer on its own shutdown callback, so this one goes first.
 		add_action( 'shutdown', array( __CLASS__, 'settle_early_exit' ), PHP_INT_MIN );
 	}
 
@@ -487,7 +485,7 @@ class Perdita_Core_Firewall {
 	}
 
 	/**
-	 * Close the waiting match and its buffer.
+	 * Close the waiting match.
 	 *
 	 * @param bool $can Whether the visitor has the capability.
 	 * @return array The verdict.
@@ -496,10 +494,6 @@ class Perdita_Core_Firewall {
 		$pending       = self::$pending;
 		self::$pending = null;
 		$verdict       = $pending['verdict'];
-		if ( $pending['buffer'] > 0 && ob_get_level() === $pending['buffer'] ) {
-			// Code that opened a buffer inside this one still needs it.
-			$can ? ob_end_flush() : ob_end_clean();
-		}
 		if ( $can ) {
 			$verdict['action'] = 'allow';
 			$verdict['reason'] = 'trusted_user';
