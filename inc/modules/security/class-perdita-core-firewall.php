@@ -613,7 +613,7 @@ class Perdita_Core_Firewall {
 			'ua'       => self::log_text( $request['ua'], 300 ),
 		);
 		self::install();
-		$wpdb->insert(
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the firewall's own log table.
 			self::table(),
 			array(
 				'created' => $entry['time'],
@@ -624,7 +624,7 @@ class Perdita_Core_Firewall {
 		);
 		$id = (int) $wpdb->insert_id;
 		if ( $id > 0 && 0 === $id % 50 ) {
-			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %d OR id <= %d', self::table(), time() - self::LOG_DAYS * DAY_IN_SECONDS, max( 0, $id - self::LOG_ROWS ) ) );
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %d OR id <= %d', self::table(), time() - self::LOG_DAYS * DAY_IN_SECONDS, max( 0, $id - self::LOG_ROWS ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the firewall's own log table.
 		}
 		return $ref;
 	}
@@ -640,7 +640,7 @@ class Perdita_Core_Firewall {
 		$done = is_multisite() ? get_network_option( get_main_network_id(), self::DB_OPTION ) : get_option( self::DB_OPTION );
 		$out  = array();
 		if ( self::DB_VERSION === $done ) {
-			foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT entry FROM %i WHERE created >= %d ORDER BY id DESC LIMIT %d', self::table(), time() - self::LOG_DAYS * DAY_IN_SECONDS, $limit ) ) as $row ) {
+			foreach ( $wpdb->get_col( $wpdb->prepare( 'SELECT entry FROM %i WHERE created >= %d ORDER BY id DESC LIMIT %d', self::table(), time() - self::LOG_DAYS * DAY_IN_SECONDS, $limit ) ) as $row ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the firewall's own log, read on its admin screen.
 				$entry = json_decode( $row, true );
 				if ( is_array( $entry ) && ! empty( $entry['ref'] ) ) {
 					$out[] = $entry;
@@ -812,7 +812,7 @@ class Perdita_Core_Firewall {
 		if ( self::on_sub_site() ) {
 			return; // The main site's pass drops the network's log.
 		}
-		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table() ) );
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', self::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- the firewall's own log table, at uninstall.
 		if ( is_multisite() ) {
 			delete_network_option( get_main_network_id(), self::DB_OPTION );
 		} else {
