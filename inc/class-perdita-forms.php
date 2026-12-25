@@ -44,9 +44,12 @@ class Perdita_Forms {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 		add_shortcode( 'perdita_form', array( $this, 'shortcode' ) );
 		add_filter( 'perdita_cache_exclude', array( $this, 'exclude_from_cache_if_has_form' ) );
-		// Contact Form 7 registers its shortcodes on plugins_loaded, so by
-		// init we know whether it still owns them.
-		add_action( 'init', array( $this, 'register_cf7_fallback' ), 20 );
+		// Pages built with Contact Form 7 keep a working form after a Switch
+		// import. Priority 9 runs after do_blocks() and before wptexturize()
+		// and do_shortcode().
+		foreach ( array( 'the_content', 'widget_text_content', 'widget_block_content' ) as $hook ) {
+			add_filter( $hook, array( $this, 'replace_cf7_tags' ), 9 );
+		}
 
 		if ( is_admin() ) {
 			add_action( 'admin_notices', array( __CLASS__, 'proxy_ip_notice' ) );
@@ -256,18 +259,6 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * Once Contact Form 7 is off, answer its shortcodes with the Perdita
-	 * forms imported from it, so every page and block that embeds one keeps
-	 * a working form. Its block saves the same shortcode inside its markup.
-	 */
-	public function register_cf7_fallback() {
-		if ( shortcode_exists( 'contact-form-7' ) || ! self::cf7_map() ) {
-			return;
-		}
-		add_shortcode( 'contact-form-7', array( $this, 'cf7_shortcode' ) );
-	}
-
-	/**
 	 * Which imported Perdita form a [contact-form-7] tag means: its id
 	 * attribute is the form's hash (7 or more hex characters) or its post
 	 * id, and its title attribute is the fallback, the same order Contact
@@ -302,19 +293,44 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * The [contact-form-7] fallback. It renders through the [perdita_form]
-	 * shortcode, so every do_shortcode_tag filter on that tag (an add-on's
-	 * uploads and steps, a spam widget) runs on the old shortcode too.
+	 * Once Contact Form 7 is off, show the imported Perdita form where a page
+	 * or widget still holds a Contact Form 7 tag. Only tags for a form in
+	 * the import's own map change, only in the printed page, and the stored
+	 * content stays as it is. Perdita registers no shortcode under Contact
+	 * Form 7's name, and does nothing while another plugin owns that name.
 	 *
-	 * @param array|string $atts Attributes.
+	 * Each mapped tag becomes a [perdita_form] tag, so every filter on that
+	 * shortcode (an add-on's uploads and steps, a spam check) runs on it.
+	 *
+	 * @param string $content Content on its way to do_shortcode().
 	 * @return string
 	 */
-	public function cf7_shortcode( $atts ) {
-		$target = self::cf7_target( $atts, self::cf7_map() );
-		if ( ! $target ) {
-			return '';
+	public function replace_cf7_tags( $content ) {
+		if ( ! is_string( $content ) || false === strpos( $content, '[contact-form-7' ) || shortcode_exists( 'contact-form-7' ) ) {
+			return $content;
 		}
-		return shortcode_exists( 'perdita_form' ) ? do_shortcode( '[perdita_form id="' . (int) $target . '"]' ) : $this->shortcode( array( 'id' => $target ) );
+		$map = self::cf7_map();
+		if ( ! $map ) {
+			return $content;
+		}
+		// An excerpt is plain text, so the tag comes out of it.
+		$in_excerpt = doing_filter( 'get_the_excerpt' );
+		$replaced   = preg_replace_callback(
+			'/' . get_shortcode_regex( array( 'contact-form-7' ) ) . '/',
+			static function ( $found ) use ( $map, $in_excerpt ) {
+				// [[tag]] is how an author writes the tag out as text.
+				if ( '[' === $found[1] && ']' === $found[6] ) {
+					return $found[0];
+				}
+				$target = self::cf7_target( shortcode_parse_atts( $found[3] ), $map );
+				if ( ! $target ) {
+					return $found[0];
+				}
+				return $found[1] . ( $in_excerpt ? '' : '[perdita_form id="' . (int) $target . '"]' ) . $found[6];
+			},
+			$content
+		);
+		return null === $replaced ? $content : $replaced;
 	}
 
 	/**
