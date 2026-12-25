@@ -321,7 +321,14 @@ function perdita_core_version_actions_html( array $drift ) {
 }
 
 /**
- * Tell an administrator why nothing this plugin does is happening.
+ * User meta that holds the theme status an administrator dismissed the theme
+ * notice for. A different status shows the notice again.
+ */
+const PERDITA_CORE_THEME_NOTICE_META = 'perdita_core_theme_notice_dismissed';
+
+/**
+ * Tell an administrator why nothing this plugin does is happening, on the
+ * Plugins screen and this plugin's own screens, until they dismiss it.
  *
  * Registering nothing else is deliberate. Half of this code type-hints the
  * theme's classes (Perdita_Settings, Perdita_AI) or reads perdita()->settings
@@ -331,23 +338,30 @@ function perdita_core_theme_notice() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
-	if ( class_exists( 'Perdita_Core' ) && ! Perdita_Core::notice_screen_ok( array( 'themes', 'theme-install' ) ) ) {
+	$screen = get_current_screen();
+	if ( ! $screen || ( ! in_array( $screen->id, array( 'plugins', 'plugins-network' ), true ) && false === strpos( $screen->id, 'perdita' ) ) ) {
 		return;
 	}
-	if ( class_exists( 'Perdita_Core' ) && 'old' === Perdita_Core::theme_status() ) {
-		echo '<div class="notice notice-warning is-dismissible"><p>';
+	$status = Perdita_Core::theme_status();
+	if ( (string) get_user_meta( get_current_user_id(), PERDITA_CORE_THEME_NOTICE_META, true ) === $status ) {
+		return;
+	}
+	if ( 'old' === $status ) {
+		echo '<div class="notice notice-warning"><p>';
 		printf(
 			/* translators: %s: minimum Perdita theme version. */
 			esc_html__( 'Perdita Core is waiting for a theme update: it needs Perdita %s or newer. Update the Perdita theme and the modules switch on by themselves.', 'perdita-core' ),
 			esc_html( Perdita_Core::MIN_THEME )
 		);
+		perdita_core_theme_notice_dismiss_link();
 		echo '</p></div>';
 		return;
 	}
 	// wporg-strip:start
-	if ( ! class_exists( 'Perdita_Core' ) || ! Perdita_Core::is_directory_build() ) {
-		echo '<div class="notice notice-warning is-dismissible"><p>';
+	if ( ! Perdita_Core::is_directory_build() ) {
+		echo '<div class="notice notice-warning"><p>';
 		echo esc_html__( 'Perdita Core needs the Perdita theme. Activate Perdita (or a child theme of it) and this plugin\'s modules will switch back on with their settings intact.', 'perdita-core' );
+		perdita_core_theme_notice_dismiss_link();
 		echo '</p></div>';
 		return;
 	}
@@ -356,10 +370,31 @@ function perdita_core_theme_notice() {
 }
 
 /**
+ * The theme notice's Dismiss link.
+ */
+function perdita_core_theme_notice_dismiss_link() {
+	$dismiss = wp_nonce_url( admin_url( 'admin-post.php?action=perdita_core_dismiss_theme_notice' ), 'perdita_core_dismiss_theme_notice' );
+	printf( ' <a href="%1$s">%2$s</a>', esc_url( $dismiss ), esc_html__( 'Dismiss this notice', 'perdita-core' ) );
+}
+
+/**
+ * Store a dismissal from the theme notice's Dismiss link, for this user.
+ */
+function perdita_core_dismiss_theme_notice() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'perdita-core' ), 403 );
+	}
+	check_admin_referer( 'perdita_core_dismiss_theme_notice' );
+	update_user_meta( get_current_user_id(), PERDITA_CORE_THEME_NOTICE_META, Perdita_Core::theme_status() );
+	wp_safe_redirect( wp_get_referer() ? wp_get_referer() : self_admin_url( 'plugins.php' ) );
+	exit;
+}
+add_action( 'admin_post_perdita_core_dismiss_theme_notice', 'perdita_core_dismiss_theme_notice' );
+
+/**
  * The missing-theme notice: plain text and a link to this
- * site's own theme screens, only on the screens where an owner sets up a
- * theme. The notice goes away by itself once Perdita or a child theme is
- * active.
+ * site's own theme screens. The notice goes away by itself once Perdita or
+ * a child theme is active.
  */
 function perdita_core_missing_theme_notice() {
 	$installed = false;
@@ -381,6 +416,7 @@ function perdita_core_missing_theme_notice() {
 	} else {
 		echo esc_html__( 'Ask a site administrator to install and activate the Perdita theme.', 'perdita-core' );
 	}
+	perdita_core_theme_notice_dismiss_link();
 	echo '</p></div>';
 }
 
