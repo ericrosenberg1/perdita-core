@@ -237,7 +237,7 @@ class Perdita_Subscriptions_Admin {
 
 		$nonce  = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		$paged  = isset( $_GET['paged'] ) && wp_verify_nonce( $nonce, 'perdita_view_subscribers' ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
-		$total  = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- counts Perdita's own subscriber table for the pager, read fresh.
+		$total  = array_sum( Perdita_Subscriptions::counts() );
 		$offset = ( $paged - 1 ) * self::PER_PAGE;
 		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY created DESC LIMIT %d OFFSET %d', $table, self::PER_PAGE, $offset ) ); // phpcs:ignore WordPress.DB
 

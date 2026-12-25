@@ -301,8 +301,16 @@ final class Perdita_Core {
 		if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
 			return '';
 		}
-		$uri = esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
-		return wp_unslash( $_SERVER['REQUEST_URI'] ) === $uri ? $uri : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with the sanitized copy, never used.
+		return (string) filter_var(
+			wp_unslash( $_SERVER['REQUEST_URI'] ),
+			FILTER_CALLBACK,
+			array(
+				'options' => static function ( $uri ) {
+					$clean = esc_url_raw( $uri );
+					return $clean === $uri ? $clean : '';
+				},
+			)
+		);
 	}
 
 	/**
@@ -396,6 +404,55 @@ final class Perdita_Core {
 				'flags'   => FILTER_REQUIRE_SCALAR,
 			)
 		);
+	}
+
+	/**
+	 * Take a lock, a row in the options table. One INSERT IGNORE against the
+	 * table's unique name key picks the winner in the database, the way
+	 * WP_Upgrader::create_lock() does. add_option() checks first and writes
+	 * second, so two requests could both pass, and no cache may answer here.
+	 *
+	 * @param string $name  Option name of the lock.
+	 * @param int    $stale Seconds after which a lock a dead request left
+	 *                      behind is taken over.
+	 * @return bool Whether this request has the lock.
+	 */
+	public static function take_lock( $name, $stale ) {
+		global $wpdb;
+		for ( $try = 0; $try < 2; $try++ ) {
+			$now = time();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the insert is the lock.
+			if ( $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)', $wpdb->options, $name, (string) $now, 'off' ) ) ) {
+				return true;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a cached age could be another request's old lock.
+			$since = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $name ) );
+			if ( $since <= 0 || $now - $since <= $stale ) {
+				return false;
+			}
+			// Only that exact old row goes, so a lock another request took
+			// between the two queries stays.
+			self::drop_lock( $name, $since );
+		}
+		return false;
+	}
+
+	/**
+	 * Delete a lock row. delete_option() would run the "option deleted"
+	 * hooks other code watches, and a lock changes no setting.
+	 *
+	 * @param string $name  Option name of the lock.
+	 * @param int    $since Delete the row only when it was taken at this
+	 *                      time. 0 deletes the row whatever its age.
+	 */
+	public static function drop_lock( $name, $since = 0 ) {
+		global $wpdb;
+		$row = array( 'option_name' => $name );
+		if ( $since > 0 ) {
+			$row['option_value'] = (string) $since;
+		}
+		$wpdb->delete( $wpdb->options, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- see above.
+		wp_cache_delete( $name, 'options' );
 	}
 
 	/**

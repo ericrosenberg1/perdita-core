@@ -93,8 +93,25 @@ class Perdita_SEO_Llms {
 			header( 'Content-Type: text/plain; charset=utf-8' );
 			header( 'X-Robots-Tag: noindex' );
 		}
-		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- text/plain body built from plain-text fields, tags already stripped.
+		self::print_markdown( $body );
 		exit;
+	}
+
+	/**
+	 * Print a Markdown body with &, <, and > escaped, which Markdown reads
+	 * back as the same characters. The "> " that opens a quote line stays.
+	 *
+	 * @param string $body Body.
+	 */
+	public static function print_markdown( $body ) {
+		foreach ( explode( "\n", $body ) as $n => $line ) {
+			echo $n > 0 ? "\n" : '';
+			if ( 0 === strpos( $line, '> ' ) ) {
+				echo '> ';
+				$line = substr( $line, 2 );
+			}
+			echo wp_kses( str_replace( '<', '&lt;', $line ), array() );
+		}
 	}
 
 	// wporg-strip:start

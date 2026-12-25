@@ -414,8 +414,7 @@ class Perdita_Subscriptions {
 	 */
 	private function process_signup( $email ) {
 		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE email = %s', $table, $email ) ); // phpcs:ignore WordPress.DB
+		$row = self::subscriber_by( 'email', $email );
 
 		if ( $row && 'confirmed' === $row->status ) {
 			// Already subscribed. No email, and the caller can't tell this
@@ -437,20 +436,17 @@ class Perdita_Subscriptions {
 			// Resend for a still-pending row, or re-subscribe after
 			// unsubscribing. Either way: fresh token, fresh timestamp, back
 			// to pending.
-			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$table,
+			self::update_subscriber(
+				$row->id,
 				array(
 					'status'        => 'pending',
 					'confirm_token' => $token,
 					'last_sent'     => $now,
-				),
-				array( 'id' => $row->id ),
-				array( '%s', '%s', '%s' ),
-				array( '%d' )
+				)
 			);
 		} else {
-			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$table,
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- this module's own table.
+				self::table(),
 				array(
 					'email'         => $email,
 					'status'        => 'pending',
@@ -718,10 +714,7 @@ class Perdita_Subscriptions {
 			);
 		}
 
-		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE confirm_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
-
+		$row = self::subscriber_by( 'confirm_token', $token );
 		if ( ! $row ) {
 			wp_die(
 				esc_html__( 'This confirmation link is invalid, or someone already used the link.', 'perdita-core' ),
@@ -731,8 +724,8 @@ class Perdita_Subscriptions {
 		}
 
 		$unsub_token = ! empty( $row->unsubscribe_token ) ? $row->unsubscribe_token : $this->generate_token();
-		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$table,
+		self::update_subscriber(
+			$row->id,
 			array(
 				'status'            => 'confirmed',
 				'confirmed_at'      => current_time( 'mysql' ),
@@ -743,10 +736,7 @@ class Perdita_Subscriptions {
 				// life of the subscription and could flip an unsubscribed
 				// address back to confirmed.
 				'confirm_token'     => '',
-			),
-			array( 'id' => $row->id ),
-			array( '%s', '%s', '%s', '%s' ),
-			array( '%d' )
+			)
 		);
 
 		$home = esc_url( home_url( '/' ) );
@@ -759,6 +749,30 @@ class Perdita_Subscriptions {
 			esc_html__( 'Subscription confirmed', 'perdita-core' ),
 			array( 'response' => 200 )
 		);
+	}
+
+	/**
+	 * Look up one subscriber. Read from the table every time, since a sign-up
+	 * or a spent token a moment ago changes the answer.
+	 *
+	 * @param string $column email, confirm_token, or unsubscribe_token.
+	 * @param string $value  Value to match.
+	 * @return object|null Row, or null when nothing matches.
+	 */
+	private static function subscriber_by( $column, $value ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE %i = %s', self::table(), $column, $value ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- this module's own table.
+	}
+
+	/**
+	 * Change one subscriber.
+	 *
+	 * @param int      $id   Subscriber id.
+	 * @param string[] $data Column => text.
+	 */
+	private static function update_subscriber( $id, array $data ) {
+		global $wpdb;
+		$wpdb->update( self::table(), $data, array( 'id' => (int) $id ), '%s', '%d' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- this module's own table.
 	}
 
 	/**
@@ -775,13 +789,7 @@ class Perdita_Subscriptions {
 	 */
 	private function subscriber_by_unsubscribe_token( $token ) {
 		$token = (string) $token;
-		if ( '' === $token ) {
-			return null;
-		}
-		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE unsubscribe_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
-		return $row ? $row : null;
+		return '' === $token ? null : self::subscriber_by( 'unsubscribe_token', $token );
 	}
 
 	/**
@@ -793,14 +801,7 @@ class Perdita_Subscriptions {
 		if ( 'unsubscribed' === $row->status ) {
 			return;
 		}
-		global $wpdb;
-		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			self::table(),
-			array( 'status' => 'unsubscribed' ),
-			array( 'id' => $row->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
+		self::update_subscriber( $row->id, array( 'status' => 'unsubscribed' ) );
 	}
 
 	/**

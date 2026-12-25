@@ -56,7 +56,6 @@ $cpar_keepers  = static function ( $dir ) {
 $cpar_before   = $cpar_keepers( $cpar_dir );
 $cpar_preload  = get_option( Perdita_Caching_Preload::OPTION, null );
 $cpar_state    = array(
-	'get'    => $_GET,
 	'cookie' => $_COOKIE,
 	'server' => $_SERVER,
 	'user'   => get_current_user_id(),
@@ -429,7 +428,7 @@ $cpar_pin = static function () {
 };
 add_filter( 'perdita_cache_exclude', $cpar_pin, PHP_INT_MAX );
 wp_set_current_user( 0 );
-$_GET                       = array();
+$_SERVER['QUERY_STRING'] = '';
 $_COOKIE                    = array();
 $_SERVER['HTTP_HOST']       = $cpar_host;
 $_SERVER['REQUEST_URI']     = '/';
@@ -1125,7 +1124,6 @@ if ( null !== $cpar_had_log ) {
 	// A debug log that was here before this fragment goes back as it was.
 	file_put_contents( $cpar_log, $cpar_had_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 }
-$_GET    = $cpar_state['get'];
 $_COOKIE = $cpar_state['cookie'];
 $_SERVER = $cpar_state['server'];
 wp_set_current_user( $cpar_state['user'] );

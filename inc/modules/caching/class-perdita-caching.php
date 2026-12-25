@@ -206,6 +206,14 @@ class Perdita_Caching {
 	const USAGE_FILE = 'usage.stamp';
 
 	/**
+	 * filter_var() options for the whole query string: no spaces and no
+	 * control characters. Anything else fails.
+	 */
+	const QUERY_STRING_FILTER = array(
+		'options' => array( 'regexp' => '/^[^\x00-\x20\x7F]*\z/' ),
+	);
+
+	/**
 	 * filter_var() options for a query arg name in significant_query():
 	 * letters, digits, "_" and "-", 64 at most. Anything else fails.
 	 */
@@ -1026,14 +1034,20 @@ class Perdita_Caching {
 
 	/**
 	 * The request's query args with the ignored (tracking) params removed. Every
-	 * cache decision reads this rather than $_GET directly, so a tracking param
+	 * cache decision reads this and nothing else, so a tracking param
 	 * can neither block caching nor split the cache key.
 	 *
 	 * @return array
 	 */
 	private function significant_query() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only inspection of the query for a cache decision.
-		if ( empty( $_GET ) || ! is_array( $_GET ) ) {
+		// The address decides which page this is, so the query comes from the
+		// address. parse_str() reads the names the way PHP itself does.
+		$raw = isset( $_SERVER['QUERY_STRING'] ) ? filter_var( wp_unslash( $_SERVER['QUERY_STRING'] ), FILTER_VALIDATE_REGEXP, self::QUERY_STRING_FILTER ) : '';
+		if ( false === $raw ) {
+			return array( "\0bad" => false );
+		}
+		parse_str( $raw, $args );
+		if ( ! $args ) {
 			return array();
 		}
 		// Every name and value is validated as it's read, never rewritten:
@@ -1043,7 +1057,7 @@ class Perdita_Caching {
 		// has_disallowed_query() refuses the request.
 		$ignored = array_flip( self::ignored_query_args() );
 		$out     = array();
-		foreach ( array_keys( $_GET ) as $raw_name ) {
+		foreach ( $args as $raw_name => $raw_value ) {
 			$name = filter_var( (string) $raw_name, FILTER_VALIDATE_REGEXP, self::QUERY_NAME_FILTER );
 			if ( false === $name ) {
 				$out["\0bad"] = false;
@@ -1052,9 +1066,8 @@ class Perdita_Caching {
 			if ( isset( $ignored[ $name ] ) ) {
 				continue;
 			}
-			$out[ $name ] = isset( $_GET[ $name ] ) && is_string( $_GET[ $name ] ) ? filter_var( wp_unslash( $_GET[ $name ] ), FILTER_VALIDATE_REGEXP, self::QUERY_VALUE_FILTER ) : false;
+			$out[ $name ] = is_string( $raw_value ) ? filter_var( $raw_value, FILTER_VALIDATE_REGEXP, self::QUERY_VALUE_FILTER ) : false;
 		}
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		return $out;
 	}
 
@@ -1467,17 +1480,14 @@ class Perdita_Caching {
 	 *              rebuilds the page instead.
 	 */
 	private function serve_file( $file, $look, $settings ) {
-		$body = false;
+		$page = null;
 		$gz   = 0;
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the gzip copy can vanish between the two calls.
-		if ( ! empty( $settings['gzip'] ) && is_file( $file . '.gz' ) && (int) @filemtime( $file . '.gz' ) >= (int) $look['mtime'] && self::can_send_gzip() ) {
-			$body = @file_get_contents( $file . '.gz' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local cache read; false handled below.
-			$gz   = is_string( $body ) ? strlen( $body ) : 0;
+		if ( ! empty( $settings['gzip'] ) && is_file( $file . '.gz' ) && (int) filemtime( $file . '.gz' ) >= (int) $look['mtime'] && self::can_send_gzip() ) {
+			$page = self::open_page( $file . '.gz' );
+			$gz   = $page ? (int) $page->fstat()['size'] : 0;
 		}
-		if ( $gz <= 0 ) {
-			$body = @file_get_contents( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local cache read; false handled below.
-		}
-		if ( false === $body || '' === $body ) {
+		$page = $page ? $page : self::open_page( $file );
+		if ( ! $page ) {
 			return false;
 		}
 		// Client already has this exact content (matched by ETag or
@@ -1485,8 +1495,23 @@ class Perdita_Caching {
 		if ( $this->send_hit_headers( $file, $look['state'], $gz, $settings ) ) {
 			return true;
 		}
-		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- serving our own previously captured, complete document.
+		$page->fpassthru();
 		return true;
+	}
+
+	/**
+	 * Open a cache file to send.
+	 *
+	 * @param string $file Path.
+	 * @return SplFileObject|null Null when the file is gone, unreadable, or empty.
+	 */
+	private static function open_page( $file ) {
+		try {
+			$page = new SplFileObject( $file, 'rb' );
+		} catch ( RuntimeException $e ) {
+			return null;
+		}
+		return $page->fstat()['size'] > 0 ? $page : null;
 	}
 
 	/**
@@ -1538,14 +1563,11 @@ class Perdita_Caching {
 	 * Render a cacheable feed inside one buffer this method opens and
 	 * closes, store it, and send it. Runs last on template_redirect, the
 	 * point where WordPress's template loader would call do_feed() itself.
-	 * A HEAD request or a feed type nothing renders goes back to WordPress.
+	 * A feed type nothing renders goes back to WordPress. A HEAD request
+	 * never gets here, since is_cacheable() takes GET alone.
 	 */
 	public function capture_feed() {
 		if ( ! $this->buffering || ! $this->is_feed_request ) {
-			return;
-		}
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : 'get';
-		if ( 'head' === $method && apply_filters( 'exit_on_http_head', true ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied where core applies it.
 			return;
 		}
 		$feed = preg_replace( '/^_+/', '', (string) get_query_var( 'feed' ) );
@@ -1558,9 +1580,8 @@ class Perdita_Caching {
 		$this->buffering = false;
 		ob_start();
 		do_feed();
-		$xml = (string) ob_get_clean();
-		$this->settle( $xml );
-		echo $xml; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the feed WordPress just rendered, sent unchanged.
+		$this->settle( (string) ob_get_contents() );
+		ob_end_flush();
 		exit;
 	}
 
@@ -2324,8 +2345,9 @@ class Perdita_Caching {
 		if ( 'GET' !== $method ) {
 			return $this->skip( 'method' );
 		}
-		// A POST body means a form/comment/checkout is happening.
-		if ( ! empty( $_POST ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- presence check only, not processing input.
+		// PHP fills $_POST on a POST alone, and the line above refused those.
+		// A GET with a body is no plain page view either.
+		if ( isset( $_SERVER['CONTENT_LENGTH'] ) && absint( $_SERVER['CONTENT_LENGTH'] ) > 0 ) {
 			return $this->skip( 'post body' );
 		}
 		// An agent asking for Markdown (BetterDocs and similar plugins answer

@@ -414,6 +414,7 @@ class Perdita_Forms {
 				KEY form_created (form_id, created)
 			) $charset;"
 		);
+		// wporg-strip:start
 		// The entries viewer filters by form_id and orders by created, so the
 		// composite key above covers it. Drop the old single-column index a
 		// prior version created; dbDelta adds indexes but never removes them.
@@ -421,6 +422,7 @@ class Perdita_Forms {
 		if ( $has_old ) {
 			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX form_id', $table ) ); // phpcs:ignore WordPress.DB
 		}
+		// wporg-strip:end
 		update_option( 'perdita_forms_db_version', self::DB_VERSION );
 	}
 

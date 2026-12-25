@@ -841,13 +841,8 @@ class Perdita_Backups {
 				return $failed;
 			}
 
-			// Row count, then chunked SELECTs.
-			$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			if ( $total < 1 ) {
-				continue;
-			}
-
-			for ( $offset = 0; $offset < $total; $offset += self::CHUNK ) {
+			// A batch of rows at a time. A short batch is the last one.
+			for ( $offset = 0, $got = self::CHUNK; self::CHUNK === $got; $offset += self::CHUNK ) {
 				// Table name is from SHOW TABLES, not user input. The table, LIMIT,
 				// and OFFSET are prepared.
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- full-table dump, read once.
@@ -855,11 +850,9 @@ class Perdita_Backups {
 					$wpdb->prepare( 'SELECT * FROM %i LIMIT %d OFFSET %d', $table, self::CHUNK, $offset ),
 					ARRAY_A
 				);
-				if ( empty( $rows ) ) {
-					break;
-				}
+				$got = count( (array) $rows );
 
-				foreach ( $rows as $row ) {
+				foreach ( (array) $rows as $row ) {
 					$cols = array();
 					$vals = array();
 					foreach ( $row as $col => $value ) {

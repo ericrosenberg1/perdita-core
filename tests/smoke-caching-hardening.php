@@ -56,7 +56,6 @@ $chd_before  = array_map( 'basename', (array) glob( $chd_dir . '{,.}[!.]*', GLOB
 $chd_cron    = _get_cron_array();
 $chd_preload = get_option( Perdita_Caching_Preload::OPTION, null );
 $chd_state   = array(
-	'get'    => $_GET,
 	'cookie' => $_COOKIE,
 	'server' => $_SERVER,
 	'user'   => get_current_user_id(),
@@ -194,7 +193,7 @@ $chd_child = static function ( $code ) use ( $chd_php, $chd_tmp ) {
 };
 
 wp_set_current_user( 0 );
-$_GET    = array();
+$_SERVER['QUERY_STRING'] = '';
 $_POST   = array();
 $_COOKIE = array();
 Perdita_Caching::purge_everything();
@@ -397,12 +396,12 @@ foreach ( array( array( 'paged', '1' ), array( 'paged', '0' ), array( 'paged', '
 }
 $ok( $chd_qok, 'cache hardening 6: a page number is digits only and above 1, other values are short tokens, and an array is never a value' );
 foreach ( array( array( 'paged' => 'abc' ), array( 'paged' => '1' ), array( 'paged' => '07' ), array( 'page' => array( '2' ) ) ) as $chd_q ) {
-	$_GET = $chd_q;
+	$_SERVER['QUERY_STRING'] = http_build_query( $chd_q );
 	$ok( false === $chd_is->invoke( $chd_cache, $chd_req ) && 'query string' === $chd_p( 'skip_reason' )->getValue( $chd_cache ), 'cache hardening 6: ?' . http_build_query( $chd_q ) . ' is not cached, so it can neither mint a file nor land on the plain URL' );
 }
-$_GET = array( 'paged' => '3' );
+$_SERVER['QUERY_STRING'] = 'paged=3';
 $ok( true === $chd_is->invoke( $chd_cache, $chd_req ) && $chd_key( '/?paged=3' ) === $chd_m( 'request_key' )->invoke( $chd_cache ), 'cache hardening 6: ?paged=3 is cached under its own key' );
-$_GET = array();
+$_SERVER['QUERY_STRING'] = '';
 remove_filter( 'perdita_cache_exclude', $chd_pin, PHP_INT_MAX );
 
 /* ------------------------------------------------------------------ */
@@ -1005,7 +1004,6 @@ if ( '' !== $chd_php && function_exists( 'proc_open' ) ) {
 /* Restore.                                                             */
 /* ------------------------------------------------------------------ */
 
-$_GET    = $chd_state['get'];
 $_COOKIE = $chd_state['cookie'];
 $_SERVER = $chd_state['server'];
 wp_set_current_user( $chd_state['user'] );

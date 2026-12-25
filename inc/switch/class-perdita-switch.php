@@ -733,10 +733,8 @@ class Perdita_Switch {
 		if ( empty( $batch['keys'] ) ) {
 			return 0;
 		}
-		$keys = array_values( array_map( 'strval', (array) $batch['keys'] ) );
-		$in   = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders built to match $keys.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT term_id) FROM {$wpdb->termmeta} WHERE meta_key IN ($in)", $keys ) );
+		// FIND_IN_SET() takes the whole list as one value, so the query stays fixed.
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT term_id) FROM %i WHERE FIND_IN_SET( meta_key, %s )', $wpdb->termmeta, implode( ',', (array) $batch['keys'] ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no core function counts terms by meta key alone.
 	}
 
 	/**
@@ -789,52 +787,15 @@ class Perdita_Switch {
 		if ( ! self::job() ) {
 			return true;
 		}
-		if ( ! self::lock() ) {
+		if ( ! Perdita_Core::take_lock( self::LOCK, 2 * MINUTE_IN_SECONDS ) ) {
 			// Another request is working through the batch right now.
 			return false;
 		}
 		try {
 			return self::run_batch_locked( $seconds );
 		} finally {
-			self::unlock();
+			Perdita_Core::drop_lock( self::LOCK );
 		}
-	}
-
-	/**
-	 * Take the batch lock. A lock older than two minutes belongs to a
-	 * request that died, so it's taken over.
-	 *
-	 * @return bool
-	 */
-	private static function lock() {
-		global $wpdb;
-		$now = time();
-		// One INSERT IGNORE decides the winner in the database. add_option()
-		// checks first and writes second, so two requests could both pass.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock has to skip the options cache.
-		$took = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::LOCK, (string) $now ) );
-		if ( 1 === (int) $took ) {
-			return true;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- same reason.
-		$held = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
-		if ( $held && $held < $now - 2 * MINUTE_IN_SECONDS ) {
-			// Take over a dead lock only if nobody else got there first.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- same reason.
-			$swapped = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, self::LOCK, (string) $held ) );
-			return 1 === (int) $swapped;
-		}
-		return false;
-	}
-
-	/**
-	 * Release the batch lock.
-	 */
-	private static function unlock() {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- written around the options cache, so removed the same way.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
-		wp_cache_delete( self::LOCK, 'options' );
 	}
 
 	/**
@@ -918,14 +879,11 @@ class Perdita_Switch {
 			return array_map( 'intval', (array) $ids );
 		}
 		$batch = $source->batch_keys();
-		$keys  = array_values( array_map( 'strval', (array) $batch['keys'] ) );
-		if ( ! $keys ) {
+		if ( empty( $batch['keys'] ) ) {
 			return array();
 		}
-		$in   = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		$args = array_merge( $keys, array( (int) $job['cursor'], self::BATCH_SIZE ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders built to match $keys.
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT term_id FROM {$wpdb->termmeta} WHERE meta_key IN ($in) AND term_id > %d ORDER BY term_id ASC LIMIT %d", $args ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- each batch starts after the last id, so no result repeats.
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT term_id FROM %i WHERE FIND_IN_SET( meta_key, %s ) AND term_id > %d ORDER BY term_id ASC LIMIT %d', $wpdb->termmeta, implode( ',', (array) $batch['keys'] ), (int) $job['cursor'], self::BATCH_SIZE ) );
 		return array_map( 'intval', (array) $ids );
 	}
 

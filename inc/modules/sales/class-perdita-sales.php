@@ -1812,6 +1812,11 @@ class Perdita_Sales {
 			ob_end_clean();
 		}
 
+		try {
+			$file = new SplFileObject( $path, 'rb' );
+		} catch ( RuntimeException $e ) {
+			wp_die( esc_html__( 'Perdita couldn\'t open this file. Please contact the site owner.', 'perdita-core' ), '', array( 'response' => 500 ) );
+		}
 		$filename = basename( $path );
 		$size     = filesize( $path );
 
@@ -1824,14 +1829,7 @@ class Perdita_Sales {
 		}
 		header( 'X-Content-Type-Options: nosniff' );
 
-		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streaming a large binary, WP_Filesystem would buffer it all in memory.
-		if ( false !== $handle ) {
-			while ( ! feof( $handle ) ) {
-				echo fread( $handle, 8192 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.file_system_operations_fread -- raw binary file body.
-				flush();
-			}
-			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- pairs with fopen above.
-		}
+		$file->fpassthru();
 		exit;
 	}
 
@@ -2227,7 +2225,17 @@ class Perdita_Sales {
 		$meta_total  = '_perdita_sales_total';
 		$meta_paid   = '_perdita_sales_paid_at';
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a total over order meta, read on the owner's dashboard.
+		// WordPress marks 'posts' as changed whenever an order or its meta is
+		// written, so a saved total never outlives an order. The hour in the
+		// key moves a window of days along.
+		$days   = max( 0, (int) $days );
+		$key    = 'perdita_revenue_' . $days . '_' . gmdate( 'YmdH' ) . '_' . wp_cache_get_last_changed( 'posts' );
+		$report = wp_cache_get( $key, 'perdita' );
+		if ( is_array( $report ) ) {
+			return $report;
+		}
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery -- a total over order meta. No core function adds up a meta value.
 		if ( $days > 0 ) {
 			$row = $wpdb->get_row(
 				$wpdb->prepare(
@@ -2241,7 +2249,7 @@ class Perdita_Sales {
 					$meta_total,
 					$meta_paid,
 					self::CPT_ORDER,
-					gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) )
+					wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) // paid_at is in the site's time zone.
 				)
 			);
 		} else {
@@ -2258,12 +2266,14 @@ class Perdita_Sales {
 				)
 			);
 		}
-		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery
 
-		return array(
+		$report = array(
 			'count'   => $row ? (int) $row->cnt : 0,
 			'revenue' => $row ? (float) $row->rev : 0.0,
 		);
+		wp_cache_set( $key, $report, 'perdita', HOUR_IN_SECONDS );
+		return $report;
 	}
 
 	/* ------------------------------------------------------------------ */

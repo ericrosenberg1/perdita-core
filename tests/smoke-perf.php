@@ -165,7 +165,7 @@ wp_delete_file( $__perf_enh_file . '.json' );
 
 // No ob_start() call without its own close in the caching module.
 $__perf_src = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php' ) . (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-cdn.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-$ok( 1 === substr_count( $__perf_src, 'ob_start()' ) && 1 === preg_match_all( '/\bob_start\s*\(/', $__perf_src ) && false !== strpos( $__perf_src, "ob_start();\n\t\tdo_feed();\n\t\t\$xml = (string) ob_get_clean();" ), 'caching: the only output buffer is the feed capture, opened and closed in capture_feed()' );
+$ok( 1 === substr_count( $__perf_src, 'ob_start()' ) && 1 === preg_match_all( '/\bob_start\s*\(/', $__perf_src ) && false !== strpos( $__perf_src, "ob_start();\n\t\tdo_feed();\n\t\t\$this->settle( (string) ob_get_contents() );\n\t\tob_end_flush();" ), 'caching: the only output buffer is the feed capture, opened and closed in capture_feed()' );
 
 $__perf_is_cacheable = new ReflectionMethod( 'Perdita_Caching', 'is_cacheable' );
 if ( PHP_VERSION_ID < 80100 ) { $__perf_is_cacheable->setAccessible( true ); }
@@ -184,7 +184,7 @@ $__perf_cache_settings = array(
 );
 
 // Capture the request state these methods read, so it can be put back.
-$__perf_orig_get     = $_GET;
+$__perf_orig_query   = $_SERVER['QUERY_STRING'] ?? null;
 $__perf_orig_cookie  = $_COOKIE;
 $__perf_orig_host    = isset( $_SERVER['HTTP_HOST'] ) ? $_SERVER['HTTP_HOST'] : null;
 $__perf_orig_uri     = isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : null;
@@ -206,11 +206,11 @@ $__perf_allow_cache = function () {
 add_filter( 'perdita_cache_exclude', $__perf_allow_cache, PHP_INT_MAX );
 
 // --- tracking params no longer defeat the cache ---
-$_GET = array( 'utm_source' => 'newsletter' );
+$_SERVER['QUERY_STRING'] = http_build_query( array( 'utm_source' => 'newsletter' ) );
 $ok( false === $__perf_disallowed->invoke( $__perf_cache ), 'caching: a utm_source-only query is not a disallowed query' );
 $ok( true === $__perf_is_cacheable->invoke( $__perf_cache, $__perf_cache_settings ), 'caching: a request carrying only utm_source is cacheable (it used to bypass the cache entirely)' );
 
-$_GET = array(
+$_SERVER['QUERY_STRING'] = http_build_query( array(
 	'utm_source'   => 'newsletter',
 	'utm_medium'   => 'email',
 	'utm_campaign' => 'launch',
@@ -224,27 +224,27 @@ $_GET = array(
 	'utm_term'     => 'n',
 	'utm_content'  => 'o',
 	'utm_id'       => 'p',
-);
+) );
 $ok( true === $__perf_is_cacheable->invoke( $__perf_cache, $__perf_cache_settings ), 'caching: every tracking param on the ignore list is stripped, not treated as unknown' );
 $__perf_key_tracked = $__perf_request_key->invoke( $__perf_cache );
 
-$_GET = array();
+$_SERVER['QUERY_STRING'] = http_build_query( array() );
 $__perf_key_plain = $__perf_request_key->invoke( $__perf_cache );
 $ok( $__perf_key_tracked === $__perf_key_plain, 'caching: request_key() ignores utm_/click-id params, so a tracked visit shares the plain URL cache entry' );
 
 // Whitelisted args still key the entry; tracking params alongside them do not.
-$_GET = array(
+$_SERVER['QUERY_STRING'] = http_build_query( array(
 	'paged'      => '2',
 	'utm_source' => 'newsletter',
-);
+) );
 $__perf_key_paged_tracked = $__perf_request_key->invoke( $__perf_cache );
-$_GET = array( 'paged' => '2' );
+$_SERVER['QUERY_STRING'] = http_build_query( array( 'paged' => '2' ) );
 $__perf_key_paged = $__perf_request_key->invoke( $__perf_cache );
 $ok( $__perf_key_paged_tracked === $__perf_key_paged, 'caching: a whitelisted arg still keys the entry, and a tracking param next to it still does not' );
 $ok( $__perf_key_paged !== $__perf_key_plain, 'caching: ?paged=2 is still a distinct cache entry' );
 
 // An unknown, non-tracking arg must still keep the page out of the cache.
-$_GET = array( 'preview_token' => 'x' );
+$_SERVER['QUERY_STRING'] = http_build_query( array( 'preview_token' => 'x' ) );
 $ok( false === $__perf_is_cacheable->invoke( $__perf_cache, $__perf_cache_settings ), 'caching: an unknown query arg still makes the page uncacheable' );
 
 // The ignore list is filterable, and dropping a param from it puts that param
@@ -253,12 +253,12 @@ $__perf_drop_fbclid = function ( $args ) {
 	return array_values( array_diff( (array) $args, array( 'fbclid' ) ) );
 };
 add_filter( 'perdita_cache_query_ignore', $__perf_drop_fbclid );
-$_GET = array( 'fbclid' => 'abc123' );
+$_SERVER['QUERY_STRING'] = http_build_query( array( 'fbclid' => 'abc123' ) );
 $ok( false === $__perf_is_cacheable->invoke( $__perf_cache, $__perf_cache_settings ), 'caching: perdita_cache_query_ignore is filterable (removing fbclid restores the old behavior for it)' );
 remove_filter( 'perdita_cache_query_ignore', $__perf_drop_fbclid );
 
 // --- the cache key is the site's host, not the client's ---
-$_GET                 = array();
+$_SERVER['QUERY_STRING'] = http_build_query( array() );
 $_SERVER['HTTP_HOST'] = 'evil.example.com';
 $__perf_key_spoofed   = $__perf_request_key->invoke( $__perf_cache );
 $ok( $__perf_key_spoofed === $__perf_key_plain, 'caching: request_key() keys on home_url()\'s host, so a spoofed Host cannot mint extra cache files' );
@@ -449,7 +449,11 @@ if ( ! $__perf_dir_preexists && is_dir( $__perf_cache_dir ) ) {
 wp_delete_comment( $__perf_comment, true );
 
 // Restore the request state.
-$_GET    = $__perf_orig_get;
+if ( null === $__perf_orig_query ) {
+	unset( $_SERVER['QUERY_STRING'] );
+} else {
+	$_SERVER['QUERY_STRING'] = $__perf_orig_query;
+}
 $_COOKIE = $__perf_orig_cookie;
 if ( null === $__perf_orig_host ) {
 	unset( $_SERVER['HTTP_HOST'] );

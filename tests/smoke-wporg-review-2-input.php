@@ -35,7 +35,7 @@ $r2i_lang = static function ( $args ) {
 };
 add_filter( 'perdita_cache_query_whitelist', $r2i_lang );
 $r2i_dis = static function ( array $get ) use ( $r2i_m, $r2i_cache ) {
-	$_GET = $get;
+	$_SERVER['QUERY_STRING'] = http_build_query( $get );
 	return $r2i_m( 'has_disallowed_query' )->invoke( $r2i_cache );
 };
 $ok( false === $r2i_dis( array( 'lang' => 'en' ) ) && false === $r2i_dis( array( 'paged' => '2' ) ), 'review 2 input: plain whitelisted args still cache' );
@@ -43,10 +43,10 @@ $ok( true === $r2i_dis( array( 'lang' => 'en%41' ) ), 'review 2 input: a value a
 $ok( true === $r2i_dis( array( 'lang' => 'en<b>' ) ) && true === $r2i_dis( array( 'paged' => "2\n" ) ), 'review 2 input: a value with a tag or a trailing newline is refused' );
 $ok( true === $r2i_dis( array( 'la%6Eg' => 'en' ) ), 'review 2 input: an arg name outside letters, digits, "_" and "-" is refused' );
 $ok( false === $r2i_dis( array( 'utm_source' => 'news <letter> %41' ) ), 'review 2 input: a tracking arg is still dropped whatever its value holds' );
-$_GET = array( 'lang' => 'en%41' );
+$_SERVER['QUERY_STRING'] = 'lang=en%2541';
 $ok( '' === $r2i_m( 'whitelisted_query' )->invoke( $r2i_cache ), 'review 2 input: a refused value never reaches the cache key' );
 remove_filter( 'perdita_cache_query_whitelist', $r2i_lang );
-$_GET = $r2i_saved['get'];
+$_SERVER = $r2i_saved['server'];
 
 /* Cookie names: one sanitizing would change refuses the page ------------- */
 $r2i_cookie = static function ( array $cookies ) use ( $r2i_m, $r2i_cache ) {

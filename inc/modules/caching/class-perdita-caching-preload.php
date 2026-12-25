@@ -394,10 +394,9 @@ class Perdita_Caching_Preload {
 			$types = self::post_types();
 			$ids   = array();
 			if ( ! empty( $types ) ) {
-				$in = implode( ',', array_fill( 0, count( $types ), '%s' ) );
 				// Password-protected posts are never cached, so never requested.
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- a keyset walk WP_Query has no argument for. $in is one %s per post type, and the array carries one value per placeholder.
-				$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_password = '' AND post_type IN ($in) AND ID > %d ORDER BY ID ASC LIMIT %d", array_merge( $types, array( (int) $state['cursor'], $limit ) ) ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WP_Query can't start after an id, and each batch starts after the last one.
+				$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM %i WHERE post_status = 'publish' AND post_password = '' AND FIND_IN_SET( post_type, %s ) AND ID > %d ORDER BY ID ASC LIMIT %d", $wpdb->posts, implode( ',', $types ), (int) $state['cursor'], $limit ) );
 			}
 			if ( empty( $ids ) ) {
 				$state['phase']  = 'terms';

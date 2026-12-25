@@ -321,7 +321,9 @@ class Perdita_Caching_Tools {
 			}
 		}
 		if ( is_file( $path ) && (int) filesize( $path ) > self::LOG_MAX_BYTES ) {
-			@rename( $path, Perdita_Caching::old_log_path() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- rotating our own log inside the cache dir.
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+			( new WP_Filesystem_Direct( null ) )->move( $path, Perdita_Caching::old_log_path(), true );
 			clearstatcache( true, $path );
 		}
 		// Printable ASCII only, so nothing a visitor sends can break a line.

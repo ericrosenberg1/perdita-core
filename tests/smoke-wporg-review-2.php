@@ -76,4 +76,4 @@ $ok( false === strpos( $__r2_oauth, 'urlencode_deep( wp_unslash( $_GET ) )' ) &&
 
 /* Lost password redirect ----------------------------------------------- */
 $__r2_sec = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( false !== strpos( $__r2_sec, "esc_url_raw( wp_unslash( \$_REQUEST['redirect_to'] ) )" ), 'review 2: redirect_to is sanitized before lostpassword_redirect sees it' );
+$ok( false !== strpos( $__r2_sec, "'options' => 'esc_url_raw'," ), 'review 2: redirect_to is sanitized before lostpassword_redirect sees it' );

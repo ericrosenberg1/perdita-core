@@ -70,14 +70,23 @@ class Perdita_Switch_Source_Contact_Form_7 extends Perdita_Switch_Source {
 	}
 
 	/**
-	 * Contact Form 7's forms, oldest first. Read straight from the table,
-	 * since the post type isn't registered while the plugin is off.
+	 * Contact Form 7's forms, oldest first. This works while that plugin is
+	 * off and its post type isn't registered.
 	 *
-	 * @return object[] ID, post_title.
+	 * @return WP_Post[]
 	 */
 	public static function forms() {
-		global $wpdb;
-		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'publish' ORDER BY ID ASC LIMIT %d", self::POST_TYPE, self::MAX_FORMS ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return get_posts(
+			array(
+				'post_type'              => self::POST_TYPE,
+				'post_status'            => 'publish',
+				'numberposts'            => self::MAX_FORMS,
+				'orderby'                => 'ID',
+				'order'                  => 'ASC',
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		);
 	}
 
 	public function has_settings() {

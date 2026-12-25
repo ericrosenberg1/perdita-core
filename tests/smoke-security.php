@@ -637,7 +637,6 @@ require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php
 
 $psx_security  = new Perdita_Security( perdita_core() );
 $psx_orig_user = get_current_user_id();
-$psx_orig_get  = $_GET;
 
 // Filter the option rather than writing it: saving an empty
 // permalink_structure can flush the site's rewrite rules away, and this test
@@ -648,7 +647,8 @@ $psx_pretty_perma = function () {
 };
 
 wp_set_current_user( 0 );
-$_GET['author'] = '1';
+$psx_orig_vars = $GLOBALS['wp']->query_vars;
+$GLOBALS['wp']->query_vars = array( 'author' => '1' );
 
 // Throwing from the wp_redirect filter stops wp_safe_redirect() before it
 // can header()+exit and kill the rest of the run.
@@ -683,7 +683,7 @@ $ok( 302 === $psx_redirect_status, 'security: the author-enumeration block redir
 
 remove_filter( 'pre_option_permalink_structure', $psx_pretty_perma );
 remove_filter( 'wp_redirect', $psx_catch_redirect, 1 );
-$_GET = $psx_orig_get;
+$GLOBALS['wp']->query_vars = $psx_orig_vars;
 wp_set_current_user( $psx_orig_user ? $psx_orig_user : 1 );
 
 /* --- cleanup ------------------------------------------------- */
@@ -899,16 +899,23 @@ $psn_http  = function ( $pre, $args, $url ) use ( &$psn_calls, &$psn_reply ) {
 	return array( 'headers' => array(), 'body' => $psn_reply['body'], 'response' => array( 'code' => $psn_reply['code'], 'message' => '' ), 'cookies' => array(), 'filename' => null );
 };
 add_filter( 'pre_http_request', $psn_http, 10, 3 );
-$psn_nm = function () use ( $psn_make ) { return $psn_make( array( 'login_turnstile' => true ) ); };
+$psn_tok = '';
+$psn_nm  = function () use ( $psn_make, &$psn_tok ) {
+	$inst = $psn_make( array( 'login_turnstile' => true ) );
+	$prop = new ReflectionProperty( 'Perdita_Security', 'turnstile_token' );
+	if ( PHP_VERSION_ID < 80100 ) { $prop->setAccessible( true ); }
+	$prop->setValue( $inst, $psn_tok );
+	return $inst;
+};
 
 $psn_m = $psn_nm();
 $ok( $psn_m->turnstile_active(), 'login turnstile: active once the setting is on and Forms keys exist' );
 ob_start(); $psn_m->render_turnstile(); $psn_out = ob_get_clean();
 $ok( false !== strpos( $psn_out, 'class="cf-turnstile"' ) && false !== strpos( $psn_out, 'data-sitekey="site-key-1"' ) && false === strpos( $psn_out, 'secret-1' ), 'login turnstile: the widget carries the site key and never the secret' );
-$_POST = array();
 $psn_r = $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' );
 $ok( is_wp_error( $psn_r ) && 'perdita_turnstile' === $psn_r->get_error_code() && 0 === $psn_calls, 'login turnstile: a post with no token is turned away without calling Cloudflare' );
-$_POST['cf-turnstile-response'] = 'tok';
+// tests/smoke-wporg-real-requests.php covers the read from a posted form.
+$psn_tok = 'tok';
 $psn_m = $psn_nm();
 $ok( $psn_u === $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' ) && 1 === $psn_calls, 'login turnstile: a good token lets the login through' );
 $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' );
@@ -946,7 +953,7 @@ $psn_m = $psn_nm();
 $ok( $psn_u === $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' ), 'login turnstile: a transport error fails open' );
 // Never challenged: other entry points have another pagenow, a GET, or no creds.
 $psn_reply = array( 'code' => 200, 'body' => wp_json_encode( array( 'success' => false ) ) );
-$psn_calls = 0; $_POST = array();
+$psn_calls = 0; $psn_tok = '';
 foreach ( array( 'xmlrpc.php', 'index.php', 'wp-cron.php', 'admin-ajax.php' ) as $psn_pn ) {
 	$GLOBALS['pagenow'] = $psn_pn;
 	$psn_m = $psn_nm();
@@ -1336,9 +1343,10 @@ $ok( false === strpos( $psr_m->unlock_login_message( '' ), 'Email me a link to l
 $psr_fail( $psr_m, 2 );
 $psr_form = $psr_m->unlock_login_message( '' );
 $ok( false !== strpos( $psr_form, 'Email me a link to lift the lockout' ) && false !== strpos( $psr_form, 'name="perdita_unlock_user"' ) && false !== strpos( $psr_form, 'action=perdita_unlock' ), 'unlock: a locked address sees the "Email me a link to lift the lockout" form' );
-$_REQUEST = array( 'action' => 'lostpassword' );
+$psr_action_was = $GLOBALS['action'] ?? null;
+$GLOBALS['action'] = 'lostpassword';
 $ok( false === strpos( $psr_m->unlock_login_message( '' ), 'Email me a link to lift the lockout' ), 'unlock: the form shows only on the login screen' );
-$_REQUEST = array();
+$GLOBALS['action'] = $psr_action_was;
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $psr_ask = function ( $who ) use ( $psr_m, $psr_run ) {
@@ -1470,12 +1478,7 @@ $psr_go = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown email redirects to the check-your-email screen' );
 $psr_go = $psr_lp( new WP_Error(), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown login redirects the same way' );
-// Core reads redirect_to from $_REQUEST, so a value in the query string of
-// the POST must steer an unknown account the same way it steers a known one.
-$_REQUEST['redirect_to'] = admin_url( 'profile.php' );
-$psr_go                  = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
-$ok( false !== strpos( $psr_go, 'profile.php' ), 'lost password: an unknown account follows a redirect_to from the query string, as core does for a known one' );
-$_REQUEST = array();
+// tests/smoke-wporg-real-requests.php covers redirect_to.
 $psr_known = new WP_Error();
 $psr_go    = $psr_lp( $psr_known, get_userdata( $psr_sub_id ) );
 $ok( '' === $psr_go && ! $psr_known->has_errors(), 'lost password: a known user carries on to the real flow' );

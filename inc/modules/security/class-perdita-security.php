@@ -86,6 +86,13 @@ class Perdita_Security {
 	private $turnstile_memo = null;
 
 	/**
+	 * The posted Turnstile token, or null before the first read.
+	 *
+	 * @var string|null
+	 */
+	private $turnstile_token = null;
+
+	/**
 	 * Constructor. Reads settings and registers the hooks for each enabled
 	 * protection.
 	 *
@@ -709,9 +716,10 @@ class Perdita_Security {
 			return;
 		}
 
-		// Only a raw ?author=<n> query is an enumeration probe. A pretty author
-		// archive URL resolves through the rewrite rules and is left alone.
-		$raw = isset( $_GET['author'] ) ? sanitize_text_field( wp_unslash( $_GET['author'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read of a query var.
+		// WordPress parsed the address already. ?author=<n> fills "author", an
+		// enumeration probe. A pretty author archive fills "author_name" and is
+		// left alone.
+		$raw = isset( $GLOBALS['wp']->query_vars['author'] ) ? sanitize_text_field( $GLOBALS['wp']->query_vars['author'] ) : '';
 		if ( '' === $raw ) {
 			return;
 		}
@@ -820,13 +828,21 @@ class Perdita_Security {
 			return;
 		}
 		// The same redirect core sends after a mail goes out. Core's wp-login.php
-		// reads redirect_to from $_REQUEST, so this reads the same place. A POST
-		// read alone would send an unknown account to the default screen while a
-		// known one followed a redirect_to in the query string, which tells the
-		// two apart.
+		// takes redirect_to from the posted form, or from the address when the
+		// form has none, so this reads the same two places in the same order.
+		// Any other order would send an unknown account to a different screen
+		// than a known one, which tells the two apart.
 		// Sanitized before the filter. wp_safe_redirect() still refuses another
 		// host the way core does for a known account, so both answers match.
-		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pre-auth form with no nonce, the same read as core's wp-login.php.
+		$redirect_to = (string) filter_input(
+			filter_has_var( INPUT_POST, 'redirect_to' ) ? INPUT_POST : INPUT_GET,
+			'redirect_to',
+			FILTER_CALLBACK,
+			array(
+				'options' => 'esc_url_raw',
+				'flags'   => FILTER_REQUIRE_SCALAR,
+			)
+		);
 		if ( '' === $redirect_to ) {
 			$redirect_to = add_query_arg( 'checkemail', 'confirm', wp_login_url() );
 		}
@@ -847,7 +863,7 @@ class Perdita_Security {
 	 * @return string
 	 */
 	public function unlock_login_message( $message ) {
-		$state = isset( $_GET['perdita_unlock'] ) ? sanitize_key( wp_unslash( $_GET['perdita_unlock'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice.
+		$state = sanitize_key( Perdita_Core::query_text( 'perdita_unlock' ) );
 		$texts = array(
 			'sent'    => __( 'If that username or email belongs to an administrator, Perdita sent a link to lift the lockout. Use it within 15 minutes.', 'perdita-core' ),
 			'done'    => __( 'Perdita lifted the lockout on your address, so you can log in.', 'perdita-core' ),
@@ -857,7 +873,8 @@ class Perdita_Security {
 			$message .= '<p class="message">' . esc_html( $texts[ $state ] ) . '</p>';
 		}
 
-		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display check.
+		// wp-login.php keeps the screen it's showing in this global.
+		$action = isset( $GLOBALS['action'] ) && is_string( $GLOBALS['action'] ) ? sanitize_key( $GLOBALS['action'] ) : '';
 		$ip     = $this->client_ip();
 		if ( ( '' === $action || 'login' === $action ) && '' !== $ip && ! $this->is_allowlisted( $ip ) && $this->locked_until( $ip ) ) {
 			$message .= '<form method="post" action="' . esc_url( add_query_arg( 'action', 'perdita_unlock', wp_login_url() ) ) . '" class="perdita-unlock" style="margin:0 0 16px;padding:16px;background:#fff;border:1px solid #c3c4c7;box-shadow:0 1px 3px rgba(0,0,0,.04)">';
@@ -1144,8 +1161,11 @@ class Perdita_Security {
 		if ( ! $keys ) {
 			return $this->turnstile_memo = $memo;
 		}
-		$token = isset( $_POST['cf-turnstile-response'] ) ? sanitize_text_field( wp_unslash( $_POST['cf-turnstile-response'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- pre-auth form, no nonce exists yet.
-		if ( '' === $token ) {
+		// Cloudflare's token is this form's one-time check. Nobody is signed in yet.
+		if ( null === $this->turnstile_token ) {
+			$this->turnstile_token = Perdita_Core::query_text( 'cf-turnstile-response', INPUT_POST );
+		}
+		if ( '' === $this->turnstile_token ) {
 			return $this->turnstile_memo = __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
 		$resp = wp_remote_post(
@@ -1154,7 +1174,7 @@ class Perdita_Security {
 				'timeout' => 10,
 				'body'    => array(
 					'secret'   => $keys[1],
-					'response' => $token,
+					'response' => $this->turnstile_token,
 					'remoteip' => $this->client_ip(),
 				),
 			)

@@ -2024,35 +2024,13 @@ class Perdita_MCP_OAuth {
 	 * @return string|false The lock's option name (pass it to release_lock()), or false if it could not be taken in time.
 	 */
 	private static function acquire_lock( $option, $wait = null ) {
-		global $wpdb;
-
 		$lock     = $option . '_lock';
 		$deadline = microtime( true ) + ( null === $wait ? self::LOCK_WAIT_SECONDS : (float) $wait );
 
 		while ( true ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- INSERT IGNORE against the UNIQUE key is the atomic test-and-set; the options API has no equivalent.
-			$taken = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO `{$wpdb->options}` (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'off')", $lock, (string) time() ) );
-			if ( $taken ) {
+			if ( Perdita_Core::take_lock( $lock, self::LOCK_STALE_SECONDS ) ) {
 				return $lock;
 			}
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the row is read for its age and must never come from a cache.
-			$held_since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$wpdb->options}` WHERE option_name = %s", $lock ) );
-			if ( $held_since > 0 && ( time() - $held_since ) > self::LOCK_STALE_SECONDS ) {
-				// Delete only that exact stale row (matched on its value),
-				// so a live lock taken between the two queries is never
-				// stolen, then go straight back to the insert.
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
-				$wpdb->delete(
-					$wpdb->options,
-					array(
-						'option_name'  => $lock,
-						'option_value' => (string) $held_since,
-					)
-				);
-				continue;
-			}
-
 			if ( microtime( true ) >= $deadline ) {
 				return false;
 			}
@@ -2069,9 +2047,7 @@ class Perdita_MCP_OAuth {
 	 * @param string $lock The option name acquire_lock() returned.
 	 */
 	private static function release_lock( $lock ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see acquire_lock().
-		$wpdb->delete( $wpdb->options, array( 'option_name' => $lock ) );
+		Perdita_Core::drop_lock( $lock );
 	}
 
 	/* ==========================================================
