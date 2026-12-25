@@ -1,8 +1,8 @@
-* The plugin writes no PHP file. The firewall and the page cache run from the plugin's own folder.
+* The plugin creates no PHP file. The firewall and the page cache run from the plugin's own folder.
 * The plugin never edits wp-config.php.
 * The browser cache rules in .htaccess go away when you turn the setting, the module, or the plugin off.
 * Perdita encrypts your saved passwords and keys with a random key of its own.
-* Every file the plugin saves goes in uploads/perdita-core/.
+* The plugin keeps its files in uploads/perdita-core/.
 * Deleting the plugin also clears its cache files, firewall log, and scheduled events.
 * AI apps can't register themselves until you allow it.
 * Analytics is opt-in only.

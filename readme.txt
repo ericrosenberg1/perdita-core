@@ -119,7 +119,7 @@ Perdita Core encrypts the keys, secrets, and passwords you enter with a random k
 == Changelog ==
 
 = 0.19.44-beta =
-* Security: Perdita Core writes no PHP file. The firewall and the page cache run from the plugin's own folder. With Perdita Pro, you keep the early firewall and the early page cache, and Perdita Pro moves your files on the first page load after the update.
+* Security: Perdita Core creates no PHP file. The firewall and the page cache run from the plugin's own folder. With Perdita Pro, you keep the early firewall and the early page cache, and Perdita Pro moves your files on the first page load after the update.
 * Security: without Perdita Pro, the update takes out the old firewall loader, the old cache drop-in, and their folders. The firewall runs once WordPress loads your plugins, and it keeps its log in your database.
 * Security: the firewall reads no WordPress sign-in cookie. In block mode, it checks a signed-in visitor on init, by capability.
 * Security: Perdita encrypts your saved passwords and keys with a random key of its own, and saves the old ones again with that key. Set PERDITA_SECRET_KEY in wp-config.php to keep the key out of your database.
