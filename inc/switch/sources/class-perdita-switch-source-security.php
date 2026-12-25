@@ -335,7 +335,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	}
 
 	/**
-	 * A row for a setting Perdita Core has no match for.
+	 * A row for a setting Perdita doesn't import.
 	 *
 	 * @param string $what    blocklist, country, 2fa, rules, login_url, audit, rate, usernames, breach, or alerts.
 	 * @param string $setting Setting name in the other plugin.
@@ -343,16 +343,16 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 */
 	protected function unmatched_row( $what, $setting, $found ) {
 		$why = array(
-			'blocklist' => __( 'Perdita Core has no IP block list.', 'perdita-core' ),
-			'country'   => __( 'Perdita Core doesn\'t block countries.', 'perdita-core' ),
-			'2fa'       => __( 'Perdita Core has no two-factor login.', 'perdita-core' ),
-			'rules'     => __( 'Perdita Core has no custom firewall rules.', 'perdita-core' ),
-			'login_url' => __( 'Perdita Core doesn\'t hide the login URL.', 'perdita-core' ),
-			'audit'     => __( 'Perdita Core keeps no audit log.', 'perdita-core' ),
-			'rate'      => __( 'Perdita Core doesn\'t limit requests per minute.', 'perdita-core' ),
-			'usernames' => __( 'Perdita Core doesn\'t block usernames you list.', 'perdita-core' ),
-			'breach'    => __( 'Perdita Core doesn\'t check for breached passwords.', 'perdita-core' ),
-			'alerts'    => __( 'Perdita Core sends no security email alerts.', 'perdita-core' ),
+			'blocklist' => __( 'Perdita doesn\'t import IP block lists.', 'perdita-core' ),
+			'country'   => __( 'Perdita doesn\'t import country blocks.', 'perdita-core' ),
+			'2fa'       => __( 'Perdita doesn\'t import two-factor login.', 'perdita-core' ),
+			'rules'     => __( 'Perdita doesn\'t import custom firewall rules.', 'perdita-core' ),
+			'login_url' => __( 'Perdita doesn\'t import a hidden login URL.', 'perdita-core' ),
+			'audit'     => __( 'Perdita doesn\'t import the audit log.', 'perdita-core' ),
+			'rate'      => __( 'Perdita doesn\'t import request limits.', 'perdita-core' ),
+			'usernames' => __( 'Perdita doesn\'t import blocked usernames.', 'perdita-core' ),
+			'breach'    => __( 'Perdita doesn\'t import breached password checks.', 'perdita-core' ),
+			'alerts'    => __( 'Perdita doesn\'t import email alerts.', 'perdita-core' ),
 		);
 		// wporg-strip:start
 		if ( self::self_hosted() ) {

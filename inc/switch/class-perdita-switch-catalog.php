@@ -39,9 +39,8 @@ class Perdita_Switch_Catalog {
 	}
 
 	/**
-	 * Add-ons that need a source plugin and stop working without it. When
-	 * the screen deactivates the plugin, it deactivates the add-on too, and
-	 * Reactivate turns both back on.
+	 * Add-ons that need a source plugin and stop working without it, so the
+	 * card can name them beside the plugin.
 	 *
 	 * @param string $basename The source plugin's basename.
 	 * @return array add-on basename => name.
@@ -55,7 +54,7 @@ class Perdita_Switch_Catalog {
 		);
 		$list = isset( $all[ (string) $basename ] ) ? $all[ (string) $basename ] : array();
 		/**
-		 * Filters the add-ons the Switch screen deactivates with a plugin.
+		 * Filters the add-ons the Switch screen names beside a plugin.
 		 *
 		 * @param array  $list     add-on basename => name.
 		 * @param string $basename The source plugin's basename.

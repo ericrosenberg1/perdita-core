@@ -47,7 +47,7 @@ class Perdita_MCP_Admin {
 	const ACTION_REVOKE   = 'perdita_mcp_revoke_key';
 
 	/**
-	 * admin-post action for revoking one connected OAuth app (Phase 2).
+	 * admin-post action for revoking one connected OAuth app.
 	 * Nonce is per-client_id (see render_connected_apps()), so a stray
 	 * cross-site request forged against one client's revoke button can never
 	 * be replayed to revoke a different client this same admin has open in
@@ -431,7 +431,7 @@ class Perdita_MCP_Admin {
 	}
 
 	/**
-	 * Revoke one connected OAuth app (Phase 2) for the CURRENT user. Gated on
+	 * Revoke one connected OAuth app for the CURRENT user. Gated on
 	 * being logged in, not on manage_options: a connection is created by
 	 * whichever WP user authorized it through the /authorize consent screen
 	 * (which itself only requires is_user_logged_in(), see
@@ -541,6 +541,6 @@ class Perdita_MCP_Admin {
 			echo ' <a class="button button-small button-link-delete" style="margin-left:8px;" href="' . esc_url( $revoke_url ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( __( 'Revoke this app\'s access? It will stop working immediately.', 'perdita-core' ) ) ) . ');" aria-label="' . esc_attr( $revoke_label ) . '">' . esc_html__( 'Revoke', 'perdita-core' ) . '</a>';
 			echo '</td></tr>';
 		}
-		echo '</table>';
+		echo '</tbody></table>';
 	}
 }

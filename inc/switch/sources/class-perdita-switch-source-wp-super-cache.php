@@ -54,9 +54,11 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 		return is_file( self::config_path() );
 	}
 
+	// wporg-strip:start
 	public function reactivate_note() {
 		return __( 'WP Super Cache turned off its own cache when you deactivated the plugin, so switch caching back on under Settings, WP Super Cache.', 'perdita-core' );
 	}
+	// wporg-strip:end
 
 	public function plan() {
 		$this->begin();

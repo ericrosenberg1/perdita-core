@@ -1,6 +1,6 @@
 <?php
 /**
- * Subscriptions module: a slim, real double opt-in email subscription system.
+ * Subscriptions module: a small double opt-in email subscription system.
  *
  * A visitor submits an email through the [perdita_subscribe] shortcode, gets a
  * confirmation email with a one-click link, and once confirmed is notified by
@@ -368,7 +368,7 @@ class Perdita_Subscriptions {
 			return $generic_ok;
 		}
 
-		$nonce = $req->get_param( 'perdita_subscribe_nonce' );
+		$nonce = sanitize_text_field( $req->get_param( 'perdita_subscribe_nonce' ) );
 		if ( ! $nonce || ! wp_verify_nonce( $nonce, self::NONCE_ACTION ) ) {
 			return new WP_REST_Response(
 				array(
@@ -812,10 +812,14 @@ class Perdita_Subscriptions {
 	 * confirmation instead of an error.
 	 */
 	public function maybe_handle_unsubscribe() {
-		// phpcs:disable WordPress.Security.NonceVerification -- token-authenticated unsubscribe, see docblock.
+		$nonce  = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		$posted = isset( $_POST['perdita_unsubscribe'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unsubscribe'] ) ) : '';
 		$asked  = isset( $_GET['perdita_unsubscribe'] ) ? sanitize_text_field( wp_unslash( $_GET['perdita_unsubscribe'] ) ) : '';
-		// phpcs:enable
+		if ( '' !== $posted && ! wp_verify_nonce( $nonce, 'perdita_unsubscribe' ) ) {
+			// An old or missing nonce gets the confirm page again.
+			$asked  = $posted;
+			$posted = '';
+		}
 
 		$token = '' !== $posted ? $posted : $asked;
 		if ( '' === $token ) {
@@ -854,13 +858,30 @@ class Perdita_Subscriptions {
 		nocache_headers();
 
 		$form = '<form method="post" action="' . esc_url( home_url( '/' ) ) . '">'
+			. '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( 'perdita_unsubscribe' ) ) . '" />'
 			. '<input type="hidden" name="perdita_unsubscribe" value="' . esc_attr( $token ) . '" />'
 			. '<p><button type="submit">' . esc_html__( 'Yes, unsubscribe me', 'perdita-core' ) . '</button></p>'
 			. '</form>'
 			. '<p><a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'No, keep my subscription', 'perdita-core' ) . '</a></p>';
 
 		wp_die(
-			'<p>' . esc_html__( 'Confirm that you want to stop receiving emails from this list.', 'perdita-core' ) . '</p>' . $form, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- assembled from escaped parts just above.
+			wp_kses(
+				'<p>' . esc_html__( 'Confirm that you want to stop receiving emails from this list.', 'perdita-core' ) . '</p>' . $form,
+				array(
+					'p'      => array(),
+					'a'      => array( 'href' => true ),
+					'button' => array( 'type' => true ),
+					'form'   => array(
+						'method' => true,
+						'action' => true,
+					),
+					'input'  => array(
+						'type'  => true,
+						'name'  => true,
+						'value' => true,
+					),
+				)
+			),
 			esc_html__( 'Unsubscribe', 'perdita-core' ),
 			array( 'response' => 200 )
 		);

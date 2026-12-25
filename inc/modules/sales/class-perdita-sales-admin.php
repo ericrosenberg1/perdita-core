@@ -406,7 +406,9 @@ class Perdita_Sales_Admin {
 			echo '<td class="perdita-num" data-label="' . esc_attr__( 'Date', 'perdita-core' ) . '">' . esc_html( $created ) . '</td>';
 			echo '<td class="perdita-break" data-label="' . esc_attr__( 'Email', 'perdita-core' ) . '">' . esc_html( $email ) . '</td>';
 			echo '<td class="perdita-num" data-label="' . esc_attr__( 'Total', 'perdita-core' ) . '">' . esc_html( $this->main->format_money( $total, $currency ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Status', 'perdita-core' ) . '">' . $this->status_badge( $status ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- status_badge returns pre-escaped, kses-safe markup.
+			echo '<td data-label="' . esc_attr__( 'Status', 'perdita-core' ) . '">';
+			$this->status_badge( $status );
+			echo '</td>';
 			echo '</tr>';
 		}
 		wp_reset_postdata();
@@ -415,10 +417,9 @@ class Perdita_Sales_Admin {
 	}
 
 	/**
-	 * A colored status label. Returns kses-safe markup.
+	 * Print a colored status label.
 	 *
 	 * @param string $status Order status.
-	 * @return string
 	 */
 	private function status_badge( $status ) {
 		$map = array(
@@ -426,8 +427,7 @@ class Perdita_Sales_Admin {
 			'pending' => array( __( 'Pending', 'perdita-core' ), '#8a4d00' ),
 		);
 		$def   = isset( $map[ $status ] ) ? $map[ $status ] : array( ucfirst( $status ), '#50575e' );
-		$badge = '<span style="color:' . esc_attr( $def[1] ) . ';">' . esc_html( $def[0] ) . '</span>';
-		return wp_kses( $badge, array( 'span' => array( 'style' => array() ) ) );
+		echo '<span style="color:' . esc_attr( $def[1] ) . ';">' . esc_html( $def[0] ) . '</span>';
 	}
 
 	/**
@@ -467,7 +467,9 @@ class Perdita_Sales_Admin {
 
 		echo '<table class="form-table" role="presentation">';
 		echo '<tr><th>' . esc_html__( 'Date', 'perdita-core' ) . '</th><td>' . esc_html( $created ) . '</td></tr>';
-		echo '<tr><th>' . esc_html__( 'Status', 'perdita-core' ) . '</th><td>' . $this->status_badge( $status ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- kses-safe.
+		echo '<tr><th>' . esc_html__( 'Status', 'perdita-core' ) . '</th><td>';
+		$this->status_badge( $status );
+		echo '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Email', 'perdita-core' ) . '</th><td>' . esc_html( $email ) . '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Gateway reference', 'perdita-core' ) . '</th><td>' . esc_html( $ref ) . '</td></tr>';
 		echo '</table>';
@@ -575,12 +577,6 @@ class Perdita_Sales_Admin {
 		echo '<p class="description">' . esc_html__( 'A single flat rate applied to the order subtotal plus shipping. Leave at 0 for none.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
-		// Publishable key (plain).
-		echo '<tr><th scope="row"><label for="perdita-sales-pub">' . esc_html__( 'Stripe publishable key', 'perdita-core' ) . '</label></th><td>';
-		echo '<input type="text" id="perdita-sales-pub" name="publishable_key" value="' . esc_attr( $s['publishable_key'] ) . '" class="regular-text" placeholder="pk_live_..." autocomplete="off" />';
-		echo '<p class="description">' . esc_html__( 'This key is public and safe to store as-is.', 'perdita-core' ) . '</p>';
-		echo '</td></tr>';
-
 		// Secret key (encrypted).
 		echo '<tr><th scope="row"><label for="perdita-sales-secret">' . esc_html__( 'Stripe secret key', 'perdita-core' ) . '</label></th><td>';
 		$secret_placeholder = $has_secret ? esc_attr__( 'saved (leave blank to keep)', 'perdita-core' ) : '';
@@ -680,7 +676,6 @@ class Perdita_Sales_Admin {
 
 		$new = array(
 			'currency'        => $currency,
-			'publishable_key' => isset( $_POST['publishable_key'] ) ? sanitize_text_field( wp_unslash( $_POST['publishable_key'] ) ) : '',
 			'secret_key'      => $current['secret_key'],     // Keep unless changed below.
 			'webhook_secret'  => $current['webhook_secret'], // Keep unless changed below.
 			'tax_rate'        => round( $tax, 2 ),

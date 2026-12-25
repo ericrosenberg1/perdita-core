@@ -1,7 +1,7 @@
 <?php
 /**
  * Switch to Perdita: the source registry, import with a snapshot and undo,
- * deactivate and reactivate, and the resumable meta batch.
+ * and the resumable meta batch.
  *
  * Sources register through the `perdita_switch_sources` filter (see
  * class-perdita-switch-source.php for the contract). Everything here is
@@ -9,9 +9,8 @@
  * the owner to the Plugins screen to turn it off or back on.
  *
  * Stored state:
- *   option perdita_switch_state      id => imported, skipped, deactivated,
- *                                    reactivated, undone (unix times) and the
- *                                    last import's counts.
+ *   option perdita_switch_state      id => imported, skipped, undone (unix
+ *                                    times) and the last import's counts.
  *   option perdita_switch_snapshots  id => the Perdita options an import
  *                                    changed, as they were before it, and the
  *                                    module's on/off state.
@@ -158,8 +157,10 @@ class Perdita_Switch {
 			array(
 				'imported'    => 0,
 				'skipped'     => 0,
+				// wporg-strip:start
 				'deactivated' => 0,
 				'reactivated' => 0,
+				// wporg-strip:end
 				'undone'      => 0,
 				'counts'      => array(),
 			),
@@ -477,11 +478,12 @@ class Perdita_Switch {
 		return $out;
 	}
 
-	/* ---------- deactivate, reactivate ---------- */
+	/* ---------- the Plugins screen step ---------- */
 
 	/**
-	 * Whether Deactivate may be offered: the plugin is active, the owner
-	 * imported or chose to skip, and the source allows it.
+	 * Whether the card should send the owner to the Plugins screen: the
+	 * plugin is active, the owner imported or chose to skip, and the source
+	 * allows it.
 	 *
 	 * @param string $id Source id.
 	 * @return true|string
@@ -503,56 +505,27 @@ class Perdita_Switch {
 		return true === $can ? true : (string) $can;
 	}
 
+	// wporg-strip:start
 	/**
-	 * Answer a request to deactivate the source plugin: with where the owner
-	 * deactivates it.
+	 * Deactivate the source plugin.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
 	public static function deactivate( $id ) {
-		// wporg-strip:start
-		if ( ! Perdita_Core::is_directory_build() ) {
-			return self::deactivate_now( $id );
-		}
-		// wporg-strip:end
-		return self::plugins_screen_answer( $id );
+		return self::deactivate_now( $id );
 	}
 
 	/**
-	 * Answer a request to turn the source plugin back on: with where the
-	 * owner activates it.
+	 * Turn the source plugin back on.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
 	public static function reactivate( $id ) {
-		// wporg-strip:start
-		if ( ! Perdita_Core::is_directory_build() ) {
-			return self::reactivate_now( $id );
-		}
-		// wporg-strip:end
-		return self::plugins_screen_answer( $id );
+		return self::reactivate_now( $id );
 	}
-
-	/**
-	 * The answer to a deactivate or reactivate request:
-	 * Perdita changes no plugin's activation, so the owner does it on the
-	 * Plugins screen.
-	 *
-	 * @param string $id Source id.
-	 * @return array ok (always false), message.
-	 */
-	private static function plugins_screen_answer( $id ) {
-		$source = self::get( $id );
-		return array(
-			'ok'      => false,
-			'message' => $source
-				/* translators: %s: plugin name. */
-				? sprintf( __( 'Perdita Core doesn\'t turn other plugins on or off. Use the Plugins screen to deactivate or activate %s.', 'perdita-core' ), $source->label() )
-				: __( 'You can\'t switch from that plugin.', 'perdita-core' ),
-		);
-	}
+	// wporg-strip:end
 
 	/**
 	 * The Plugins screen, searched for the source plugin, so the owner finds

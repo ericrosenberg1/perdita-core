@@ -483,9 +483,6 @@ if ( ! file_exists( $__wd_stub_dir ) ) {
 	update_option( Perdita_Switch::STATE, array( 'wp-super-cache' => array( 'skipped' => time() ) ), false );
 	wp_set_current_user( 1 );
 
-	$__wd_ans = Perdita_Switch::deactivate( 'wp-super-cache' );
-	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && empty( $__wd_ans['ok'] ) && false !== strpos( (string) $__wd_ans['message'], 'Plugins screen' ), 'wporg: Switch deactivate leaves the plugin active and points to the Plugins screen' );
-
 	$__wd_ui = new Perdita_Switch_Admin();
 	ob_start();
 	$__wd_ui->page();

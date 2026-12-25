@@ -1,7 +1,7 @@
 <?php
 /**
  * Per-term SEO title and description. Registered as term meta on every
- * public taxonomy (REST-visible, so the block editor and Pro can write it),
+ * public taxonomy (REST-visible, so the block editor can write it),
  * edited on the add and edit term screens, and read by Perdita_SEO ahead of
  * the taxonomy template.
  *

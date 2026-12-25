@@ -99,7 +99,7 @@ class Perdita_Section {
 			$key   = 'perdita_sec_' . get_current_user_id();
 			$count = (int) get_transient( $key );
 			if ( $count >= $max ) {
-				return new WP_REST_Response( array( 'error' => __( 'You have reached the hourly limit for AI sections. Please try again later.', 'perdita-core' ) ), 429 );
+				return new WP_REST_Response( array( 'error' => __( 'Perdita paused AI sections for up to an hour, so a run of requests can\'t run up your AI provider bill. Change the number with the perdita_section_rate_limit filter.', 'perdita-core' ) ), 429 );
 			}
 			set_transient( $key, $count + 1, HOUR_IN_SECONDS );
 		}
@@ -151,8 +151,7 @@ class Perdita_Section {
 	 * block) and anything not explicitly listed.
 	 *
 	 * Public static (not private) so a companion plugin extending this
-	 * feature (e.g. Perdita Pro's edit-existing-section and whole-page-
-	 * from-a-brief modes) can validate AI-returned markup through the
+	 * feature can validate AI-returned markup through the
 	 * exact same allow-list rather than duplicating it.
 	 *
 	 * @param array $blocks Parsed blocks (parse_blocks() output).
@@ -225,8 +224,8 @@ class Perdita_Section {
 	 * in the Customizer. The sidebar depends on wp-edit-post, which pulls in
 	 * the wp-editor script, and WordPress logs a doing_it_wrong notice when
 	 * that loads beside the widgets editor. The sidebar has nothing to attach
-	 * to there anyway. Public static so Perdita Pro's section builder and the
-	 * smoke suite share the same test.
+	 * to there anyway. Public static so other code can share
+	 * the same test.
 	 *
 	 * @return bool
 	 */

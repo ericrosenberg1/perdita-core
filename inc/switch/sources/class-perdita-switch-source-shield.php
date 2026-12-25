@@ -151,7 +151,7 @@ class Perdita_Switch_Source_Shield extends Perdita_Switch_Security_Source {
 			$this->unsupported( __( 'Firewall exclusions', 'perdita-core' ), $o['page_params_whitelist'], __( 'You add exclusions in Perdita\'s firewall log with the Allow button.', 'perdita-core' ) );
 		}
 
-		// Settings Perdita Core has no match for.
+		// Settings Perdita doesn't import.
 		$block = self::ip_rules( 'MB' );
 		if ( $block ) {
 			$this->unmatched_row( 'blocklist', __( 'Manual IP block rules', 'perdita-core' ), count( $block ) );

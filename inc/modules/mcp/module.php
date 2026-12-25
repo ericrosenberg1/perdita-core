@@ -15,7 +15,7 @@
  * here would mean the endpoint 404s (route never registered) even after an
  * admin enables the module, which would be a confusing, silent failure.
  *
- * 'front' is ALSO required, on top of 'admin' and 'rest', as of the Phase 2
+ * 'front' is ALSO required, on top of 'admin' and 'rest', because of the
  * OAuth authorization server (class-perdita-mcp-oauth.php): the two
  * .well-known metadata documents (RFC8414/RFC9728) and the interactive
  * /authorize consent screen are not REST routes at all (register_rest_route()
@@ -27,7 +27,7 @@
  * RPC endpoint itself.
  *
  * Off by default: this exposes a content-editing surface to the public
- * internet (gated by a bearer token or, as of Phase 2, an OAuth-issued
+ * internet (gated by a bearer token or an OAuth-issued
  * token), so it is opt-in rather than a default a site owner has to notice
  * and turn off.
  *

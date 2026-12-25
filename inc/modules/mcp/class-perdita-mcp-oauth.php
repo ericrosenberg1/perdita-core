@@ -58,7 +58,7 @@
  *      authorization_code exchange (with PKCE verification and RFC8707
  *      resource/audience binding) and refresh_token rotation.
  *
- *   5. Validation: hooks Phase 1's `perdita_mcp_validate_oauth_token` filter
+ *   5. Validation: hooks the MCP server's `perdita_mcp_validate_oauth_token` filter
  *      (declared and documented in class-perdita-mcp.php) so
  *      Perdita_MCP::authenticate() can resolve an OAuth access token to a WP
  *      user id without that file changing at all.
@@ -73,7 +73,7 @@
  * to run on a normal front-end request, which is the 'front' module context,
  * not 'rest'. See module.php's updated `contexts` array and the "rewrite
  * rule" section below for how this is wired so it never silently 404s, the
- * exact bug Phase 1 hit once already with REST-only context timing.
+ * exact bug the MCP server hit once already with REST-only context timing.
  *
  * STORAGE: everything (registered clients, authorization codes, access
  * tokens, refresh tokens) lives in a single wp_options row
@@ -246,7 +246,7 @@ class Perdita_MCP_OAuth {
 	/**
 	 * Constructor. Registers the REST routes (registration + token
 	 * endpoints), the rewrite rule + template_redirect handler (well-known
-	 * documents + the /authorize page), and hooks into Phase 1's token
+	 * documents + the /authorize page), and hooks into the MCP server's token
 	 * validation extension point.
 	 *
 	 * @param Perdita $core Core.
@@ -259,7 +259,7 @@ class Perdita_MCP_OAuth {
 		add_filter( 'query_vars', array( $this, 'add_query_vars' ) );
 		add_action( 'template_redirect', array( $this, 'maybe_handle_front_request' ) );
 
-		// Phase 1's extension point (class-perdita-mcp.php authenticate()):
+		// The MCP server's extension point (class-perdita-mcp.php authenticate()):
 		// hooked from here, not by editing that file, so the API key path stays
 		// fully self-contained and this addition is purely additive.
 		add_filter( 'perdita_mcp_validate_oauth_token', array( $this, 'validate_token' ), 10, 2 );
@@ -326,7 +326,7 @@ class Perdita_MCP_OAuth {
 		// REST base) since the MCP endpoint's path is fixed
 		// (Perdita_MCP::NS . '/mcp'), not configurable per site.
 		add_rewrite_rule(
-			'^\.well-known/oauth-protected-resource/wp-json/' . preg_quote( Perdita_MCP::NS, '/' ) . '/mcp/?$',
+			'^\.well-known/oauth-protected-resource/' . preg_quote( trim( rest_get_url_prefix(), '/' ) . '/' . Perdita_MCP::NS, '/' ) . '/mcp/?$',
 			'index.php?' . self::QUERY_VAR . '=protected-resource-mcp',
 			'top'
 		);
@@ -920,7 +920,7 @@ class Perdita_MCP_OAuth {
 
 	/**
 	 * Render the consent screen: names the requesting client, states plainly
-	 * what it would be able to do (reusing Phase 1's own tool list/
+	 * what it would be able to do (reusing the MCP server's own tool list/
 	 * description, per the task requirement to not invent new copy), and
 	 * offers real Allow/Deny buttons, each a POST with its own nonce.
 	 *
@@ -1689,7 +1689,7 @@ class Perdita_MCP_OAuth {
 	}
 
 	/* ==========================================================
-	 * Phase 1 integration: perdita_mcp_validate_oauth_token
+	 * MCP server integration: perdita_mcp_validate_oauth_token
 	 * ========================================================== */
 
 	/**

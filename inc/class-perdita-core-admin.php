@@ -3,7 +3,7 @@
  * The "Perdita" top-level admin menu and its Dashboard screen.
  *
  * The menu slug is 'perdita' and has to stay that way. Every module admin
- * screen in inc/modules/*, and all twelve of Perdita Pro's, attach themselves
+ * screen in inc/modules/*, and any screen an add-on brings, attaches itself
  * with add_submenu_page( 'perdita', ... ). Renaming the slug orphans every one
  * of them.
  *
@@ -48,16 +48,14 @@ class Perdita_Core_Admin {
 		Perdita_Core_Admin_UI::boot();
 
 		// Priority 9, deliberately BEFORE the default 10. Every module admin
-		// screen here and in Perdita Pro registers with add_submenu_page(
+		// screen registers with add_submenu_page(
 		// 'perdita', ... ) at the default priority, and WordPress derives a
 		// submenu's hook name from $admin_page_hooks['perdita'], which only
 		// exists once add_menu_page() has actually run. A submenu registered
 		// before its parent gets the hook name 'admin_page_<slug>', while
 		// user_can_access_admin_page() later recomputes it as
 		// 'perdita_page_<slug>'; the two disagree and WordPress answers the
-		// screen with "Sorry, you are not allowed to access this page". Pro's
-		// license screen carries the same note from the other direction (it
-		// uses priority 20 to land after this one).
+		// screen with "Sorry, you are not allowed to access this page".
 		add_action( 'admin_menu', array( $this, 'menu' ), 9 );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'save_modules' ) );
 	}
@@ -124,8 +122,10 @@ class Perdita_Core_Admin {
 	 * @return bool
 	 */
 	public static function can_toggle( $id ) {
-		$restricted = array( 'security', 'security-pro', 'backups', 'backups-pro', 'mcp', 'smtp', 'smtp-pro' );
-		return ! in_array( (string) $id, $restricted, true ) || current_user_can( 'manage_options' );
+		$restricted = array( 'security', 'backups', 'mcp', 'smtp' );
+		// An add-on's module that extends one of these carries the same id
+		// with a suffix, such as security-extra.
+		return ! in_array( strtok( (string) $id, '-' ), $restricted, true ) || current_user_can( 'manage_options' );
 	}
 
 	/**

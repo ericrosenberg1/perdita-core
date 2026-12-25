@@ -646,7 +646,7 @@ class Perdita_Analytics {
 		 *
 		 * @param string $message Consent banner message.
 		 */
-		return (string) apply_filters( 'scm_consent_message', $message );
+		return (string) apply_filters( 'scm_consent_message', $message ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simple Consent Manager's own filter, so a site keeps its wording.
 	}
 
 	/**
@@ -666,10 +666,14 @@ class Perdita_Analytics {
 		// Escaped first, so a URL esc_url() refuses (javascript:, say) drops
 		// the link instead of printing an empty href.
 		$privacy = esc_url( self::privacy_url() );
-		$link    = '' === $privacy ? '' : ' <a class="perdita-consent-banner__link" href="' . $privacy . '">' . esc_html__( 'Privacy Policy', 'perdita-core' ) . '</a>';
 		?>
 <div id="perdita-consent-banner" class="perdita-consent-banner" role="region" aria-label="<?php esc_attr_e( 'Cookie consent', 'perdita-core' ); ?>" hidden>
-	<p class="perdita-consent-banner__message"><?php echo esc_html( $message ) . $link; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $link is built from esc_url() and esc_html__() above. ?></p>
+	<p class="perdita-consent-banner__message"><?php
+	echo esc_html( $message );
+	if ( '' !== $privacy ) {
+		echo ' <a class="perdita-consent-banner__link" href="' . esc_url( $privacy ) . '">' . esc_html__( 'Privacy Policy', 'perdita-core' ) . '</a>';
+	}
+	?></p>
 	<div class="perdita-consent-banner__actions">
 		<button type="button" class="perdita-consent-banner__btn perdita-consent-banner__btn--decline" data-perdita-consent="denied"><?php echo esc_html( $settings['decline_label'] ); ?></button>
 		<button type="button" class="perdita-consent-banner__btn perdita-consent-banner__btn--accept" data-perdita-consent="granted"><?php echo esc_html( $settings['accept_label'] ); ?></button>

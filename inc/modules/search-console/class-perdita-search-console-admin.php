@@ -216,8 +216,8 @@ class Perdita_Search_Console_Admin {
 				<tr>
 					<th scope="row"><label for="perdita-sc-client-secret"><?php esc_html_e( 'Google OAuth Client Secret', 'perdita-core' ); ?></label></th>
 					<td>
-						<?php $secret_placeholder = $has_secret ? esc_attr__( 'saved (leave blank to keep)', 'perdita-core' ) : ''; ?>
-						<input type="password" id="perdita-sc-client-secret" class="large-text code" name="client_secret" value="" autocomplete="new-password" placeholder="<?php echo $secret_placeholder; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped above. ?>" />
+						<?php $secret_placeholder = $has_secret ? __( 'saved (leave blank to keep)', 'perdita-core' ) : ''; ?>
+						<input type="password" id="perdita-sc-client-secret" class="large-text code" name="client_secret" value="" autocomplete="new-password" placeholder="<?php echo esc_attr( $secret_placeholder ); ?>" />
 						<?php if ( $has_secret ) : ?>
 							<label style="display:block; margin-top:6px;">
 								<input type="checkbox" name="remove_secret" value="1" />

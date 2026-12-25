@@ -3,7 +3,7 @@
  * Simple Consent Manager: its consent behavior and banner color. Perdita
  * Analytics adopts these once by itself (Perdita_Analytics::maybe_adopt_scm())
  * on a site that never chose a consent model, and this card shows the same
- * adoption and lets the owner run it, undo it, and deactivate SCM.
+ * adoption and lets the owner run it or undo it.
  *
  * @package Perdita_Core
  */

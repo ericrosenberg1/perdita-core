@@ -55,6 +55,7 @@ final class Perdita_Core {
 	const CRON_HOOKS = array(
 		'perdita_backups_run',            // Perdita_Backups::CRON_HOOK.
 		'perdita_subscriptions_send_batch', // Perdita_Subscriptions::CRON_HOOK.
+		'perdita_indexnow_submit',        // Perdita_IndexNow::CRON_HOOK, booked with arguments.
 		'perdita_switch_batch',           // Perdita_Switch::CRON.
 	);
 
@@ -77,7 +78,7 @@ final class Perdita_Core {
 	 *
 	 * This is the STORE, not the front-end renderer, matching what the
 	 * theme's perdita()->seo was: the seo module's boot closure builds
-	 * Perdita_SEO from it, and both this plugin's modules and Perdita Pro
+	 * Perdita_SEO from it, and both this plugin's modules and its add-on
 	 * call $core->seo->get() / ->image_url(), which are store methods.
 	 *
 	 * @var Perdita_SEO_Store
@@ -522,7 +523,7 @@ final class Perdita_Core {
 	 * perdita_settings['modules'][id] wins, and the older
 	 * perdita_settings['features']['seo'|'forms'] flags fill in for the two
 	 * built-ins on sites old enough to predate the module registry. The
-	 * theme's option is only read, never written or removed: another agent's
+	 * theme's option is only read, never written or removed: the
 	 * theme still owns it, and a site that rolls this plugin back has to find
 	 * its toggles where it left them.
 	 *
@@ -644,7 +645,7 @@ final class Perdita_Core {
 			return;
 		}
 		foreach ( self::CRON_HOOKS as $hook ) {
-			wp_clear_scheduled_hook( $hook );
+			wp_unschedule_hook( $hook );
 		}
 		self::remove_cache_dropin();
 		if ( class_exists( 'Perdita_Caching' ) && is_callable( array( 'Perdita_Caching', 'remove_litespeed' ) ) ) {
@@ -999,10 +1000,10 @@ final class Perdita_Core {
 		/**
 		 * Fires once per request, after this plugin's own free modules are
 		 * registered and discovered but before anything boots. A companion
-		 * plugin (Perdita Pro) hooks this to register its own additional
+		 * plugin hooks this to register its own additional
 		 * modules into this SAME registry via
 		 * $modules->register( $descriptor ), with 'path' pointing into the
-		 * plugin's own directory rather than inc/modules/. From here on a Pro
+		 * plugin's own directory rather than inc/modules/. From here on such a
 		 * module behaves exactly like a free folder module (Modules screen
 		 * listing, enable/disable toggle, activate() lifecycle, lazy
 		 * require/instantiate), with no changes needed to Perdita_Modules

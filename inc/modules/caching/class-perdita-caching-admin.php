@@ -825,7 +825,7 @@ class Perdita_Caching_Admin {
 						<th scope="row"><label for="perdita-cache-cdn-dirs"><?php esc_html_e( 'Included directories', 'perdita-core' ); ?></label></th>
 						<td>
 							<textarea id="perdita-cache-cdn-dirs" name="cdn_dirs" rows="3" class="large-text code"><?php echo esc_textarea( implode( "\n", (array) $s['cdn_dirs'] ) ); ?></textarea>
-							<p class="description"><?php esc_html_e( 'One directory per line. You get a CDN address for static files under these directories.', 'perdita-core' ); ?></p>
+							<p class="description"><?php esc_html_e( 'One directory per line. You get a CDN address for images, fonts, and media under these directories.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -1024,10 +1024,19 @@ class Perdita_Caching_Admin {
 				<p><?php esc_html_e( 'These settings fit most small WordPress sites. You save each guest page as a static file and serve that file on the next visit, which helps most on modest hosting. Perdita edits wp-config.php only when you click Add WP_CACHE to wp-config.php, and with the optional early-serve drop-in, visitors get only pages already in the cache.', 'perdita-core' ); ?></p>
 				<p class="description">
 					<?php
-					printf(
-						/* translators: %s: link to Perdita Pro. */
-						esc_html__( 'CSS and JavaScript minification and combining are part of %s.', 'perdita-core' ),
-						'<a href="' . esc_url( 'https://perdita.app' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Perdita Pro', 'perdita-core' ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- href and link text both escaped above.
+					echo wp_kses(
+						sprintf(
+							/* translators: %s: link to Perdita Pro. */
+							__( 'CSS and JavaScript minification and combining are part of %s, a paid add-on.', 'perdita-core' ),
+							'<a href="https://perdita.app" target="_blank" rel="noopener noreferrer">' . __( 'Perdita Pro', 'perdita-core' ) . '</a>'
+						),
+						array(
+							'a' => array(
+								'href'   => true,
+								'target' => true,
+								'rel'    => true,
+							),
+						)
 					);
 					?>
 				</p>

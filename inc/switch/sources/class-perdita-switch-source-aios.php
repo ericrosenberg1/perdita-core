@@ -166,7 +166,7 @@ class Perdita_Switch_Source_AIOS extends Perdita_Switch_Security_Source {
 		$fw_on = $content || $on( 'aiowps_enable_basic_firewall' ) || $on( 'aiowps_enable_6g_firewall' ) || ! empty( $cats );
 		$this->offer_firewall( __( 'Firewall settings', 'perdita-core' ), $fw_on, $cats );
 
-		// Settings Perdita Core has no match for.
+		// Settings Perdita doesn't import.
 		$blocked = array();
 		if ( $on( 'aiowps_enable_blacklisting' ) ) {
 			$blocked = self::items( isset( $c['aiowps_banned_ip_addresses'] ) ? $c['aiowps_banned_ip_addresses'] : '' );

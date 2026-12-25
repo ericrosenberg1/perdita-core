@@ -93,9 +93,9 @@ function perdita_core_boot() {
 		add_action( 'admin_notices', 'perdita_core_version_notice' );
 	}
 	/**
-	 * Fires once the plugin has booted against a compatible theme. Perdita
-	 * Pro keys its own dependency check on this (Perdita_Core::is_booted()),
-	 * not on the plugin file merely being loaded.
+	 * Fires once the plugin has booted against a compatible theme. An add-on
+	 * checks this (Perdita_Core::is_booted()), not whether the plugin file
+	 * is loaded.
 	 *
 	 * @param Perdita_Core $core The plugin instance.
 	 */
@@ -108,8 +108,7 @@ add_action( 'after_setup_theme', 'perdita_core_boot', 0 );
  * version. They release together, so a difference means one piece has been
  * updated and the others have not yet: normal for the hours between a
  * wordpress.org auto-update and the next plugin update check, wrong for any
- * longer. Not dismissible, because it stops being true only when the
- * versions match again.
+ * longer. Dismissing it hides it until one of the versions changes.
  *
  * This plugin owns the notice whenever it has booted. The theme shows its
  * own copy only when this plugin predates version_drift(), and Pro only
@@ -203,7 +202,7 @@ function perdita_core_render_version_notice( array $drift ) {
 			implode( ', ', $parts )
 		)
 	);
-	echo '</p><p>' . perdita_core_version_actions_html( $drift ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_url() and esc_html() in perdita_core_version_actions_html().
+	echo '</p><p>' . wp_kses_post( perdita_core_version_actions_html( $drift ) );
 	perdita_core_version_notice_dismiss_link( $drift );
 	echo '</p></div>';
 }

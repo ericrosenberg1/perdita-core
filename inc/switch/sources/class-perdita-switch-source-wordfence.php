@@ -129,7 +129,7 @@ class Perdita_Switch_Source_Wordfence extends Perdita_Switch_Security_Source {
 			$this->unsupported( __( 'Blocked URLs', 'perdita-core' ), self::items( $c['bannedURLs'] ), __( 'Perdita blocks common probes, not a list of URLs.', 'perdita-core' ) );
 		}
 
-		// Settings Perdita Core has no match for.
+		// Settings Perdita doesn't import.
 		foreach ( array( 'maxGlobalRequests', 'maxRequestsCrawlers', 'maxRequestsHumans', 'max404Crawlers', 'max404Humans' ) as $k ) {
 			if ( isset( $c[ $k ] ) && 'DISABLED' !== strtoupper( $c[ $k ] ) && '' !== $c[ $k ] ) {
 				$this->unmatched_row( 'rate', __( 'Rate limiting', 'perdita-core' ), $k . ' = ' . $c[ $k ] );

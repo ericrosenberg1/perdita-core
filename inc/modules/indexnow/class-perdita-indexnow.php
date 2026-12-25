@@ -43,7 +43,7 @@
  *
  * What it never submits: drafts, pending, private, or scheduled posts (only
  * a publish transition or a change away from publish counts), any post type
- * that is not publicly viewable, a post marked noindex by Perdita Pro, and
+ * that is not publicly viewable, a post marked noindex, and
  * nothing at all while the site discourages search engines. The
  * perdita_indexnow_should_submit filter can veto beyond that but cannot
  * re-enable a post the hard rules excluded.
@@ -101,7 +101,7 @@ class Perdita_IndexNow {
 	const PING_THROTTLE = 10 * MINUTE_IN_SECONDS;
 
 	/**
-	 * Post meta Perdita Pro writes when a post is set to noindex.
+	 * Post meta an add-on writes when a post is set to noindex.
 	 */
 	const NOINDEX_META = '_perdita_seo_pro_noindex';
 

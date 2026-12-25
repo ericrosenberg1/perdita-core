@@ -4,9 +4,8 @@
  * plugin notices on the Perdita dashboard and the Plugins screen.
  *
  * Every action posts to admin-post.php with a nonce bound to the action and
- * the source, and needs manage_options. Deactivate and Reactivate also need
- * activate_plugins. Importing never deactivates, and deactivating never
- * deletes.
+ * the source, and needs manage_options. An import changes Perdita's settings
+ * alone.
  *
  * @package Perdita_Core
  */
@@ -16,6 +15,21 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-perdita-switch-catalog.php';
 
 class Perdita_Switch_Admin {
+
+	/** The tags a card's form uses. */
+	const FORM_TAGS = array(
+		'label' => array(),
+		'p'     => array( 'class' => true ),
+		'input' => array(
+			'type'     => true,
+			'name'     => true,
+			'id'       => true,
+			'class'    => true,
+			'value'    => true,
+			'checked'  => true,
+			'required' => true,
+		),
+	);
 
 	const PAGE   = 'perdita-switch';
 	const ACTION = 'perdita_switch';
@@ -47,8 +61,8 @@ class Perdita_Switch_Admin {
 	}
 
 	/**
-	 * The screen's layout sheet and its two small scripts (the deactivate
-	 * confirmation and the batch's next step). Controls (buttons, badges,
+	 * The screen's layout sheet and its two small scripts (the confirmation
+	 * box and the batch's next step). Controls (buttons, badges,
 	 * focus) come from the shared admin sheet.
 	 */
 	public function assets() {
@@ -84,24 +98,23 @@ class Perdita_Switch_Admin {
 	 *
 	 * @param string $do     Action.
 	 * @param string $id     Source id.
-	 * @param string $inner  HTML inside the form, already escaped.
-	 * @param array  $attrs  Extra attributes, escaped here.
-	 * @return string
+	 * @param string $inner  HTML inside the form.
+	 * @param array  $attrs  Extra attributes.
 	 */
 	private static function form( $do, $id, $inner, array $attrs = array() ) {
-		$extra = '';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"';
 		foreach ( $attrs as $k => $v ) {
-			$extra .= ' ' . esc_attr( $k ) . '="' . esc_attr( $v ) . '"';
+			echo ' ' . esc_attr( $k ) . '="' . esc_attr( $v ) . '"';
 		}
-		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . $extra . '>'
-			. '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />'
-			. '<input type="hidden" name="do" value="' . esc_attr( $do ) . '" />'
-			. '<input type="hidden" name="source" value="' . esc_attr( $id ) . '" />'
-			// No id attribute: a page holds dozens of these forms.
-			. '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::nonce( $do, $id ) ) ) . '" />'
-			. wp_referer_field( false )
-			. $inner
-			. '</form>';
+		echo '>';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '" />';
+		echo '<input type="hidden" name="do" value="' . esc_attr( $do ) . '" />';
+		echo '<input type="hidden" name="source" value="' . esc_attr( $id ) . '" />';
+		// No id attribute: a page holds dozens of these forms.
+		echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( self::nonce( $do, $id ) ) ) . '" />';
+		wp_referer_field();
+		echo wp_kses( $inner, self::FORM_TAGS );
+		echo '</form>';
 	}
 
 	/**
@@ -119,13 +132,13 @@ class Perdita_Switch_Admin {
 	 * Run one action and go back to the screen.
 	 */
 	public function handle() {
-		// phpcs:disable WordPress.Security.NonceVerification -- verified per action below, before anything runs.
-		$do = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
-		$id = isset( $_REQUEST['source'] ) ? sanitize_key( wp_unslash( $_REQUEST['source'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
 		}
+		// The nonce names the action and the source, so read those two first.
+		// Nothing else runs before the check.
+		$do = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
+		$id = isset( $_REQUEST['source'] ) ? sanitize_key( wp_unslash( $_REQUEST['source'] ) ) : '';
 		check_admin_referer( self::nonce( $do, $id ) );
 		if ( 'dismiss' === $do && 'all' === $id ) {
 			foreach ( array_keys( Perdita_Switch::nudges( get_current_user_id() ) ) as $nudged ) {
@@ -144,13 +157,14 @@ class Perdita_Switch_Admin {
 		if ( ! $source ) {
 			$this->back( '', __( 'You can\'t switch from that plugin.', 'perdita-core' ), false );
 		}
+		// wporg-strip:start
 		if ( in_array( $do, array( 'deactivate', 'reactivate' ), true ) && ! self::can_toggle( $source ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
 		}
+		// wporg-strip:end
 		if ( 'leftover' === $do && is_multisite() && ! current_user_can( 'manage_network_options' ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
 		}
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- check_admin_referer() above.
 		switch ( $do ) {
 			case 'import':
 				$res = Perdita_Switch::import( $id, array( 'enable_module' => ! empty( $_POST['enable_module'] ) ) );
@@ -165,6 +179,7 @@ class Perdita_Switch_Admin {
 				$res = Perdita_Switch::undo( $id );
 				$this->back( $id, $res['message'], $res['ok'] );
 				break;
+			// wporg-strip:start
 			case 'deactivate':
 				if ( empty( $_POST['confirm'] ) ) {
 					$this->back( $id, __( 'Tick the box to confirm, then deactivate.', 'perdita-core' ), false );
@@ -176,6 +191,7 @@ class Perdita_Switch_Admin {
 				$res = Perdita_Switch::reactivate( $id );
 				$this->back( $id, $res['message'], $res['ok'] );
 				break;
+			// wporg-strip:end
 			case 'leftover':
 				$item = isset( $_POST['item'] ) ? sanitize_text_field( wp_unslash( $_POST['item'] ) ) : '';
 				if ( empty( $_POST['confirm'] ) ) {
@@ -197,7 +213,6 @@ class Perdita_Switch_Admin {
 				wp_safe_redirect( $back ? $back : admin_url( 'admin.php?page=' . self::PAGE ) );
 				exit;
 		}
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		$this->back( $id, __( 'That action isn\'t available here.', 'perdita-core' ), false );
 	}
 
@@ -222,10 +237,9 @@ class Perdita_Switch_Admin {
 	// wporg-strip:end
 
 	/**
-	 * Whether this person may deactivate or reactivate the source plugin.
-	 * activate_plugins always, and on a network, manage_network_plugins for
-	 * a plugin that's network-active (or was, before this screen turned it
-	 * off), since that switch reaches every site.
+	 * Whether this person can change the source plugin on the Plugins
+	 * screen: activate_plugins always, and manage_network_plugins for a
+	 * plugin that's active across a network.
 	 *
 	 * @param Perdita_Switch_Source $source Source.
 	 * @return bool
@@ -401,7 +415,9 @@ class Perdita_Switch_Admin {
 		echo '</ul>';
 		/* translators: %s: number of backup copies. */
 		$ask = sprintf( _n( 'Delete %s backup copy for good?', 'Delete all %s backup copies for good?', count( $items ), 'perdita-core' ), number_format_i18n( count( $items ) ) );
-		echo '<div class="pds-actions">' . self::form( 'delete_backups', 'all', get_submit_button( __( 'Delete backup copies', 'perdita-core' ), 'delete', '', false ), array( 'data-confirm' => $ask ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+		echo '<div class="pds-actions">';
+		self::form( 'delete_backups', 'all', get_submit_button( __( 'Delete backup copies', 'perdita-core' ), 'delete', '', false ), array( 'data-confirm' => $ask ) );
+		echo '</div>';
 		echo '</div>';
 	}
 
@@ -431,7 +447,7 @@ class Perdita_Switch_Admin {
 		echo '<progress max="' . esc_attr( (string) $total ) . '" value="' . esc_attr( (string) $done ) . '"></progress>';
 		/* translators: 1: terms done, 2: terms in all. */
 		echo '<p class="pds-meta">' . esc_html( sprintf( __( '%1$s of %2$s terms done. You can leave this screen, and you\'ll still get the rest in the background.', 'perdita-core' ), number_format_i18n( $done ), number_format_i18n( $total ) ) ) . '</p>';
-		echo self::form( 'batch', $job['source'], get_submit_button( __( 'Continue now', 'perdita-core' ), 'secondary', '', false ), array( 'data-auto-continue' => '1' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts in form().
+		self::form( 'batch', $job['source'], get_submit_button( __( 'Continue now', 'perdita-core' ), 'secondary', '', false ), array( 'data-auto-continue' => '1' ) );
 		echo '</div>';
 	}
 
@@ -484,10 +500,12 @@ class Perdita_Switch_Admin {
 				$meta[] = sprintf( __( 'Term titles and descriptions: %1$s copied, %2$s already set in Perdita.', 'perdita-core' ), number_format_i18n( (int) $state['counts']['terms']['written'] ), number_format_i18n( (int) $state['counts']['terms']['kept'] ) );
 			}
 		}
+		// wporg-strip:start
 		if ( $state['deactivated'] && ! $det['active'] ) {
 			/* translators: %s: date and time. */
 			$meta[] = sprintf( __( 'Deactivated here %s.', 'perdita-core' ), self::when( $state['deactivated'] ) );
 		}
+		// wporg-strip:end
 		if ( $meta ) {
 			echo '<p class="pds-meta">' . esc_html( implode( ' ', $meta ) ) . '</p>';
 		}
@@ -601,7 +619,7 @@ class Perdita_Switch_Admin {
 	}
 
 	/**
-	 * Import, skip, undo, deactivate and reactivate.
+	 * Import, skip, and undo, then the Plugins screen step.
 	 *
 	 * @param string                $id       Source id.
 	 * @param Perdita_Switch_Source $source   Source.
@@ -624,10 +642,10 @@ class Perdita_Switch_Admin {
 				$inner .= '<label><input type="checkbox" name="enable_module" value="1" checked="checked" /> ' . esc_html( sprintf( __( 'Also turn on %s', 'perdita-core' ), Perdita_Switch_Target::module_label( $module ) ) ) . '</label>';
 			}
 			$inner .= get_submit_button( $state['imported'] ? __( 'Import again', 'perdita-core' ) : __( 'Import settings', 'perdita-core' ), 'primary', '', false );
-			echo self::form( 'import', $id, $inner ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			self::form( 'import', $id, $inner );
 		}
 		if ( $det['active'] && ! $state['imported'] && ! $state['skipped'] ) {
-			echo self::form( 'skip', $id, get_submit_button( __( 'Skip the import', 'perdita-core' ), 'secondary', '', false ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			self::form( 'skip', $id, get_submit_button( __( 'Skip the import', 'perdita-core' ), 'secondary', '', false ) );
 		}
 		if ( $snapshot ) {
 			/* translators: %s: plugin name. */
@@ -637,7 +655,7 @@ class Perdita_Switch_Admin {
 				$ask = sprintf( __( 'You changed these Perdita settings after the import from %s. If you undo, Perdita restores the settings from before the import, and you lose those later changes. Undo anyway?', 'perdita-core' ), $label );
 				echo '<p class="pds-meta">' . esc_html__( 'You changed these settings after the import. Undo also takes out those later changes.', 'perdita-core' ) . '</p>';
 			}
-			echo self::form( 'undo', $id, get_submit_button( __( 'Undo this import', 'perdita-core' ), 'secondary', '', false ), array( 'data-confirm' => $ask ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			self::form( 'undo', $id, get_submit_button( __( 'Undo this import', 'perdita-core' ), 'secondary', '', false ), array( 'data-confirm' => $ask ) );
 		}
 		echo '</div>';
 
@@ -672,14 +690,18 @@ class Perdita_Switch_Admin {
 					. self::addons_note( $det['plugin'], $label )
 					/* translators: %s: plugin name. */
 					. get_submit_button( sprintf( __( 'Deactivate %s', 'perdita-core' ), $label ), 'secondary', '', false );
-				echo '<div class="pds-actions">' . self::form( 'deactivate', $id, $inner, array( 'data-confirm' => $ask ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+				echo '<div class="pds-actions">';
+				self::form( 'deactivate', $id, $inner, array( 'data-confirm' => $ask ) );
+				echo '</div>';
 			} else {
 				echo '<p class="pds-meta">' . esc_html( $allowed ) . '</p>';
 			}
 		}
 		if ( ! $det['active'] && $det['installed'] && $state['deactivated'] && self::can_toggle( $source ) ) {
 			/* translators: %s: plugin name. */
-			echo '<div class="pds-actions">' . self::form( 'reactivate', $id, get_submit_button( sprintf( __( 'Reactivate %s', 'perdita-core' ), $label ), 'secondary', '', false ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			echo '<div class="pds-actions">';
+			self::form( 'reactivate', $id, get_submit_button( sprintf( __( 'Reactivate %s', 'perdita-core' ), $label ), 'secondary', '', false ) );
+			echo '</div>';
 		}
 	}
 	// wporg-strip:end
@@ -687,8 +709,7 @@ class Perdita_Switch_Admin {
 	/**
 	 * A card's last step: the plugin is still active, so the owner
 	 * deactivates it on the Plugins screen (searched for it), with
-	 * WordPress's own control. Shown once the import ran or was skipped. A
-	 * plugin someone deactivated earlier gets the way back on instead.
+	 * WordPress's own control. Shown once the import ran or was skipped.
 	 *
 	 * @param string                $id     Source id.
 	 * @param Perdita_Switch_Source $source Source.
@@ -696,32 +717,27 @@ class Perdita_Switch_Admin {
 	 * @param array                 $state  Stored state.
 	 */
 	private function render_plugins_screen_step( $id, Perdita_Switch_Source $source, array $det, array $state ) {
-		if ( ! current_user_can( 'activate_plugins' ) || ( ! $det['active'] && ! ( $det['installed'] && $state['deactivated'] ) ) ) {
+		if ( ! current_user_can( 'activate_plugins' ) || ! $det['active'] ) {
 			return;
 		}
 		$label = $source->label();
 		$url   = Perdita_Switch::plugins_screen_url( $source );
 		$can   = self::can_toggle( $source );
-		if ( ! $det['active'] ) {
-			/* translators: %s: plugin name. */
-			$text = sprintf( __( 'To turn %s back on, activate it on the Plugins screen.', 'perdita-core' ), $label );
-		} else {
-			$allowed = Perdita_Switch::deactivate_allowed( $id );
-			if ( true !== $allowed ) {
-				// Before an import or a skip, the card's own buttons come
-				// first. A source's own reason to stay active still shows.
-				if ( ! empty( $state['imported'] ) || ! empty( $state['skipped'] ) ) {
-					echo '<p class="pds-meta">' . esc_html( $allowed ) . '</p>';
-				}
-				return;
+		$allowed = Perdita_Switch::deactivate_allowed( $id );
+		if ( true !== $allowed ) {
+			// Before an import or a skip, the card's own buttons come
+			// first. A source's own reason to stay active still shows.
+			if ( ! empty( $state['imported'] ) || ! empty( $state['skipped'] ) ) {
+				echo '<p class="pds-meta">' . esc_html( $allowed ) . '</p>';
 			}
-			/* translators: %s: plugin name. */
-			$text   = sprintf( __( '%s is still active. Once you check Perdita\'s settings, deactivate it on the Plugins screen. You keep its files and settings.', 'perdita-core' ), $label );
-			$addons = array_values( Perdita_Switch_Catalog::active_addons( $det['plugin'] ) );
-			if ( $addons ) {
-				/* translators: 1: add-on names, 2: plugin name. */
-				$text .= ' ' . sprintf( _n( 'Deactivate %1$s too, an add-on for %2$s.', 'Deactivate %1$s too, add-ons for %2$s.', count( $addons ), 'perdita-core' ), wp_sprintf_l( '%l', $addons ), $label );
-			}
+			return;
+		}
+		/* translators: %s: plugin name. */
+		$text   = sprintf( __( '%s is still active. Once you check Perdita\'s settings, deactivate it on the Plugins screen. You keep its files and settings.', 'perdita-core' ), $label );
+		$addons = array_values( Perdita_Switch_Catalog::active_addons( $det['plugin'] ) );
+		if ( $addons ) {
+			/* translators: 1: add-on names, 2: plugin name. */
+			$text .= ' ' . sprintf( _n( 'Deactivate %1$s too, an add-on for %2$s.', 'Deactivate %1$s too, add-ons for %2$s.', count( $addons ), 'perdita-core' ), wp_sprintf_l( '%l', $addons ), $label );
 		}
 		echo '<p class="pds-next">' . esc_html( $text );
 		if ( $can ) {
@@ -760,7 +776,9 @@ class Perdita_Switch_Admin {
 				. '<label><input type="checkbox" name="confirm" value="1" required="required" /> '
 				. esc_html( $confirm ) . '</label>'
 				. get_submit_button( $is_add ? __( 'Add the line', 'perdita-core' ) : __( 'Remove', 'perdita-core' ), 'secondary', '', false );
-			echo '<div class="pds-actions">' . self::form( 'leftover', $id, $inner ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
+			echo '<div class="pds-actions">';
+			self::form( 'leftover', $id, $inner );
+			echo '</div>';
 		}
 		echo '</div>';
 	}

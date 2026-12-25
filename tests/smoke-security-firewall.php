@@ -1332,7 +1332,7 @@ $pfw_want   = Perdita_Firewall_Config::build( Perdita_Firewall_Config::settings(
 unset( $pfw_want['compiled'], $pfw_loaded['compiled'] );
 $ok( ! empty( $pfw_loaded['enabled'] ) && ! empty( $pfw_loaded['allowlist']['v4'] ) && $pfw_want === $pfw_loaded, 'firewall compile: the engine reads back exactly the array the compiler built' );
 $ok( is_file( Perdita_Firewall_Config::base_dir() . '.htaccess' ) && is_file( Perdita_Firewall_Config::trust_dir() . '.htaccess' ), 'firewall compile: the plugin folder and the trust folder deny web requests' );
-$ok( is_file( Perdita_Firewall_Config::dir() . '.htaccess' ) && is_file( Perdita_Firewall_Config::dir() . 'index.php' ) && is_file( Perdita_Firewall_Config::log_dir() . 'web.config' ), 'firewall compile: the folder and its log folder carry deny guards' );
+$ok( is_file( Perdita_Firewall_Config::dir() . '.htaccess' ) && is_file( Perdita_Firewall_Config::dir() . 'index.html' ) && is_file( Perdita_Firewall_Config::log_dir() . 'web.config' ), 'firewall compile: the folder and its log folder carry deny guards' );
 $ok( ! is_file( Perdita_Firewall_Config::bootstrap_path() ), 'firewall R2-8: plugin mode writes no bootstrap' );
 $ok( 'plugin' === get_option( Perdita_Firewall_Config::STATE_OPTION )['result'], 'firewall compile: plugin mode writes no loader file' );
 $ok( ! glob( Perdita_Firewall_Config::dir() . '.*.tmp' ), 'firewall compile: the atomic write leaves no temp file' );

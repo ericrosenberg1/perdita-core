@@ -106,7 +106,7 @@ class Perdita_Forms {
 	 * real submission (siteverify answered invalid-input-secret or
 	 * missing-input-secret). Set from the submit path, read by the admin
 	 * notice, cleared by the next good verdict or by saving the Spam
-	 * Protection screen. Forms Pro sets and clears the same flag.
+	 * Protection screen.
 	 */
 	const TURNSTILE_KEY_ERROR_OPTION = 'perdita_forms_turnstile_key_error';
 
@@ -303,7 +303,7 @@ class Perdita_Forms {
 
 	/**
 	 * The [contact-form-7] fallback. It renders through the [perdita_form]
-	 * shortcode, so every do_shortcode_tag filter on that tag (Forms Pro's
+	 * shortcode, so every do_shortcode_tag filter on that tag (an add-on's
 	 * uploads and steps, a spam widget) runs on the old shortcode too.
 	 *
 	 * @param array|string $atts Attributes.
@@ -470,7 +470,7 @@ class Perdita_Forms {
 				<label><?php esc_html_e( 'Leave this field empty', 'perdita-core' ); ?><input type="text" name="perdita_hp" tabindex="-1" autocomplete="off" /></label>
 			</div>
 			<?php foreach ( $cfg['fields'] as $field ) : ?>
-				<?php echo $this->render_field( $field ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped within. ?>
+				<?php $this->render_field( $field ); ?>
 			<?php endforeach; ?>
 			<?php if ( '' !== $turnstile_site ) : ?>
 				<div class="cf-turnstile" data-sitekey="<?php echo esc_attr( $turnstile_site ); ?>"></div>
@@ -486,10 +486,9 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * Render a single field.
+	 * Print a single field.
 	 *
 	 * @param array $f Field.
-	 * @return string
 	 */
 	private function render_field( $f ) {
 		$type  = isset( $f['type'] ) ? $f['type'] : 'text';
@@ -499,18 +498,16 @@ class Perdita_Forms {
 		$ph    = isset( $f['placeholder'] ) ? $f['placeholder'] : '';
 		$opts  = ! empty( $f['options'] ) && is_array( $f['options'] ) ? $f['options'] : array();
 		if ( '' === $name ) {
-			return '';
+			return;
 		}
 		$id    = $this->id_prefix . $name;
-		$rmark = $req ? ' <span class="perdita-form__req">*</span>' : '';
 		$rattr = $req ? ' required' : '';
 
-		ob_start();
 		echo '<p class="perdita-form__field perdita-form__field--' . esc_attr( $type ) . '">';
 		// A radio or checkbox group has no one field to point at, so its
 		// label names the group instead.
 		$group = 'radio' === $type || 'checkbox' === $type;
-		echo '<label ' . ( $group ? 'id="' . esc_attr( $id . '-label' ) . '"' : 'for="' . esc_attr( $id ) . '"' ) . '>' . esc_html( $label ) . $rmark . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped pieces, $rmark static.
+		echo '<label ' . ( $group ? 'id="' . esc_attr( $id . '-label' ) . '"' : 'for="' . esc_attr( $id ) . '"' ) . '>' . esc_html( $label ) . ( $req ? ' <span class="perdita-form__req">*</span>' : '' ) . '</label>';
 
 		if ( in_array( $type, array( 'text', 'email', 'tel', 'url', 'number', 'date' ), true ) ) {
 			printf(
@@ -519,7 +516,7 @@ class Perdita_Forms {
 				esc_attr( $id ),
 				esc_attr( $name ),
 				esc_attr( $ph ),
-				esc_attr( $rattr ) // phpcs:ignore
+				esc_attr( $rattr )
 			);
 		} elseif ( 'textarea' === $type ) {
 			printf( '<textarea id="%s" name="fields[%s]" rows="5" placeholder="%s"%s></textarea>', esc_attr( $id ), esc_attr( $name ), esc_attr( $ph ), esc_attr( $rattr ) );
@@ -540,7 +537,6 @@ class Perdita_Forms {
 			echo '</span>';
 		}
 		echo '</p>';
-		return ob_get_clean();
 	}
 
 	/* ---------- REST submit ---------- */
@@ -578,7 +574,7 @@ class Perdita_Forms {
 		if ( ! empty( $req->get_param( 'perdita_hp' ) ) ) {
 			return new WP_REST_Response( array( 'ok' => true, 'message' => $cfg['messages']['success'] ), 200 ); // Silently accept bots.
 		}
-		$nonce = $req->get_param( 'perdita_nonce' );
+		$nonce = sanitize_text_field( $req->get_param( 'perdita_nonce' ) );
 		if ( ! $nonce || ! wp_verify_nonce( $nonce, 'perdita_form_' . $id ) ) {
 			return new WP_REST_Response( array( 'ok' => false, 'message' => __( 'Your session expired. Reload and try again.', 'perdita-core' ) ), 403 );
 		}
@@ -798,7 +794,7 @@ class Perdita_Forms {
 
 	/**
 	 * Whether a decoded siteverify answer rejects the site's own secret
-	 * rather than the visitor's token. Public so Forms Pro reads the same
+	 * rather than the visitor's token. Public so an add-on reads the same
 	 * list of codes.
 	 *
 	 * @param mixed $data Decoded siteverify JSON.

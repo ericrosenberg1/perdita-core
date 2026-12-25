@@ -453,7 +453,7 @@ class Perdita_Firewall {
 	 * @return bool
 	 */
 	private static function has_cookies() {
-		return ! empty( $_SERVER['HTTP_COOKIE'] ) || ! empty( $_COOKIE );
+		return ! empty( $_COOKIE );
 	}
 
 	/**
@@ -473,7 +473,7 @@ class Perdita_Firewall {
 			'get'    => self::text_values( $_GET ),
 			'post'   => self::text_values( $_POST ),
 			'cookie' => self::cookie_values( $_COOKIE ),
-			'files'  => is_array( $_FILES ) ? $_FILES : array(),
+			'files'  => self::file_values( $_FILES ),
 		);
 		// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 		return $out;
@@ -494,6 +494,26 @@ class Perdita_Firewall {
 			}
 		);
 		return $values;
+	}
+
+	/**
+	 * The two parts of each upload the engine reads: the file name a visitor
+	 * sent, and the path of PHP's own temp file.
+	 *
+	 * @param mixed $files Uploads.
+	 * @return array
+	 */
+	public static function file_values( $files ) {
+		$out = array();
+		foreach ( is_array( $files ) ? $files : array() as $param => $file ) {
+			if ( is_array( $file ) && isset( $file['name'] ) ) {
+				$out[ $param ] = array(
+					'name'     => is_array( $file['name'] ) ? self::text_values( $file['name'] ) : (string) $file['name'],
+					'tmp_name' => isset( $file['tmp_name'] ) ? ( is_array( $file['tmp_name'] ) ? self::text_values( $file['tmp_name'] ) : (string) $file['tmp_name'] ) : '',
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -2202,9 +2222,8 @@ class Perdita_Firewall {
 
 
 	/**
-	 * Whether Perdita Pro's auto-block file (ip => expiry) lists an address
-	 * that hasn't expired. The engine skips expired entries itself, so Pro
-	 * needn't recompile at each expiry.
+	 * Whether an auto-block file (ip => expiry) lists an address that hasn't
+	 * expired.
 	 *
 	 * @param array  $config Config with blocked_file.
 	 * @param string $ip     Visitor address.
@@ -2660,11 +2679,16 @@ class Perdita_Firewall {
 				header( 'Retry-After: 60' );
 			}
 		}
-		$title = 429 === $status ? 'Too many requests' : 'Request blocked';
-		$text  = 429 === $status ? 'You sent too many requests in a short time. Wait a minute, then retry.' : 'We blocked your request. If you think that&#8217;s a mistake, send the site owner this reference.';
-		echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . $title . '</title>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed strings.
-			. '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 16px;color:#222}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}</style></head><body>'
-			. '<h1>' . $title . '</h1><p>' . $text . '</p><p>Reference: <code>' . preg_replace( '/[^a-f0-9]/', '', $ref ) . '</code></p></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed strings and a hex reference.
+		// Fixed text, and a reference of hex digits alone. WordPress's
+		// escaping doesn't exist yet when the firewall runs before WordPress.
+		echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">';
+		echo '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 16px;color:#222}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}</style>';
+		if ( 429 === $status ) {
+			echo '<title>Too many requests</title></head><body><h1>Too many requests</h1><p>You sent too many requests in a short time. Wait a minute, then retry.</p>';
+		} else {
+			echo '<title>Request blocked</title></head><body><h1>Request blocked</h1><p>We blocked your request. If you think that&#8217;s a mistake, send the site owner this reference.</p>';
+		}
+		echo '<p>Reference: <code>' . preg_replace( '/[^a-f0-9]/', '', $ref ) . '</code></p></body></html>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- hex digits alone, see above.
 		exit;
 	}
 }

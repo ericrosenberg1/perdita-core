@@ -6,8 +6,8 @@
  * saved HTML file and exits, skipping the rest of WordPress. On a cacheable
  * miss it buffers the page and writes the final HTML to disk on shutdown.
  * With "Serve before WordPress loads" on, wp-content/advanced-cache.php
- * answers hits before WordPress boots (see dropin_source()). It never edits
- * wp-config.php.
+ * answers hits before WordPress boots (see dropin_source()). It edits
+ * wp-config.php only when the owner clicks the button that adds WP_CACHE.
  *
  * Around that core, each behind its own setting and off by default:
  *  - preload: build every public page in the background (class-perdita-caching-preload.php)
@@ -49,7 +49,7 @@
  * `perdita_cache_exclude` filter (documented on that method below). The Forms
  * and any commerce module use it to keep their dynamic pages fresh.
  *
- * Perdita Pro and other plugins also code against these, so the names are a
+ * Other plugins also code against these, so the names are a
  * contract:
  *   filter perdita_cache_output_html( string $html )           stored HTML
  *   filter perdita_cache_allow_logged_in( bool false, int $user_id )
@@ -466,6 +466,16 @@ class Perdita_Caching {
 	/* ---------- settings ---------- */
 
 	/**
+	 * The folders a CDN serves media from by default: this site's content
+	 * folder and WordPress's own includes folder.
+	 *
+	 * @return string[]
+	 */
+	private static function default_cdn_dirs() {
+		return array( basename( WP_CONTENT_DIR ), WPINC );
+	}
+
+	/**
 	 * Default settings.
 	 *
 	 * @return array
@@ -491,7 +501,7 @@ class Perdita_Caching {
 			'purge_on_save'   => 'all',          // all (clear everything on a post save) or smart.
 			'cdn_enabled'     => false,          // Rewrite static asset URLs to the CDN host.
 			'cdn_host'        => '',             // CDN hostname.
-			'cdn_dirs'        => array( 'wp-content', 'wp-includes' ),
+			'cdn_dirs'        => self::default_cdn_dirs(),
 			'cdn_exclude'     => array( '.php' ),
 			'debug_log'       => false,          // Write cache decisions to a log file.
 			'debug_log_until' => 0,              // When the log switches itself off.
@@ -609,7 +619,7 @@ class Perdita_Caching {
 		}
 		$cdn_dirs = array_values( array_unique( $cdn_dirs ) );
 		if ( empty( $cdn_dirs ) ) {
-			$cdn_dirs = array( 'wp-content', 'wp-includes' );
+			$cdn_dirs = self::default_cdn_dirs();
 		}
 
 		$gc = isset( $input['gc_schedule'] ) && in_array( $input['gc_schedule'], self::gc_schedules(), true ) ? $input['gc_schedule'] : 'daily';
@@ -1484,7 +1494,7 @@ class Perdita_Caching {
 			return;
 		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : 'get';
-		if ( 'head' === $method && apply_filters( 'exit_on_http_head', true ) ) {
+		if ( 'head' === $method && apply_filters( 'exit_on_http_head', true ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied where core applies it.
 			return;
 		}
 		$feed = preg_replace( '/^_+/', '', (string) get_query_var( 'feed' ) );
@@ -1701,8 +1711,7 @@ class Perdita_Caching {
 		}
 		/**
 		 * The s-maxage, in seconds, a stored anonymous page carries for a
-		 * shared cache such as a CDN. 0 sends none. Perdita Pro raises it
-		 * while its Cloudflare edge rule is on.
+		 * shared cache such as a CDN. 0 sends none.
 		 *
 		 * @param int   $seconds  The Caching screen's value.
 		 * @param array $settings Settings.
@@ -2872,9 +2881,8 @@ class Perdita_Caching {
 	 *
 	 * What that gives up: a template that lists recent comments in a sidebar on
 	 * EVERY page will keep showing the old list on the other pages until their
-	 * own TTL expires. If that is your theme, hook `perdita_caching_purged` is
-	 * no longer the place to catch it (it never fires for a targeted purge);
-	 * call Perdita_Caching::purge_all() from your own comment hook instead.
+	 * own TTL expires. If that is your theme, purge the
+	 * whole cache from your own comment hook.
 	 *
 	 * @param int|WP_Comment $comment_id Comment id (or object).
 	 * @return int Number of cache files removed.
@@ -3046,7 +3054,7 @@ class Perdita_Caching {
 	}
 
 	/**
-	 * Purge a list of URLs. For other plugins and Perdita Pro.
+	 * Purge a list of URLs. For other plugins.
 	 *
 	 * With "serve stale" on, each copy is marked stale and stays on disk
 	 * until its replacement is written. Otherwise it is deleted. Either way
@@ -3287,7 +3295,7 @@ class Perdita_Caching {
 	 * The purge stamp goes down first, so a page that began rendering before
 	 * this purge and finishes after it is never stored (see purged_since()).
 	 *
-	 * For other plugins and Perdita Pro.
+	 * For other plugins.
 	 *
 	 * @return int Number of pages removed.
 	 */
@@ -4122,10 +4130,7 @@ class Perdita_Caching {
 					'wp_woocommerce_session',
 					'edd_items_in_cart',
 					'perdita_cart',
-					// The Pro cart cookie, under both its old and new names. Matching
-					// is by substring, so 'perdita_cart' already covers
-					// 'perdita_cart_pro'; naming it here anyway means a later edit to
-					// the free cookie name can never silently un-cover the Pro one.
+					// Cart cookies of a store add-on.
 					'perdita_cart_pro',
 					'perdita_sales_pro_cart',
 				)

@@ -385,7 +385,7 @@ class Perdita_Forms_Admin {
 					/**
 					 * Filters the rendered HTML for one submitted field value on
 					 * the entries screen, so an add-on can display a value that
-					 * needs more than plain text. Forms Pro uses this to turn a
+					 * needs more than plain text. An add-on can use this to turn a
 					 * stored file-upload value (an array, which would otherwise
 					 * just be imploded into unusable text) into a nonce-protected
 					 * download link to its own admin-post handler.

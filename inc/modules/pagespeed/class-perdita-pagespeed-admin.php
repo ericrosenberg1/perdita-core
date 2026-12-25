@@ -93,9 +93,7 @@ class Perdita_Pagespeed_Admin {
 		}
 		check_admin_referer( self::ACTION_SAVE );
 
-		// The API key is an opaque secret: read it unslashed only, never
-		// through a text sanitizer (which can corrupt a token), and encrypt
-		// it immediately in Perdita_Pagespeed::sanitize().
+		// Perdita_Pagespeed::sanitize() encrypts the key before it's stored.
 		$raw = array(
 			'api_key'        => isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['api_key'] ) ) : '',
 			'remove_api_key' => ! empty( $_POST['remove_api_key'] ),
@@ -126,10 +124,10 @@ class Perdita_Pagespeed_Admin {
 		// A forced run always re-requests both strategies. run_test() itself
 		// stores whichever ones succeed into the transient, so a run that
 		// fails outright on mobile does not stop desktop from being tried.
-		Perdita_Pagespeed::run_test( 'mobile', true );
-		Perdita_Pagespeed::run_test( 'desktop', true );
+		$mobile  = Perdita_Pagespeed::run_test( 'mobile', true );
+		$desktop = Perdita_Pagespeed::run_test( 'desktop', true );
 
-		$this->redirect_back( array( 'perdita_psi_ran' => '1' ) );
+		$this->redirect_back( array( 'perdita_psi_ran' => is_wp_error( $mobile ) || is_wp_error( $desktop ) ? '2' : '1' ) );
 	}
 
 	/**
@@ -166,6 +164,8 @@ class Perdita_Pagespeed_Admin {
 			<?php endif; ?>
 			<?php if ( '1' === $ran ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Test run complete.', 'perdita-core' ); ?></p></div>
+			<?php elseif ( '2' === $ran ) : ?>
+				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Google didn\'t return every result. Check your API key, then run the test again.', 'perdita-core' ); ?></p></div>
 			<?php elseif ( '0' === $ran ) : ?>
 				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Add an API key before running a test.', 'perdita-core' ); ?></p></div>
 			<?php endif; ?>
@@ -182,7 +182,7 @@ class Perdita_Pagespeed_Admin {
 							<label for="perdita-psi-api-key"><?php esc_html_e( 'PageSpeed Insights API key', 'perdita-core' ); ?></label>
 						</th>
 						<td>
-							<?php $key_placeholder = $has_key ? esc_attr__( 'saved (leave blank to keep)', 'perdita-core' ) : ''; ?>
+							<?php $key_placeholder = $has_key ? __( 'saved (leave blank to keep)', 'perdita-core' ) : ''; ?>
 							<input
 								type="password"
 								id="perdita-psi-api-key"
@@ -190,7 +190,7 @@ class Perdita_Pagespeed_Admin {
 								class="regular-text"
 								value=""
 								autocomplete="new-password"
-								placeholder="<?php echo $key_placeholder; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already escaped via esc_attr__ above. ?>"
+								placeholder="<?php echo esc_attr( $key_placeholder ); ?>"
 							/>
 							<?php if ( $has_key ) : ?>
 								<label style="margin-left:8px;">
@@ -212,10 +212,10 @@ class Perdita_Pagespeed_Admin {
 				<h2><?php esc_html_e( 'Run a test', 'perdita-core' ); ?></h2>
 				<p>
 					<?php
-					printf(
+					echo wp_kses(
 						/* translators: %s: URL under test */
-						esc_html__( 'Testing: %s', 'perdita-core' ),
-						'<code>' . esc_html( Perdita_Pagespeed::url_under_test() ) . '</code>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_html applied above, wrapped in a static <code> tag.
+						sprintf( __( 'Testing: %s', 'perdita-core' ), '<code>' . esc_html( Perdita_Pagespeed::url_under_test() ) . '</code>' ),
+						array( 'code' => array() )
 					);
 					?>
 				</p>
@@ -246,10 +246,20 @@ class Perdita_Pagespeed_Admin {
 				<li><?php esc_html_e( 'Create or select a project in the Google Cloud console.', 'perdita-core' ); ?></li>
 				<li>
 					<?php
-					printf(
-						/* translators: %s: link to the PageSpeed Insights API library page */
-						esc_html__( 'Enable the "PageSpeed Insights API" for that project: %s', 'perdita-core' ),
-						'<a class="perdita-break" href="https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com" target="_blank" rel="noopener noreferrer">console.cloud.google.com/apis/library/pagespeedonline.googleapis.com</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static trusted link markup, no user input.
+					echo wp_kses(
+						sprintf(
+							/* translators: %s: link to the PageSpeed Insights API library page */
+							__( 'Enable the "PageSpeed Insights API" for that project: %s', 'perdita-core' ),
+							'<a class="perdita-break" href="https://console.cloud.google.com/apis/library/pagespeedonline.googleapis.com" target="_blank" rel="noopener noreferrer">console.cloud.google.com/apis/library/pagespeedonline.googleapis.com</a>'
+						),
+						array(
+							'a' => array(
+								'class'  => true,
+								'href'   => true,
+								'target' => true,
+								'rel'    => true,
+							),
+						)
 					);
 					?>
 				</li>

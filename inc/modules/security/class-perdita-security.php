@@ -88,12 +88,10 @@ class Perdita_Security {
 		$this->core     = $core;
 		$this->settings = self::get_settings();
 
-		// 3. Disable the dashboard file editor. This has to happen during theme
-		// load (this constructor runs there), which is early enough for wp-admin
-		// to pick it up. It hides and blocks Appearance > Theme File Editor and
-		// Plugins > Plugin File Editor. Guarded so we never redefine it.
-		if ( ! empty( $this->settings['disable_file_edit'] ) && ! defined( 'DISALLOW_FILE_EDIT' ) ) {
-			define( 'DISALLOW_FILE_EDIT', true );
+		// 3. Turn off the dashboard file editors, Appearance > Theme File
+		// Editor and Plugins > Plugin File Editor.
+		if ( ! empty( $this->settings['disable_file_edit'] ) ) {
+			add_filter( 'map_meta_cap', array( $this, 'block_file_editors' ), 10, 2 );
 		}
 
 		// 1. Login rate limiting.
@@ -827,7 +825,7 @@ class Perdita_Security {
 			$redirect_to = add_query_arg( 'checkemail', 'confirm', wp_login_url() );
 		}
 		/** This filter is documented in wp-login.php */
-		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to );
+		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied where core applies it.
 		wp_safe_redirect( $redirect_to );
 		exit;
 	}
@@ -857,6 +855,7 @@ class Perdita_Security {
 		$ip     = $this->client_ip();
 		if ( ( '' === $action || 'login' === $action ) && '' !== $ip && ! $this->is_allowlisted( $ip ) && $this->locked_until( $ip ) ) {
 			$message .= '<form method="post" action="' . esc_url( add_query_arg( 'action', 'perdita_unlock', wp_login_url() ) ) . '" class="perdita-unlock" style="margin:0 0 16px;padding:16px;background:#fff;border:1px solid #c3c4c7;box-shadow:0 1px 3px rgba(0,0,0,.04)">';
+			$message .= '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( 'perdita_unlock_request' ) ) . '">';
 			$message .= '<p style="margin:0 0 8px"><label for="perdita-unlock-user">' . esc_html__( 'Own this site? Enter your username or email.', 'perdita-core' ) . '</label></p>';
 			$message .= '<p style="margin:0 0 8px"><input type="text" name="perdita_unlock_user" id="perdita-unlock-user" class="input" value="" autocomplete="username" style="width:100%;box-sizing:border-box"></p>';
 			$message .= '<p style="margin:0"><button type="submit" class="button">' . esc_html__( 'Email me a link to lift the lockout', 'perdita-core' ) . '</button></p>';
@@ -902,8 +901,13 @@ class Perdita_Security {
 		$ip     = $this->client_ip();
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
 		$post   = 'POST' === $method;
-		if ( $post && ! isset( $_POST['perdita_unlock_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- asking for a link, pre-auth. The hourly limit covers abuse.
-			$this->send_unlock_link( $ip );
+		if ( $post && ! isset( $_POST['perdita_unlock_key'] ) ) {
+			$nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+			if ( ! wp_verify_nonce( $nonce, 'perdita_unlock_request' ) ) {
+				$this->unlock_redirect( '' ); // Back to a fresh form.
+			}
+			$login = isset( $_POST['perdita_unlock_user'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_user'] ) ) : '';
+			$this->send_unlock_link( $ip, $login );
 			$this->unlock_redirect( 'sent' );
 		}
 
@@ -950,13 +954,29 @@ class Perdita_Security {
 		$form .= '<input type="hidden" name="perdita_unlock_nonce" value="' . esc_attr( $this->unlock_nonce( $key ) ) . '">';
 		$form .= '<p>' . esc_html__( 'Lift the lockout on your current address.', 'perdita-core' ) . '</p>';
 		$form .= '<p><button type="submit" class="button button-primary button-large">' . esc_html__( 'Lift my lockout', 'perdita-core' ) . '</button></p></form>';
+		$tags  = array(
+			'p'      => array(),
+			'form'   => array(
+				'method' => true,
+				'action' => true,
+			),
+			'input'  => array(
+				'type'  => true,
+				'name'  => true,
+				'value' => true,
+			),
+			'button' => array(
+				'type'  => true,
+				'class' => true,
+			),
+		);
 		if ( function_exists( 'login_header' ) && function_exists( 'login_footer' ) ) {
 			login_header( __( 'Lift your lockout', 'perdita-core' ), '' );
-			echo $form; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
+			echo wp_kses( $form, $tags );
 			login_footer();
 			exit;
 		}
-		wp_die( $form, esc_html__( 'Lift your lockout', 'perdita-core' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
+		wp_die( wp_kses( $form, $tags ), esc_html__( 'Lift your lockout', 'perdita-core' ), array( 'response' => 200 ) );
 	}
 
 	/**
@@ -979,9 +999,10 @@ class Perdita_Security {
 	 * whatever happens here. An address gets 3 sends an hour, counted whether
 	 * or not the account exists.
 	 *
-	 * @param string $ip Client IP.
+	 * @param string $ip    Client IP.
+	 * @param string $login Username or email from the form.
 	 */
-	private function send_unlock_link( $ip ) {
+	private function send_unlock_link( $ip, $login ) {
 		if ( '' === $ip ) {
 			return;
 		}
@@ -1000,7 +1021,6 @@ class Perdita_Security {
 		$limit['count'] = (int) $limit['count'] + 1;
 		set_transient( $limit_key, $limit, max( 1, (int) $limit['until'] - $now ) );
 
-		$login = isset( $_POST['perdita_unlock_user'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_user'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- pre-auth form, no nonce exists yet. The hourly limit covers abuse.
 		if ( '' === $login ) {
 			return;
 		}
@@ -1409,6 +1429,18 @@ class Perdita_Security {
 		return $value;
 	}
 
+	/**
+	 * Deny the capabilities behind the plugin and theme file editors, the
+	 * three that core denies for DISALLOW_FILE_EDIT.
+	 *
+	 * @param string[] $caps Capabilities the user needs.
+	 * @param string   $cap  Capability asked for.
+	 * @return string[]
+	 */
+	public function block_file_editors( $caps, $cap ) {
+		return in_array( $cap, array( 'edit_files', 'edit_plugins', 'edit_themes' ), true ) ? array( 'do_not_allow' ) : $caps;
+	}
+
 	/* ---------- 10. core file check ---------- */
 
 	/**
@@ -1436,7 +1468,13 @@ class Perdita_Security {
 				),
 				'https://api.wordpress.org/core/checksums/1.0/'
 			);
-			$resp = wp_remote_get( $url, array( 'timeout' => 20 ) );
+			$resp = wp_remote_get(
+				$url,
+				array(
+					'timeout'    => 20,
+					'user-agent' => 'Perdita Core/' . PERDITA_CORE_VERSION, // WordPress's own user agent names the site.
+				)
+			);
 			if ( is_wp_error( $resp ) ) {
 				return new WP_Error( 'perdita_core_check_http', __( 'Perdita could not reach wordpress.org to get the file list. It will try again on the next check.', 'perdita-core' ) );
 			}

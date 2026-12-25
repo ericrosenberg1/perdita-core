@@ -16,11 +16,10 @@
  *   perdita-<date>-<32hex>.manifest.json  what is in the set, sizes, sha256s
  * The three share one base name, so a "set" is just that base name.
  *
- * HONEST LIMITS
- *   Free backups live on the same server as the site. That is great for a quick
+ * LIMITS
+ *   Backups live on the same server as the site. That is great for a quick
  *   rollback after a bad update, but it is not off-site disaster recovery: if
- *   the host disk dies, the backup dies with it. Off-site storage (S3) ships
- *   in Perdita Pro's Backups module. Very large sites may also hit host memory or time
+ *   the host disk dies, the backup dies with it. Very large sites may also hit host memory or time
  *   limits during a files archive or a restore. The engine streams to disk and
  *   chunks the database to stay light, but it cannot beat a hard host cap.
  *
@@ -86,6 +85,10 @@ class Perdita_Backups {
 
 		// Custom weekly schedule for wp-cron.
 		add_filter( 'cron_schedules', array( $this, 'add_weekly_schedule' ) );
+
+		// Deactivating the plugin clears the event. Book it again once the
+		// plugin is back, so a saved schedule never stops without a word.
+		add_action( 'admin_init', array( $this, 'restore_schedule' ) );
 
 		// Authenticated actions. Every handler re-checks capability + nonce.
 		add_action( 'admin_post_perdita_backups_run', array( $this, 'handle_run_now' ) );
@@ -206,8 +209,8 @@ class Perdita_Backups {
 	 * the whole site:
 	 *   (a) .htaccess "Require all denied" (+ legacy "Deny from all") for Apache.
 	 *   (b) web.config denying access for IIS.
-	 *   (c) index.php so the directory is never browsable.
-	 *   (d) a per-site secret in settings, and a 32-hex random component in every
+	 *   (c) index.html so the directory is never browsable.
+	 *   (d) a 32-hex random component in every
 	 *       filename, so even a server misconfig that exposes the folder does not
 	 *       expose guessable URLs.
 	 * nginx ignores .htaccess, so the admin screen shows an nginx deny snippet and
@@ -253,8 +256,8 @@ class Perdita_Backups {
 		);
 
 		self::write_guard(
-			$dir . 'index.php',
-			"<?php // Silence is golden.\n"
+			$dir . 'index.html',
+			"<!doctype html><title></title>\n"
 		);
 	}
 
@@ -461,8 +464,7 @@ class Perdita_Backups {
 		$do_db    = in_array( $contents, array( 'database', 'both' ), true );
 		$do_files = in_array( $contents, array( 'files', 'both' ), true );
 
-		// Base name: date + per-site secret slice + fresh random token. The secret
-		// makes names unguessable per-site, the random token per-set.
+		// Base name: date plus a fresh random token, so nobody can guess it.
 		$stamp = gmdate( 'Ymd-His' );
 		$token = self::random_token();
 		$base  = 'perdita-' . $stamp . '-' . $token;
@@ -586,7 +588,8 @@ class Perdita_Backups {
 			fwrite( $fh, 'DROP TABLE IF EXISTS ' . $table_q . ";\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 
 			// SHOW CREATE TABLE returns [ Table, Create Table ].
-			$create_row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			// A read of the table's definition. Nothing here changes a table.
+			$create_row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- SHOW reads the schema for the dump.
 			if ( is_array( $create_row ) && isset( $create_row[1] ) ) {
 				fwrite( $fh, $create_row[1] . ";\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 			}
@@ -815,9 +818,8 @@ class Perdita_Backups {
 			);
 		}
 
-		// Enforce retention now so the snapshot does not blow past the cap.
-		$this->enforce_retention();
-
+		// Retention runs after the restore, so it can never delete the set
+		// this restore still has to read.
 		try {
 			// Step 2: database.
 			if ( '' !== $sql_real ) {
@@ -1027,6 +1029,16 @@ class Perdita_Backups {
 			);
 		}
 		return $schedules;
+	}
+
+	/**
+	 * Book the saved schedule when its event is missing.
+	 */
+	public function restore_schedule() {
+		$schedule = self::settings()['schedule'];
+		if ( in_array( $schedule, array( 'daily', 'weekly' ), true ) && ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			self::sync_schedule( $schedule );
+		}
 	}
 
 	/**

@@ -760,9 +760,10 @@ class Perdita_Firewall_Config {
 	}
 
 	/**
-	 * The deny guards in every folder this class makes.
+	 * The deny guards in every folder this class makes. An earlier version
+	 * wrote index.php in place of index.html.
 	 */
-	const GUARD_FILES = array( 'index.php', '.htaccess', 'web.config' );
+	const GUARD_FILES = array( 'index.html', 'index.php', '.htaccess', 'web.config' );
 
 	/**
 	 * Delete a folder's guards, and the folder when nothing else is in it.
@@ -894,7 +895,7 @@ class Perdita_Firewall_Config {
 	 * wp_initialize_site, wp_update_site, and wp_delete_site: a domain joined
 	 * or left the network, so the main site recompiles while the network's
 	 * firewall runs. A sub-site's request may not load the main site's
-	 * Perdita Pro sections, so from a sub-site the main site recompiles on
+	 * sections another plugin adds, so from a sub-site the main site recompiles on
 	 * its next cron run instead.
 	 *
 	 * @param WP_Site|null $site The site.
@@ -1190,7 +1191,7 @@ class Perdita_Firewall_Config {
 				return false;
 			}
 			$guards = array(
-				'index.php'  => "<?php\n// Silence is golden.\n",
+				'index.html' => '',
 				'.htaccess'  => "# " . self::MARKER . "\nRequire all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
 				'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n",
 			);
@@ -1331,7 +1332,11 @@ class Perdita_Firewall_Config {
 		}
 		// An API client signs each request on its own and keeps no cookie, so
 		// a token per request would only pile up files.
-		if ( ! $_COOKIE || Perdita_Firewall::has_auth_header( Perdita_Firewall::server_values( $_SERVER ) ) || ( headers_sent() && 'cli' !== PHP_SAPI ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence checks only.
+		$api = false;
+		foreach ( Perdita_Firewall::CREDENTIAL_KEYS as $key ) {
+			$api = $api || ! empty( $_SERVER[ $key ] );
+		}
+		if ( ! $_COOKIE || $api || ( headers_sent() && 'cli' !== PHP_SAPI ) ) {
 			return;
 		}
 		if ( '' !== $have && ! wp_is_writable( self::trust_dir() ) ) {
@@ -1600,7 +1605,7 @@ class Perdita_Firewall_Config {
 			}
 			$ex = self::exclusion_for_entry( $entry );
 			if ( ! $ex ) {
-				$msg = __( 'You can\'t allow an address or rate block on this screen.', 'perdita-core' );
+				$msg = __( 'You can\'t allow this entry on this screen.', 'perdita-core' );
 				break;
 			}
 			$settings = get_option( 'perdita_security_settings', array() );

@@ -140,8 +140,7 @@ class Perdita_Pagespeed {
 	}
 
 	/**
-	 * The URL under test. v1 always tests the homepage; a custom-URL field is
-	 * left for later.
+	 * The URL under test: the home page.
 	 *
 	 * @return string
 	 */

@@ -552,7 +552,7 @@ if ( $pdsw_stub_exists ) {
 	ob_start();
 	$pdsw_admin_ui->page();
 	$pdsw_addon_html = (string) ob_get_clean();
-	$ok( false !== strpos( $pdsw_addon_html, 'You&#039;ll deactivate Pdsw Addon Stub too, an add-on for WP Super Cache.' ), 'screen: the Deactivate box names the add-on that goes off too' );
+	$ok( false !== strpos( html_entity_decode( $pdsw_addon_html, ENT_QUOTES ), 'You\'ll deactivate Pdsw Addon Stub too, an add-on for WP Super Cache.' ), 'screen: the Deactivate box names the add-on that goes off too' );
 	$pdsw_out = $pdsw_call( array( 'do' => 'deactivate', 'source' => 'wp-super-cache', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'deactivate', 'wp-super-cache' ) ) ) );
 	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && false !== strpos( $pdsw_out, 'perdita_err' ), 'handler: deactivate without the confirmation box does nothing' );
 	$pdsw_out = $pdsw_call( array( 'do' => 'deactivate', 'confirm' => '1', 'source' => 'wp-super-cache', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'deactivate', 'wp-super-cache' ) ) ) );
@@ -681,7 +681,7 @@ if ( $pdsw_stub_exists ) {
 	// Backup copies: the folder, the names, and the screen's list.
 	$pdsw_bdir = Perdita_Switch_Backups::dir();
 	$ok( 0 === strpos( wp_normalize_path( $pdsw_bdir ), wp_normalize_path( trailingslashit( wp_get_upload_dir()['basedir'] ) ) ) && 'perdita-switch-backups/' === substr( $pdsw_bdir, -23 ), 'backups: the folder is perdita-switch-backups/ under the uploads base' );
-	$ok( is_file( $pdsw_bdir . 'index.php' ) && is_file( $pdsw_bdir . 'web.config' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Require all denied' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Deny from all' ), 'backups: the folder carries an index.php, a deny-all .htaccess for Apache 2.2 and 2.4, and a web.config' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	$ok( is_file( $pdsw_bdir . 'index.html' ) && is_file( $pdsw_bdir . 'web.config' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Require all denied' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Deny from all' ), 'backups: the folder carries an index.php, a deny-all .htaccess for Apache 2.2 and 2.4, and a web.config' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	$pdsw_all = Perdita_Switch_Backups::all();
 	$pdsw_bad = array();
 	foreach ( $pdsw_all as $pdsw_b ) {
@@ -741,7 +741,7 @@ if ( $pdsw_stub_exists ) {
 		$pdsw_out = $pdsw_call( array( 'do' => 'delete_backups', 'source' => 'all', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'delete_backups', 'wp-super-cache' ) ) ) );
 		$ok( 0 === strpos( $pdsw_out, 'die:' ) && Perdita_Switch_Backups::all(), 'backups: Delete backup copies needs its own nonce' );
 		$pdsw_out = $pdsw_call( array( 'do' => 'delete_backups', 'source' => 'all', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'delete_backups', 'all' ) ) ) );
-		$ok( 0 === strpos( $pdsw_out, 'redirect:' ) && false !== strpos( $pdsw_out, '#pds-backups' ) && ! Perdita_Switch_Backups::all() && is_file( $pdsw_bdir . '.htaccess' ) && is_file( $pdsw_bdir . 'index.php' ), 'backups: Delete backup copies deletes every copy and keeps the folder closed' );
+		$ok( 0 === strpos( $pdsw_out, 'redirect:' ) && false !== strpos( $pdsw_out, '#pds-backups' ) && ! Perdita_Switch_Backups::all() && is_file( $pdsw_bdir . '.htaccess' ) && is_file( $pdsw_bdir . 'index.html' ), 'backups: Delete backup copies deletes every copy and keeps the folder closed' );
 		ob_start();
 		$pdsw_admin_ui->page();
 		$ok( false === strpos( (string) ob_get_clean(), 'id="pds-backups"' ), 'screen: Backup copies hides once no copy is left' );

@@ -53,6 +53,7 @@ abstract class Perdita_Switch_Caching_Source extends Perdita_Switch_Source {
 		return Perdita_Switch_Leftovers::fix( $this, $item, $this->dropin_signatures(), $this->htaccess_markers() );
 	}
 
+	// wporg-strip:start
 	/**
 	 * Take Perdita's own drop-in out of the way before the plugin comes back.
 	 * These plugins refuse to write advanced-cache.php over another one, and
@@ -71,6 +72,7 @@ abstract class Perdita_Switch_Caching_Source extends Perdita_Switch_Source {
 			wp_delete_file( Perdita_Caching::dropin_path() );
 		}
 	}
+	// wporg-strip:end
 
 	/* ---------- shared offers ---------- */
 

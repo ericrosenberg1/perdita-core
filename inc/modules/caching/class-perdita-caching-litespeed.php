@@ -250,7 +250,7 @@ class Perdita_Caching_LiteSpeed {
 			'RewriteEngine On',
 			'RewriteCond %{HTTP_COOKIE} (' . implode( '|', array_keys( $cookies ) ) . ') [NC]',
 			'RewriteRule .* - [E=Cache-Control:no-cache]',
-			'RewriteCond %{REQUEST_URI} ^/(wp-admin|wp-login\.php|wp-json|xmlrpc\.php|wp-cron\.php) [NC,OR]',
+			'RewriteCond %{REQUEST_URI} ^/(wp-admin|wp-login\.php|' . preg_quote( rest_get_url_prefix(), '#' ) . '|xmlrpc\.php|wp-cron\.php) [NC,OR]',
 			'RewriteCond %{QUERY_STRING} .',
 			'RewriteRule .* - [E=Cache-Control:no-cache]',
 			'</IfModule>',

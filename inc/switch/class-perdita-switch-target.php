@@ -56,7 +56,7 @@ class Perdita_Switch_Target {
 			'security'  => array( 'perdita_security_settings' ),
 		);
 		/**
-		 * Filters the options a module's switch import writes, so a Pro
+		 * Filters the options a module's switch import writes, so an add-on's
 		 * module can add its own. Undo restores exactly these.
 		 *
 		 * @param string[] $options Option names.

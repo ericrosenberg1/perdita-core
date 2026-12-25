@@ -82,6 +82,8 @@ class Perdita_Backups_Admin {
 		$settings = Perdita_Backups::settings();
 		$sets     = Perdita_Backups::list_sets();
 		$dir      = Perdita_Backups::dir();
+		$uploads  = wp_upload_dir( null, false );
+		$url_path = trailingslashit( (string) wp_parse_url( $uploads['baseurl'], PHP_URL_PATH ) ) . Perdita_Backups::DIR_NAME . '/';
 
 		$status = perdita_notice_text( 'perdita_backups' );
 		$detail = get_transient( 'perdita_backups_notice_' . get_current_user_id() );
@@ -100,7 +102,7 @@ class Perdita_Backups_Admin {
 
 			<div class="notice notice-info inline" style="max-width:760px;">
 				<p style="margin:0.6em 0;">
-					<strong><?php esc_html_e( 'Perdita stores free backups on this same server.', 'perdita-core' ); ?></strong>
+					<strong><?php esc_html_e( 'Perdita stores backups on this same server.', 'perdita-core' ); ?></strong>
 	<?php // wporg-strip:start ?>
 <?php if ( ! Perdita_Core::is_directory_build() ) : ?>
 				<?php esc_html_e( 'Use these backups to roll back after a bad update, but don\'t count on them for off-site disaster recovery. If the server disk fails, you lose these backups along with the disk. With Backups in Perdita Pro, you can copy each backup to Amazon S3 or another S3-compatible bucket. Without Pro, download a copy you care about and keep it somewhere safe.', 'perdita-core' ); ?>
@@ -244,13 +246,13 @@ class Perdita_Backups_Admin {
 				?>
 			</p>
 			<p class="description" style="max-width:760px;">
-				<?php esc_html_e( 'Perdita locks down that folder several ways. It adds an .htaccess and a web.config to deny direct web access, adds an index.php to stop directory browsing, and puts a per-site secret plus a random token in every filename so nobody can guess the paths. Downloads only ever happen through this authenticated screen, never a direct URL.', 'perdita-core' ); ?>
+				<?php esc_html_e( 'Perdita locks down that folder several ways. It adds an .htaccess and a web.config to deny direct web access, adds an index.html to stop directory browsing, and puts a random token in every filename so nobody can guess the paths. Downloads only ever happen through this authenticated screen, never a direct URL.', 'perdita-core' ); ?>
 			</p>
 			<p class="description" style="max-width:760px;">
 				<strong><?php esc_html_e( 'Using nginx?', 'perdita-core' ); ?></strong>
 				<?php esc_html_e( 'nginx ignores .htaccess, so add this to your server block to deny direct access. Even without it, you still have unguessable filenames and authenticated-only downloads.', 'perdita-core' ); ?>
 			</p>
-			<pre class="perdita-code" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'nginx rule to block direct access to the backups folder', 'perdita-core' ); ?>"><code>location ~* /wp-content/uploads/<?php echo esc_html( Perdita_Backups::DIR_NAME ); ?>/ {
+			<pre class="perdita-code" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'nginx rule to block direct access to the backups folder', 'perdita-core' ); ?>"><code>location ^~ <?php echo esc_html( $url_path ); ?> {
     deny all;
     return 403;
 }</code></pre>

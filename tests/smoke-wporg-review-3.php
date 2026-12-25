@@ -483,7 +483,7 @@ Perdita_Firewall_Config::compile();
 $__r3_mu     = (string) file_get_contents( $__r3_tmp . 'mu/0-perdita-firewall.php' );
 $__r3_phps   = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $__r3_base, FilesystemIterator::SKIP_DOTS ) ) as $__r3_f ) {
-	if ( '.php' === substr( $__r3_f->getFilename(), -4 ) && 'index.php' !== $__r3_f->getFilename() ) {
+	if ( '.php' === substr( $__r3_f->getFilename(), -4 ) ) {
 		$__r3_phps[] = $__r3_f->getFilename();
 	}
 }

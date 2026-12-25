@@ -7,21 +7,20 @@
  * protected folder, wp-content/uploads/perdita-switch-backups/ (the site's
  * uploads base), and never beside the file:
  *
- *   - The folder carries an index.php, an .htaccess that refuses every
+ *   - The folder carries an index.html, an .htaccess that refuses every
  *     request (Apache 2.2 and 2.4), and a web.config that does the same on
  *     IIS.
  *   - Every name ends in .bak and never contains ".php", so no server hands
  *     a copy to PHP, even one that maps handlers by any extension in a name.
- *   - Every name carries 20 hex characters from an HMAC keyed on the site's
- *     auth salt and 16 random bytes, so nobody can guess one on a server that
- *     ignores .htaccess (nginx).
+ *   - Every name carries 20 random hex characters, so nobody can guess one
+ *     on a server that ignores .htaccess (nginx).
  *   - Every copy is 0600, and a folder copy is 0700, so on a server where
  *     the web server runs as another user than PHP, it can't read them.
  *   - wp-config.php is never copied here. Adding WP_CACHE leaves a note
- *     naming the one line to delete instead, so the database password and
- *     the salts never sit under a public folder (Perdita_Switch_Leftovers).
+ *     naming the one line to delete instead, so the site's
+ *     secrets never sit under a public folder (Perdita_Switch_Leftovers).
  *
- * Perdita Pro and any other source call save_file() and save_dir() for the
+ * Any source can call save_file() and save_dir() for the
  * same protection, and list() and delete_all() back the "Backup copies" list
  * on the Switch to Perdita screen.
  *
@@ -75,8 +74,6 @@ class Perdita_Switch_Backups {
 			return false;
 		}
 		$guards = array(
-			'index.php'  => "<?php\n// Silence is golden.\n",
-			// For a server set to list folders that looks for index.html.
 			'index.html' => '',
 			'.htaccess'  => implode(
 				"\n",
@@ -107,7 +104,7 @@ class Perdita_Switch_Backups {
 				file_put_contents( $dir . $name, $body );
 			}
 		}
-		return is_file( $dir . '.htaccess' ) && is_file( $dir . 'index.php' ) && wp_is_writable( $dir );
+		return is_file( $dir . '.htaccess' ) && is_file( $dir . 'index.html' ) && wp_is_writable( $dir );
 	}
 
 	/**
@@ -196,7 +193,7 @@ class Perdita_Switch_Backups {
 		if ( file_exists( $to ) || is_link( $to ) || ! copy( $from, $to ) ) {
 			return false;
 		}
-		chmod( $to, 0600 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- a copy of wp-config.php holds database credentials.
+		chmod( $to, 0600 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- private to PHP's own user.
 		clearstatcache( true, $to );
 		if ( filesize( $from ) !== filesize( $to ) || hash_file( 'sha256', $from ) !== hash_file( 'sha256', $to ) ) {
 			wp_delete_file( $to );

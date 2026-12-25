@@ -38,7 +38,7 @@
  * single static bearer token ("API key") generated in wp-admin, stored only
  * as a one-way hash (never reversibly encrypted, because Perdita itself
  * never needs to read it back, only compare it, exactly like a password).
- * class-perdita-mcp-oauth.php (Phase 2, loaded from this class's
+ * class-perdita-mcp-oauth.php (loaded from this class's
  * constructor) adds a full OAuth 2.1 authorization server for a one-click
  * "Connect" experience from clients like claude.ai's Connectors panel,
  * entirely additive: it hooks the `perdita_mcp_validate_oauth_token` filter
@@ -137,7 +137,7 @@ class Perdita_MCP {
 	/**
 	 * Constructor.
 	 *
-	 * Also loads and boots the Phase 2 OAuth authorization server
+	 * Also loads and boots the OAuth authorization server
 	 * (class-perdita-mcp-oauth.php): that file registers its own REST
 	 * routes, its own rewrite rule + front-end handler, and hooks the
 	 * perdita_mcp_validate_oauth_token filter documented on authenticate()
@@ -207,17 +207,12 @@ class Perdita_MCP {
 
 	/**
 	 * Generate a brand-new API key, bind it to the given user, and store only
-	 * its hash. The plaintext key is returned exactly once. It cannot be
-	 * recovered afterward, matching the GitHub/Stripe "copy it now" pattern:
-	 * this class never keeps the plaintext anywhere (not in the option, not
-	 * in a log, not in a transient), so there is nothing later code could
-	 * accidentally leak.
+	 * its hash. The plaintext key is returned exactly once, and this class
+	 * never stores it. The settings screen holds it in a short transient
+	 * until the owner sees it, then deletes the transient.
 	 *
 	 * A second call replaces the first key entirely (old hash is
-	 * overwritten), so at most one key is ever active. That is a deliberate
-	 * v1 simplification: multi-key management (e.g. separate keys per
-	 * MCP client) is unnecessary complexity for a first version and can be
-	 * added later without changing this storage shape's meaning.
+	 * overwritten), so at most one key is ever active.
 	 *
 	 * @param int $user_id WP user ID to bind the new key to.
 	 * @return string The plaintext key. Show it to the admin once, then discard it.
@@ -616,20 +611,16 @@ class Perdita_MCP {
 	 *       byte-by-byte). A match returns the WP user ID the key was bound
 	 *       to at generation time (see generate_api_key()).
 	 *
-	 *   (b) EXTENSION POINT FOR PHASE 2 (OAuth 2.1 authorization server):
-	 *       `apply_filters( 'perdita_mcp_validate_oauth_token', false, $token )`.
-	 *       Nothing hooks this filter yet. It exists so a later Phase 2
-	 *       module can validate an OAuth-issued access token (audience,
-	 *       expiry, revocation, everything OAuth token validation implies)
-	 *       WITHOUT this file needing to change at all: Phase 2 hooks the
-	 *       filter from its own module and returns a WP user ID.
+	 *   (b) Ask `perdita_mcp_validate_oauth_token`, which
+	 *       Perdita_MCP_OAuth hooks to check an OAuth access token's
+	 *       audience, expiry, and revocation.
 	 *       CONTRACT: a hooked callback MUST return a WP user ID (int > 0)
 	 *       on a valid, currently-active token, or `false` on anything else
 	 *       (invalid signature, expired, revoked, wrong audience, or simply
 	 *       "I don't recognize this token, maybe another validator does").
 	 *       Returning anything else (0, null, a WP_Error, an array) is
 	 *       treated as "not authenticated" by the caller below, so a
-	 *       misbehaving Phase 2 hook fails closed, not open.
+	 *       misbehaving hook fails closed, not open.
 	 *
 	 *   If neither step authenticates, the caller returns a 401.
 	 *
@@ -677,7 +668,7 @@ class Perdita_MCP {
 	 * Protected Resource Metadata document so it can discover the
 	 * authorization server (this same site) without needing the well-known
 	 * URI probed separately first. The metadata document itself is served
-	 * by the Phase 2 OAuth module (class-perdita-mcp-oauth.php); this
+	 * by the OAuth module (class-perdita-mcp-oauth.php); this
 	 * parameter is added unconditionally (not only when that module is
 	 * active) because the URL always resolves, at worst to a 404, which is
 	 * no worse than a client that never had this hint at all, and every
@@ -1194,7 +1185,8 @@ class Perdita_MCP {
 		$seo = self::seo_fields_stored();
 		switch ( $tool ) {
 			case 'get_post':
-				return __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response. The response puts any stored SEO fields under the "seo" key.', 'perdita-core' );
+				return __( 'Get the full content of a single post or page by ID, including the rendered HTML and the raw editor content. Perdita cuts long content at a per-field character ceiling and sets truncated: true in the response.', 'perdita-core' )
+					. ( has_filter( 'perdita_seo_get_post_fields' ) ? ' ' . __( 'The response puts the stored SEO fields under the "seo" key.', 'perdita-core' ) : '' );
 			case 'create_post':
 				return $seo
 					? __( 'Create a new post or page, with optional SEO fields. If the connected user can\'t publish content, Perdita always saves the new item as a draft regardless of the requested status and says so in the response.', 'perdita-core' )
@@ -1467,7 +1459,7 @@ class Perdita_MCP {
 
 		$max_chars = self::get_post_max_chars( $args );
 		$raw       = (string) $post->post_content;
-		$rendered  = (string) apply_filters( 'the_content', $post->post_content );
+		$rendered  = (string) apply_filters( 'the_content', $post->post_content ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, for the post as a visitor sees it.
 		$raw_len   = mb_strlen( $raw );
 		$rend_len  = mb_strlen( $rendered );
 		$truncated = $max_chars > 0 && ( $raw_len > $max_chars || $rend_len > $max_chars );
@@ -1488,18 +1480,17 @@ class Perdita_MCP {
 			'content_max_chars'       => $max_chars,
 			'truncated'               => $truncated,
 			'excerpt'                 => get_the_excerpt( $post ),
+		);
+		if ( has_filter( 'perdita_seo_get_post_fields' ) ) {
 			/**
-			 * The post's stored SEO fields, for MCP clients reading content
-			 * before rewriting it. Core has nowhere to keep these, so it
-			 * ships an empty array. Perdita Pro's SEO module is the filter
-			 * that fills it in.
+			 * The post's SEO fields, from the SEO plugin that stores them.
 			 *
 			 * @param array $fields  SEO fields, keyed as create_post and
 			 *                       update_post accept them.
 			 * @param int   $post_id Post id.
 			 */
-			'seo'                     => (array) apply_filters( 'perdita_seo_get_post_fields', array(), (int) $post->ID ),
-		);
+			$data['seo'] = (array) apply_filters( 'perdita_seo_get_post_fields', array(), (int) $post->ID );
+		}
 
 		$summary = sprintf(
 			/* translators: 1: post title, 2: post status. */
@@ -1590,7 +1581,7 @@ class Perdita_MCP {
 				is_scalar( $args['status'] ) ? (string) $args['status'] : wp_json_encode( $args['status'] )
 			) );
 		}
-		list( $status, $forced_to_draft ) = $this->resolve_requested_status( $args );
+		list( $status, $forced_to_draft ) = $this->resolve_requested_status( $args, $post_type );
 
 		$seo_fields = self::seo_fields_from_args( $args );
 		$seo_error  = $this->seo_fields_unsupported( $seo_fields );
@@ -1691,7 +1682,7 @@ class Perdita_MCP {
 					is_scalar( $args['status'] ) ? (string) $args['status'] : wp_json_encode( $args['status'] )
 				) );
 			}
-			list( $status, $forced_to_draft ) = $this->resolve_requested_status( $args );
+			list( $status, $forced_to_draft ) = $this->resolve_requested_status( $args, $post->post_type );
 			$update['post_status'] = $status;
 		}
 
@@ -1745,10 +1736,10 @@ class Perdita_MCP {
 
 	/**
 	 * Resolve the status a create/update call should actually use: honors
-	 * the requested status only if the connected user can publish_posts,
+	 * the requested status only if the connected user can publish
+	 * that post type,
 	 * otherwise forces "draft" and tells the caller it did so via
-	 * forced_to_draft (per the task requirement: never succeed with a
-	 * different status than asked without saying so).
+	 * forced_to_draft.
 	 *
 	 * Callers MUST validate that $args['status'], when present, is one of
 	 * the three recognized values via is_valid_status_arg() BEFORE calling
@@ -1758,13 +1749,14 @@ class Perdita_MCP {
 	 * garbled status into "draft" with forced_to_draft left false, the
 	 * exact bug this split was introduced to close.
 	 *
-	 * @param array $args Tool arguments (reads 'status').
+	 * @param array  $args      Tool arguments (reads 'status').
+	 * @param string $post_type post or page.
 	 * @return array [ string $status, bool $forced_to_draft ]
 	 */
-	private function resolve_requested_status( array $args ) {
+	private function resolve_requested_status( array $args, $post_type = 'post' ) {
 		$requested = isset( $args['status'] ) ? $args['status'] : 'draft';
 
-		if ( 'publish' === $requested && ! current_user_can( 'publish_posts' ) ) {
+		if ( 'publish' === $requested && ! current_user_can( 'page' === $post_type ? 'publish_pages' : 'publish_posts' ) ) {
 			return array( 'draft', true );
 		}
 

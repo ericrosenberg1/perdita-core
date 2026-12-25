@@ -24,8 +24,7 @@
  * which Cloudflare never stores
  * (developers.cloudflare.com/cache/concepts/cache-responses/).
  *
- * Perdita Pro installs the rule through the API. Without Pro, the Caching
- * screen shows the expression to paste into the dashboard.
+ * The Caching screen shows the expression to paste into the dashboard.
  *
  * @package Perdita_Core
  */
@@ -47,7 +46,7 @@ class Perdita_Caching_Edge {
 	 * @return string[]
 	 */
 	public static function bypass_paths() {
-		$paths = array( '/wp-admin', '/wp-login.php', '/wp-json', '/xmlrpc.php', '/wp-cron.php', '/wp-content/', '/wp-includes/' );
+		$paths = array( '/wp-admin', '/wp-login.php', '/' . rest_get_url_prefix(), '/xmlrpc.php', '/wp-cron.php', '/' . basename( WP_CONTENT_DIR ) . '/', '/' . WPINC . '/' );
 		// WooCommerce's cart, checkout and account pages.
 		if ( function_exists( 'wc_get_page_id' ) ) {
 			foreach ( array( 'cart', 'checkout', 'myaccount' ) as $page ) {

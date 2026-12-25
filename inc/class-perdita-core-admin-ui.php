@@ -10,7 +10,7 @@
  *     post types). The sheet scopes it to #wpbody-content, so the admin menu,
  *     toolbar and footer keep WordPress's look.
  *   - class 'perdita-admin' on one Perdita element on someone else's screen:
- *     every meta box whose id starts with "perdita" gets it here, and Pro adds
+ *     every meta box whose id starts with "perdita" gets it here, and an add-on adds
  *     it to its nav menu item fields.
  *
  * The theme ships a byte-identical copy of the sheet and registers the same
@@ -115,7 +115,7 @@ class Perdita_Core_Admin_UI {
 
 	/**
 	 * Enqueue the shared sheet and its tokens. Safe to call more than once,
-	 * and from Pro for a screen it owns part of.
+	 * and from an add-on for a screen it owns part of.
 	 */
 	public static function enqueue_assets() {
 		if ( ! wp_style_is( self::HANDLE, 'registered' ) ) {

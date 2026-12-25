@@ -5,8 +5,8 @@
  * The whole module hangs off one pure function, Perdita_Breadcrumbs::trail(),
  * which returns an ordered array of array( 'title' => string, 'url' =>
  * string|null ) with the last item's url always null. Nothing in it echoes,
- * enqueues, or reads a rendering option, so Perdita Pro's schema class can
- * call it to build a BreadcrumbList from exactly the trail the visitor sees.
+ * enqueues, or reads a rendering option, so other code can call it
+ * to build a BreadcrumbList from exactly the trail the visitor sees.
  * Everything visual (the separator, the prefix, whether the current item is
  * shown at all) lives in the renderer instead.
  *
@@ -760,8 +760,7 @@ if ( ! function_exists( 'perdita_breadcrumbs' ) ) {
 	function perdita_breadcrumbs( $args = array(), $echo = true ) {
 		$html = Perdita_Breadcrumbs::render( (array) $args );
 		if ( $echo ) {
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every title, url and separator with esc_html/esc_url/esc_attr as it builds this markup.
-			echo $html;
+			echo wp_kses_post( $html );
 		}
 		return $html;
 	}

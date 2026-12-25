@@ -253,7 +253,7 @@ $ok( Perdita_Breadcrumbs::render( array( 'post' => $__bc_post_id ) ) === perdita
 ob_start();
 $__bc_returned = perdita_breadcrumbs( array( 'post' => $__bc_post_id ) );
 $__bc_printed  = ob_get_clean();
-$ok( '' !== $__bc_printed && $__bc_printed === $__bc_returned, 'breadcrumbs: the template tag prints by default and returns the same string' );
+$ok( '' !== $__bc_printed && $__bc_printed === wp_kses_post( $__bc_returned ), 'breadcrumbs: the template tag prints by default, escaped, and returns the same string' );
 
 /* ------------------------------------------------------------------ */
 /* 7. Shortcode and block, when the module is actually booted          */

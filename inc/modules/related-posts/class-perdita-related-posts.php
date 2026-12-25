@@ -376,8 +376,7 @@ class Perdita_Related_Posts {
 				array(
 					'post_type'      => 'post',
 					'post_status'    => 'publish',
-					'posts_per_page' => $count,
-					'post__not_in'   => array( $post_id ),
+					'posts_per_page' => $count + 1, // One spare, since this post matches its own terms.
 					'tax_query'      => $tax_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- bounded by posts_per_page, runs once per cache rebuild.
 					'orderby'        => 'date',
 					'order'          => 'DESC',
@@ -389,7 +388,8 @@ class Perdita_Related_Posts {
 					'update_post_term_cache' => false,
 				)
 			);
-			$found = array_map( 'absint', wp_list_pluck( $matched, 'ID' ) );
+			$found = array_diff( array_map( 'absint', wp_list_pluck( $matched, 'ID' ) ), array( (int) $post_id ) );
+			$found = array_slice( array_values( $found ), 0, $count );
 		}
 
 		// Backfill with the most recent other posts if the taxonomy match came
@@ -401,8 +401,7 @@ class Perdita_Related_Posts {
 				array(
 					'post_type'           => 'post',
 					'post_status'         => 'publish',
-					'posts_per_page'      => $count - $have,
-					'post__not_in'        => $exclude,
+					'posts_per_page'      => $count + 1, // Enough to skip this post and the ones above.
 					'orderby'             => 'date',
 					'order'               => 'DESC',
 					'no_found_rows'       => true,
@@ -410,7 +409,8 @@ class Perdita_Related_Posts {
 					'update_post_term_cache' => false,
 				)
 			);
-			$found = array_merge( $found, array_map( 'absint', wp_list_pluck( $backfill, 'ID' ) ) );
+			$recent = array_diff( array_map( 'absint', wp_list_pluck( $backfill, 'ID' ) ), $exclude );
+			$found  = array_slice( array_merge( $found, array_values( $recent ) ), 0, $count );
 		}
 
 		return $found;

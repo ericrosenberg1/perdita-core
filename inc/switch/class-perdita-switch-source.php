@@ -2,7 +2,7 @@
 /**
  * One plugin Perdita can replace, for the Switch to Perdita screen.
  *
- * THE CONTRACT. Perdita Pro and any other plugin add sources through the
+ * THE CONTRACT. Any plugin can add sources through the
  * `perdita_switch_sources` filter, so the names below are a contract.
  *
  *   add_filter( 'perdita_switch_sources', function ( $sources ) {
@@ -20,7 +20,8 @@
  *                             installed", e.g. wp-rocket/wp-rocket.php.
  *   module()         string   The Perdita module id the settings land in
  *                             (caching, seo, smtp, analytics, security, or
- *                             any id a Pro module registers).
+ *                             any id another plugin's module
+ *                             registers).
  *   has_settings()   bool     Whether the plugin left settings behind. Read
  *                             only, and cheap: the screen calls it per card.
  *   plan()           array    The dry run. Never writes. Returns
@@ -34,7 +35,7 @@
  *
  *   apply( $patch )     Write the patch. The default goes through
  *                       Perdita_Switch_Target::write(), which runs the
- *                       module's own sanitize() and save path. A Pro module
+ *                       module's own sanitize() and save path. A module
  *                       that isn't one of Core's targets overrides this and
  *                       calls its own sanitize and save, never a raw
  *                       update_option() of unvalidated data.
@@ -42,8 +43,7 @@
  *                       put them back. Defaults to the module's option.
  *   can_deactivate()    true, or a sentence saying why not.
  *   conflict_note()     One sentence for the card about running both at once.
- *   pro_note()          One plain sentence when an add-on covers what this
- *                       import can't, or ''.
+ *   pro_note()          One more plain sentence for the card, or ''.
  *   leftovers()         Files the plugin leaves after deactivation, from
  *                       Perdita_Switch_Leftovers, and fix_leftover( $item )
  *                       to clear one after the owner confirms. Each item is
@@ -57,10 +57,6 @@
  *                       save_dir( $dir, $kind ), never beside the original:
  *                       those copies land in the protected uploads folder
  *                       and show under "Backup copies" on the screen.
- *   before_reactivate() Clear anything of Perdita's that would stop the
- *                       plugin setting itself up again on Reactivate.
- *   reactivate_note()   One sentence shown after Reactivate when the plugin
- *                       doesn't come back exactly as it was, or ''.
  *   before_undo( $snapshot )  Runs at the start of Undo, before the
  *                       snapshot options go back. A source whose import
  *                       made posts (Contact Form 7's forms) removes them
@@ -260,7 +256,7 @@ abstract class Perdita_Switch_Source {
 	}
 
 	/**
-	 * Whether Perdita may offer to deactivate the plugin.
+	 * Whether the owner can turn this plugin off now.
 	 *
 	 * @return true|string True, or why not.
 	 */
@@ -278,7 +274,7 @@ abstract class Perdita_Switch_Source {
 	}
 
 	/**
-	 * One plain line when an add-on covers what this import can't.
+	 * One more plain line for the card, or ''.
 	 *
 	 * @return string
 	 */
@@ -307,6 +303,7 @@ abstract class Perdita_Switch_Source {
 		return array();
 	}
 
+	// wporg-strip:start
 	/**
 	 * Runs right before the Reactivate button turns the plugin back on.
 	 * Clear anything of Perdita's that would stop the plugin setting itself
@@ -324,6 +321,7 @@ abstract class Perdita_Switch_Source {
 	public function reactivate_note() {
 		return '';
 	}
+	// wporg-strip:end
 
 	/**
 	 * Runs at the start of Undo, before the snapshot options go back.

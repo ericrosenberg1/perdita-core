@@ -424,8 +424,7 @@ class Perdita_Caching_Tools {
 	/**
 	 * Whether a visitor can download files from the cache folder. The
 	 * .htaccess guards cover Apache and LiteSpeed. nginx ignores them, and
-	 * a signed-in visitor's page (Perdita Pro's logged-in cache) sits in
-	 * that folder. This writes a small file there, asks for it over HTTP,
+	 * cached pages sit in that folder. This writes a small file there, asks for it over HTTP,
 	 * and deletes it.
 	 *
 	 * @return array array{state: string, time: int} state is safe, exposed or unknown.

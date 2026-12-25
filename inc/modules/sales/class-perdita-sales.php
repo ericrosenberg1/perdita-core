@@ -1,6 +1,6 @@
 <?php
 /**
- * Sales module: a slim store for digital downloads and simple physical goods.
+ * Sales module: a small store for digital downloads and simple physical goods.
  *
  * This is deliberately small, but the parts that touch money and files are
  * built to be hard to abuse. Three rules drive the whole design:
@@ -145,7 +145,6 @@ class Perdita_Sales {
 	public static function defaults() {
 		return array(
 			'currency'         => 'USD',
-			'publishable_key'  => '',      // Stripe publishable key (plain, it is public).
 			'secret_key'       => '',      // Encrypted blob at rest.
 			'webhook_secret'   => '',      // Encrypted blob at rest.
 			'tax_rate'         => 0.0,     // Flat percent, e.g. 8.5 means 8.5%.
@@ -224,7 +223,7 @@ class Perdita_Sales {
 
 	/**
 	 * Enqueue the front-end store stylesheet, but only on a page that actually
-	 * renders store markup. Registered handle keeps it slim and cache-busted by
+	 * renders store markup. Registered handle keeps it cache-busted by
 	 * the theme version.
 	 *
 	 * Enabling the module used to add store.css to every front-end page on the
@@ -403,7 +402,7 @@ class Perdita_Sales {
 	}
 
 	/**
-	 * Folders under uploads where Perdita and Perdita Pro keep private files,
+	 * Folders under uploads where Perdita and its add-on keep private files,
 	 * keyed by the constant that names each one. The value is the folder name
 	 * to use when that module's class isn't loaded on this request (Switch
 	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
@@ -417,8 +416,8 @@ class Perdita_Sales {
 	 * - perdita-core: the firewall's config, trust tokens, and log.
 	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
 	 *   and the cache debug log.
-	 * - perdita-forms-pro-uploads: files visitors sent through Perdita Pro's
-	 *   forms.
+	 * - perdita-forms-pro-uploads: files visitors sent through the
+	 *   add-on's forms.
 	 */
 	const PRIVATE_UPLOAD_DIRS = array(
 		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
@@ -1004,8 +1003,9 @@ class Perdita_Sales {
 	 * @return array
 	 */
 	private function read_shipping_address() {
+		check_admin_referer( 'perdita_sales_checkout' );
 		$field = function ( $key ) {
-			return isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked by caller.
+			return isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : '';
 		};
 		return array(
 			'name'     => $field( 'ship_name' ),
@@ -1537,10 +1537,10 @@ class Perdita_Sales {
 		if ( ! update_post_meta( $order_id, '_perdita_sales_status', $status, 'pending' ) ) {
 			return; // Already paid, expired or failed.
 		}
-		// Only this module's checkout reserves stock. A Sales Pro order
+		// Only this module's checkout reserves stock. An add-on's order
 		// (it carries _perdita_sales_pro_user_id) never did, so releasing
 		// for it would invent stock. Orders placed before the marker
-		// existed are this module's own when they are not Pro orders.
+		// existed are this module's own when they lack that key.
 		$reserved = '1' === get_post_meta( $order_id, '_perdita_sales_stock_reserved', true )
 			|| ! metadata_exists( 'post', $order_id, '_perdita_sales_pro_user_id' );
 		delete_post_meta( $order_id, '_perdita_sales_stock_reserved' );
@@ -1796,7 +1796,7 @@ class Perdita_Sales {
 			return $deny;
 		}
 		if ( 0 !== $file_index ) {
-			// This slim build stores exactly one file per product (index 0).
+			// A product has one file (index 0).
 			return $deny;
 		}
 		$path = self::product_file_path( $product );
@@ -2247,42 +2247,38 @@ class Perdita_Sales {
 		$meta_total  = '_perdita_sales_total';
 		$meta_paid   = '_perdita_sales_paid_at';
 
-		// Join the orders to their status and total meta. Bounded by an optional
-		// paid-at cutoff. Every value bound via prepare.
-		$where_time = '';
-		$params     = array( self::CPT_ORDER, $meta_status, $meta_total );
-
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a total over order meta, read on the owner's dashboard.
 		if ( $days > 0 ) {
-			$cutoff       = gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) );
-			$where_time   = ' AND mp.meta_value >= %s ';
-			$params[]     = $meta_paid;
-			$params[]     = $cutoff;
-			$join_paid    = " LEFT JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s ";
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
+					FROM {$wpdb->posts} p
+					INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
+					INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
+					LEFT JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s
+					WHERE p.post_type = %s AND mp.meta_value >= %s",
+					$meta_status,
+					$meta_total,
+					$meta_paid,
+					self::CPT_ORDER,
+					gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) )
+				)
+			);
 		} else {
-			$join_paid = '';
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
+					FROM {$wpdb->posts} p
+					INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
+					INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
+					WHERE p.post_type = %s",
+					$meta_status,
+					$meta_total,
+					self::CPT_ORDER
+				)
+			);
 		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names are core WP tables via $wpdb->, all values bound below.
-		$sql = "SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
-			FROM {$wpdb->posts} p
-			INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
-			INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
-			{$join_paid}
-			WHERE p.post_type = %s {$where_time}";
-
-		// Reorder params to match the SQL placeholder order:
-		// ms.meta_key(status), mt.meta_key(total), [mp.meta_key(paid)], post_type, [cutoff].
-		$ordered = array( $meta_status, $meta_total );
-		if ( $days > 0 ) {
-			$ordered[] = $meta_paid;      // For the LEFT JOIN mp.meta_key.
-		}
-		$ordered[] = self::CPT_ORDER;     // post_type.
-		if ( $days > 0 ) {
-			$ordered[] = $cutoff;         // where_time.
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core table names and two fixed join and where fragments, and prepare() binds every value from $ordered.
-		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		return array(
 			'count'   => $row ? (int) $row->cnt : 0,

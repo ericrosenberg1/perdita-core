@@ -227,12 +227,9 @@ class Perdita_SMTP {
 	 */
 	public function log_success( $mail ) {
 		if ( class_exists( 'Perdita_SMTP_Pro' ) && Perdita_SMTP_Pro::is_brokering_send() ) {
-			// SMTP Pro is mid-failover (or running a one-off route test):
-			// this wp_mail() call is one of ITS internal attempts, not a
-			// distinct application email, and Pro's own log already
-			// records the real, consolidated outcome once failover
-			// finishes. Logging it here too would show several rows for
-			// what is really just one email.
+			// The add-on is trying one email over several routes and logs
+			// the outcome itself. A row here for each try would show one
+			// email several times.
 			return;
 		}
 		$to      = is_array( $mail ) && isset( $mail['to'] ) ? $mail['to'] : '';

@@ -771,10 +771,10 @@ class Perdita_Security_Admin {
 			}
 		}
 
-		$out['headers']           = ! empty( $_POST['headers'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['disable_file_edit'] = ! empty( $_POST['disable_file_edit'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['disable_xmlrpc']    = ! empty( $_POST['disable_xmlrpc'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['trust_proxy']       = ! empty( $_POST['trust_proxy'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
+		$out['headers']           = ! empty( $_POST['headers'] );
+		$out['disable_file_edit'] = ! empty( $_POST['disable_file_edit'] );
+		$out['disable_xmlrpc']    = ! empty( $_POST['disable_xmlrpc'] );
+		$out['trust_proxy']       = ! empty( $_POST['trust_proxy'] );
 		$out                      = array_merge( $out, Perdita_Security::sanitize_protections( $post ) );
 
 		// The login limits and the allowlist go through the same check the
@@ -820,13 +820,12 @@ class Perdita_Security_Admin {
 	 * sanitized as it's read: one-line fields with sanitize_text_field(),
 	 * the two boxes with sanitize_textarea_field(), and the firewall's rule
 	 * and exclusion lists value by value. A missing field stays missing, so
-	 * each sanitize method still applies its own default. Only save() calls
-	 * this, after its capability and nonce checks.
+	 * each sanitize method still applies its own default.
 	 *
 	 * @return array
 	 */
 	private static function posted_settings() {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- save() runs check_admin_referer() before it calls this.
+		check_admin_referer( self::SAVE_ACTION );
 		$text = array(
 			'perdita_fw_section',
 			'firewall',
@@ -868,7 +867,6 @@ class Perdita_Security_Admin {
 				$post[ $key ] = map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' );
 			}
 		}
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		return $post;
 	}
 

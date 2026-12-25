@@ -280,8 +280,7 @@ abstract class Perdita_Switch_SEO_Source extends Perdita_Switch_Source {
 	}
 
 	/**
-	 * The note for a plugin whose per-post fields Perdita Pro imports, in
-	 * the words Core's SEO import screen already uses.
+	 * The note about each page's own title and description.
 	 *
 	 * @return string
 	 */

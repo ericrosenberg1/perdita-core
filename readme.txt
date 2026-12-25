@@ -107,7 +107,7 @@ wporg-only:end -->
 * **Stripe** (Sales module, with your own Stripe keys). At checkout, your site sends api.stripe.com the customer's email, the items, and the order number. The customer pays on Stripe's page, and Stripe keeps the card details. Service: https://stripe.com/ Terms: https://stripe.com/legal/ssa Privacy: https://stripe.com/privacy
 * **WordPress.org** (Security module's core file check, off until you turn the check on). Once a day, and when you press Check now, your site asks api.wordpress.org for the official file checksums and sends your WordPress version and language. Privacy: https://wordpress.org/about/privacy/
 * **Your SMTP server** (SMTP module). Perdita Core hands your site's email to the server you enter.
-* **Your CDN** (Caching module, after you enter a CDN hostname). Visitors' browsers load your site's static files from the hostname you enter.
+* **Your CDN** (Caching module, after you enter a CDN hostname). Visitors' browsers load your site's images, fonts, and media from the hostname you enter.
 * **OpenRouter, Anthropic, or OpenAI** (the editor's Describe a section tool). You see the tool only when your copy of the Perdita theme has an AI provider connected. When you use the tool, your site sends your description to that provider. Terms: https://openrouter.ai/terms, https://www.anthropic.com/legal/commercial-terms, and https://openai.com/policies/terms-of-use/
 
 With the MCP module, you open an authenticated API on your own site to an AI client you approve. Perdita Core contacts no outside service for MCP.
@@ -129,6 +129,12 @@ Perdita Core encrypts the keys, secrets, and passwords you enter with a key deri
 * Fix: with Trust my proxy already on and no X-Forwarded-For on your request, the Security screen tells you to ask your host for the header, not to turn the box on.
 * Fix: when Perdita Core can't fetch its update manifest, the error tells you to click Check again on Dashboard, Updates, since Perdita remembers a failed fetch for 2 hours.
 * Change: Switch to Perdita asks you to type your FluentSMTP password when FluentSMTP encrypted it with WordPress's own keys.
+* Security: an unsubscribe click and a request for an unlock link each check a WordPress nonce.
+* Security: over MCP, publishing a page needs the publish_pages capability.
+* Fix: restoring your oldest backup no longer deletes that backup first.
+* Fix: a backup schedule comes back when you turn Perdita Core off and on again.
+* Fix: PageSpeed tells you when Google didn't return a result.
+* Change: the core file check sends no site address to WordPress.org.
 
 = 0.19.43-beta =
 * Change: Perdita Core needs WordPress 6.9 or later. The page cache and the CDN rewrite now work inside WordPress's own template output buffer and open no buffer of their own.

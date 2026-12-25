@@ -247,6 +247,11 @@ class Perdita_SMTP_Admin {
 
 		// Perdita_SMTP::sanitize() validates every field and encrypts a newly
 		// typed password, the same path the Switch to Perdita import takes.
+		// sanitize_text_field() would strip "<", "%XX", and spaces that a mail
+		// server accepts, so take out control characters alone. The value is
+		// encrypted before it's stored, and the form never prints it.
+		$password = isset( $_POST['password'] ) && is_string( $_POST['password'] ) ? preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $_POST['password'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by preg_replace(), see above.
+
 		$new = Perdita_SMTP::sanitize(
 			array(
 				'from_email'      => isset( $_POST['from_email'] ) ? sanitize_email( wp_unslash( $_POST['from_email'] ) ) : '',
@@ -256,9 +261,7 @@ class Perdita_SMTP_Admin {
 				'encryption'      => isset( $_POST['encryption'] ) ? sanitize_key( wp_unslash( $_POST['encryption'] ) ) : '',
 				'auth'            => ! empty( $_POST['auth'] ),
 				'username'        => isset( $_POST['username'] ) ? sanitize_text_field( wp_unslash( $_POST['username'] ) ) : '',
-				// Do not sanitize a password through text filters, that can corrupt it.
-				// It is treated as an opaque secret and encrypted in sanitize().
-				'password_plain'  => isset( $_POST['password'] ) && is_string( $_POST['password'] ) ? wp_unslash( $_POST['password'] ) : '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- an SMTP password, kept byte for byte: sanitize_text_field() would strip "<", "%XX", and spaces a mail server accepts. Perdita_Crypto::encrypt() stores it encrypted, the form never prints it, and only PHPMailer gets it, decrypted at send time.
+				'password_plain'  => $password,
 				'remove_password' => ! empty( $_POST['remove_password'] ),
 			),
 			Perdita_SMTP::settings()

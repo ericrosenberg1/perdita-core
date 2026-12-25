@@ -1337,7 +1337,7 @@ $_REQUEST = array();
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $psr_ask = function ( $who ) use ( $psr_m, $psr_run ) {
-	$_POST = array( 'perdita_unlock_user' => $who );
+	$_POST = array( 'perdita_unlock_user' => $who, '_wpnonce' => wp_create_nonce( 'perdita_unlock_request' ) );
 	return $psr_run( function () use ( $psr_m ) { $psr_m->handle_unlock(); } );
 };
 $psr_mails = array();
@@ -1372,7 +1372,7 @@ $psr_ask( 'perdita_smoke_r2_admin' );
 $ok( 3 === count( $psr_mails ), 'unlock: the fourth ask in the hour is answered the same and sends nothing' );
 $psr_other = $psn_make( array( 'login_limit' => true, 'login_max' => 2 ) );
 $_SERVER['REMOTE_ADDR'] = '203.0.113.61';
-$_POST = array( 'perdita_unlock_user' => 'perdita_smoke_r2_admin' );
+$_POST = array( 'perdita_unlock_user' => 'perdita_smoke_r2_admin', '_wpnonce' => wp_create_nonce( 'perdita_unlock_request' ) );
 $psr_run( function () use ( $psr_other ) { $psr_other->handle_unlock(); } );
 $ok( 4 === count( $psr_mails ), 'unlock: the limit is per address, so another address can still ask' );
 $psr_tokens[] = Perdita_Security::UNLOCK_PREFIX . hash( 'sha256', preg_match( '/key=([A-Za-z0-9]+)/', $psr_mails[3]['message'], $psr_km3 ) ? $psr_km3[1] : '' );
@@ -1405,7 +1405,8 @@ $psr_scan = $psr_get( $psr_key );
 $psr_scan2 = $psr_get( $psr_key );
 $ok( '' === $psr_scan[0] && false !== strpos( $psr_scan[1], 'Lift my lockout' ) && false !== strpos( $psr_scan[1], 'name="perdita_unlock_nonce"' ), 'unlock: a GET shows the "Lift my lockout" button' );
 $ok( $psr_locked( $psr_m ) && is_array( get_transient( $psr_tk ) ) && '' === $psr_scan2[0], 'unlock: a GET alone, even twice, leaves the lockout and the key as they were' );
-preg_match( '/name="perdita_unlock_nonce" value="([a-f0-9]+)"/', $psr_scan[1], $psr_nm );
+preg_match( '/<input\b[^>]*name="perdita_unlock_nonce"[^>]*>/', $psr_scan[1], $psr_nm );
+preg_match( '/value="([a-f0-9]+)"/', isset( $psr_nm[0] ) ? $psr_nm[0] : '', $psr_nm );
 $psr_nonce = isset( $psr_nm[1] ) ? $psr_nm[1] : '';
 $psr_nonce_bad = $psr_post( $psr_key, 'deadbeef' );
 $ok( false !== strpos( $psr_nonce_bad, 'perdita_unlock=invalid' ) && $psr_locked( $psr_m ) && is_array( get_transient( $psr_tk ) ), 'unlock: a POST with a bad nonce does nothing and leaves the key valid' );

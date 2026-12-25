@@ -152,6 +152,15 @@ class Perdita_Search_Console_OAuth {
 		delete_transient( self::STATE_PREFIX . get_current_user_id() );
 		$stored_state = is_string( $stored_state ) ? $stored_state : '';
 
+		// CSRF check: the state Google echoes back must match the one this
+		// site generated and stored before redirecting, verified in constant
+		// time. This is the same defense-in-depth pattern as
+		// Perdita_OpenRouter_OAuth::callback(), required here because this
+		// flow has no PKCE verifier to fall back on.
+		if ( '' === $stored_state || '' === $state_param || ! hash_equals( $stored_state, $state_param ) ) {
+			$this->finish( 'state_mismatch', __( 'Perdita couldn\'t verify the Search Console connection. Please try connecting again.', 'perdita-core' ) );
+		}
+
 		// The user declined consent on Google's screen. Google redirects here
 		// with error=access_denied and no code, this is an expected outcome,
 		// not a failure, so it gets a calm message rather than an error page.
@@ -160,15 +169,6 @@ class Perdita_Search_Console_OAuth {
 		}
 		if ( '' !== $error ) {
 			$this->finish( 'oauth_error', __( 'Google returned an error while connecting Search Console. Please try again.', 'perdita-core' ) );
-		}
-
-		// CSRF check: the state Google echoes back must match the one this
-		// site generated and stored before redirecting, verified in constant
-		// time. This is the same defense-in-depth pattern as
-		// Perdita_OpenRouter_OAuth::callback(), required here because this
-		// flow has no PKCE verifier to fall back on.
-		if ( '' === $stored_state || '' === $state_param || ! hash_equals( $stored_state, $state_param ) ) {
-			$this->finish( 'state_mismatch', __( 'Perdita couldn\'t verify the Search Console connection. Please try connecting again.', 'perdita-core' ) );
 		}
 
 		if ( '' === $code ) {

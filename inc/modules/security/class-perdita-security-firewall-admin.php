@@ -128,7 +128,7 @@ class Perdita_Security_Firewall_Admin {
 		foreach ( self::trust_caps() as $cap => $label ) {
 			echo '<option value="' . esc_attr( $cap ) . '"' . selected( $s['fw_trust_roles'], $cap, false ) . '>' . esc_html( $label ) . '</option>';
 		}
-		echo '</select><p class="description">' . esc_html__( 'Perdita skips the content rules for their posts, block editor saves, and Customizer changes. IP blocks still apply.', 'perdita-core' ) . '</p></td></tr>';
+		echo '</select><p class="description">' . esc_html__( 'Perdita skips the content rules for their posts, block editor saves, and Customizer changes.', 'perdita-core' ) . '</p></td></tr>';
 
 		$lines = array();
 		foreach ( (array) $s['fw_exclusions'] as $ex ) {

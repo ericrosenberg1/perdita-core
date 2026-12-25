@@ -98,7 +98,7 @@ class Perdita_Subscriptions_Admin {
 		$this->box_counts();
 		$this->box_settings( $s );
 		$this->box_subscriber_list();
-		$this->premium();
+		$this->addon_note();
 
 		echo '</div>';
 	}
@@ -330,12 +330,12 @@ class Perdita_Subscriptions_Admin {
 		exit;
 	}
 
-	/* ---------- premium ---------- */
+	/* ---------- add-on note ---------- */
 
 	/**
-	 * One line about what Perdita Pro adds to subscriptions.
+	 * One line that names the add-on, hidden once it runs.
 	 */
-	private function premium() {
+	private function addon_note() {
 		// wporg-strip:start
 		if ( ! Perdita_Core::is_directory_build() ) {
 			echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you can also send subscribers a weekly or monthly digest.', 'perdita-core' ) . '</p>';
@@ -349,11 +349,20 @@ class Perdita_Subscriptions_Admin {
 		}
 		printf(
 			'<p class="description">%s</p>',
-			sprintf(
-				/* translators: %s: link to Perdita Pro. */
-				esc_html__( 'A weekly or monthly digest for subscribers is part of %s, a paid add-on.', 'perdita-core' ),
-				'<a href="' . esc_url( 'https://perdita.app' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Perdita Pro', 'perdita-core' ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- href and link text both escaped here.
-			) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped parts above.
+			wp_kses(
+				sprintf(
+					/* translators: %s: link to Perdita Pro. */
+					__( 'A weekly or monthly digest for subscribers is part of %s, a paid add-on.', 'perdita-core' ),
+					'<a href="https://perdita.app" target="_blank" rel="noopener noreferrer">' . __( 'Perdita Pro', 'perdita-core' ) . '</a>'
+				),
+				array(
+					'a' => array(
+						'href'   => true,
+						'target' => true,
+						'rel'    => true,
+					),
+				)
+			)
 		);
 	}
 }

@@ -684,7 +684,7 @@ class Perdita_Switch_Leftovers {
 	 * between the two markers, which would mean cutting into rules that
 	 * aren't this plugin's. Every complete copy of the block goes.
 	 *
-	 * Pro's file helpers can call this too.
+	 * Other plugins' file helpers can call this too.
 	 *
 	 * @param string $body   File contents.
 	 * @param string $marker Marker name.
