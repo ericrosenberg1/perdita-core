@@ -1907,7 +1907,9 @@ class Perdita_Caching {
 		}
 		if ( ! Perdita_Caching_LiteSpeed::sync_htaccess( true ) ) {
 			delete_option( Perdita_Caching_LiteSpeed::STATE_OPTION );
-			return __( 'Perdita couldn\'t write its LiteSpeed block to .htaccess, so LiteSpeed caching stays off. Check the file\'s permissions.', 'perdita-core' );
+			return is_multisite()
+				? __( 'WordPress never writes .htaccess on a network, so LiteSpeed caching stays off.', 'perdita-core' )
+				: __( 'Perdita couldn\'t write its LiteSpeed block to .htaccess, so LiteSpeed caching stays off. Check the file\'s permissions.', 'perdita-core' );
 		}
 		$state = Perdita_Caching_LiteSpeed::verify();
 		return (string) $state['message'];

@@ -449,7 +449,7 @@ $cse_pretty    = static function () {
 };
 // The command line loads no Apache module list, so WordPress assumes none.
 add_filter( 'got_rewrite', '__return_true' );
-if ( Perdita_Core_Htaccess::writable( $cse_ht_file ) ) {
+if ( ! is_multisite() && Perdita_Core_Htaccess::writable( $cse_ht_file ) ) {
 	file_put_contents( $cse_ht_file, $cse_ht_text ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	$ok( Perdita_Core_Htaccess::remove( $cse_ht_file, Perdita_Caching_LiteSpeed::MARKER ) && $cse_ht_text === (string) file_get_contents( $cse_ht_file ), 'litespeed: cutting a missing block changes nothing' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	add_filter( 'pre_option_permalink_structure', $cse_pretty );
@@ -460,6 +460,24 @@ if ( Perdita_Core_Htaccess::writable( $cse_ht_file ) ) {
 	$cse_at_ls  = strpos( $cse_ht_now, '# BEGIN ' . Perdita_Caching_LiteSpeed::MARKER );
 	$cse_at_idx = strpos( $cse_ht_now, 'RewriteRule . ' );
 	$ok( false !== $cse_at_ls && false !== $cse_at_idx && strpos( $cse_ht_now, '# BEGIN Other' ) < $cse_at_wp && $cse_at_wp < $cse_at_ls && $cse_at_ls < $cse_at_idx, 'litespeed: the block lands inside WordPress\'s block, above its rules' );
+	// The live check, with a server that caches for everyone but a signed-in
+	// visitor. After a pass, a later permalink save must keep the block.
+	$cse_live = static function ( $pre, $args ) {
+		return array( 'headers' => array( 'x-litespeed-cache' => empty( $args['headers']['Cookie'] ) ? 'hit' : 'miss' ), 'body' => '', 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+	};
+	$cse_ls_opts = static function ( $value ) {
+		return array_merge( is_array( $value ) ? $value : array(), array( 'enabled' => 1, 'litespeed' => 1, 'mobile_cache' => 0 ) );
+	};
+	$_SERVER['SERVER_SOFTWARE'] = 'LiteSpeed';
+	add_filter( 'pre_http_request', $cse_live, 10, 2 );
+	add_filter( 'option_perdita_caching_settings', $cse_ls_opts );
+	add_filter( 'default_option_perdita_caching_settings', $cse_ls_opts );
+	$ok( true === Perdita_Caching_LiteSpeed::verify()['ok'], 'litespeed: the live check passes when only a signed-out visitor gets a hit' );
+	save_mod_rewrite_rules();
+	$ok( Perdita_Caching_LiteSpeed::htaccess_has_block(), 'litespeed: the block stays when WordPress writes its rules again after the check' );
+	remove_filter( 'pre_http_request', $cse_live, 10 );
+	remove_filter( 'option_perdita_caching_settings', $cse_ls_opts );
+	remove_filter( 'default_option_perdita_caching_settings', $cse_ls_opts );
 	Perdita_Caching_LiteSpeed::sync_htaccess( true );
 	$ok( 1 === substr_count( (string) file_get_contents( $cse_ht_file ), '# BEGIN ' . Perdita_Caching_LiteSpeed::MARKER ), 'litespeed: writing again keeps one block' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	Perdita_Caching_LiteSpeed::sync_htaccess( false );
@@ -482,7 +500,7 @@ if ( Perdita_Core_Htaccess::writable( $cse_ht_file ) ) {
 		file_put_contents( $cse_ht_file, $cse_ht_was ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 } else {
-	echo "SKIP  litespeed .htaccess placement (the site's .htaccess isn't writable)\n";
+	echo "SKIP  litespeed .htaccess placement (a network, or an .htaccess this can't write)\n";
 }
 remove_filter( 'got_rewrite', '__return_true' );
 if ( false === $cse_filtered ) {

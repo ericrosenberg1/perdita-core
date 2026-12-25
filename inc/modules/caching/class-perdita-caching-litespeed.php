@@ -386,6 +386,9 @@ class Perdita_Caching_LiteSpeed {
 		$state = array(
 			'ok'      => true,
 			'message' => __( 'LiteSpeed caches your pages and skips signed-in visitors.', 'perdita-core' ),
+			// add_litespeed_rules() reads this, so the rules stay the next time
+			// WordPress writes its block.
+			'rules'   => true,
 			'time'    => time(),
 		);
 		update_option( self::STATE_OPTION, $state, false );
