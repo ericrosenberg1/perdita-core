@@ -215,7 +215,7 @@ class Perdita_Analytics {
 		if ( ! is_array( $stored ) ) {
 			$stored = array();
 		}
-		// Sites that saved the settings screen before 0.19.3-alpha stored the old
+		// Sites that saved the settings screen before 0.19.3 stored the old
 		// default message, whose last sentence spoke to the site owner, not the
 		// visitor. An unedited copy of it reads as the current default.
 		if ( isset( $stored['banner_message'] ) && in_array( trim( (string) $stored['banner_message'] ), self::LEGACY_BANNER_MESSAGES, true ) ) {

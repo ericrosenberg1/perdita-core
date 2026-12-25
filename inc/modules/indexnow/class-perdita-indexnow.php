@@ -89,14 +89,14 @@ class Perdita_IndexNow {
 	 * Transient the retired sitemap pings used as a throttle. Kept so the
 	 * uninstaller and any code that named it still resolve.
 	 *
-	 * @deprecated 0.19.2-alpha
+	 * @deprecated 0.19.2
 	 */
 	const PING_TRANSIENT = 'perdita_indexnow_pinged';
 
 	/**
 	 * Gap the retired sitemap pings kept between calls.
 	 *
-	 * @deprecated 0.19.2-alpha
+	 * @deprecated 0.19.2
 	 */
 	const PING_THROTTLE = 10 * MINUTE_IN_SECONDS;
 
@@ -811,7 +811,7 @@ class Perdita_IndexNow {
 	 * @param bool  $ping Whether to ping the sitemap endpoints too.
 	 */
 	public function run_scheduled( $urls, $ping = false ) {
-		unset( $ping ); // Events queued before 0.19.2-alpha still carry it. The pings are retired.
+		unset( $ping ); // Events queued before 0.19.2 still carry it. The pings are retired.
 		if ( is_array( $urls ) && $urls ) {
 			self::submit( $urls );
 		}
@@ -931,7 +931,7 @@ class Perdita_IndexNow {
 	 * read the sitemap from robots.txt, and IndexNow covers Bing and the
 	 * rest. Kept as a no-op for any code that calls it.
 	 *
-	 * @deprecated 0.19.2-alpha
+	 * @deprecated 0.19.2
 	 * @param bool $force Ignored.
 	 * @return array Always empty.
 	 */

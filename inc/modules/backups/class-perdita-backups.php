@@ -59,7 +59,7 @@ class Perdita_Backups {
 	const CHUNK = 500;
 
 	/**
-	 * First comment line of every dump written since 0.19.13-beta. Dumps
+	 * First comment line of every dump written since 0.19.13. Dumps
 	 * before it ran values through esc_sql() alone, and WordPress's
 	 * esc_sql() swaps every "%" for a random per-request placeholder, so
 	 * those dumps hold "{64 hex}" where the site had "%". import_database()
