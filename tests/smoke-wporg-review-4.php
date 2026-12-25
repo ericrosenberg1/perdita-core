@@ -158,6 +158,21 @@ foreach ( $__r4_posts as $__r4_p ) {
 }
 wp_delete_term( $__r4_cat, 'category' );
 
+/* ---------- turning Sales on clears the rewrite rules ---------- */
+
+require_once PERDITA_CORE_DIR . 'inc/modules/sales/class-perdita-sales.php';
+$__r4_sales_was = get_option( Perdita_Sales::OPTION, '__absent__' );
+$__r4_rules_was = get_option( 'rewrite_rules' );
+update_option( 'rewrite_rules', array( 'stale' => 'index.php' ) );
+Perdita_Sales::install();
+$ok( false === get_option( 'rewrite_rules' ), 'review 4: turning Sales on has WordPress rebuild its rewrite rules, so a product page is no 404' );
+update_option( 'rewrite_rules', $__r4_rules_was );
+if ( '__absent__' === $__r4_sales_was ) {
+	delete_option( Perdita_Sales::OPTION );
+} else {
+	update_option( Perdita_Sales::OPTION, $__r4_sales_was );
+}
+
 /* ---------- backups ---------- */
 
 require_once PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php';

@@ -2284,8 +2284,10 @@ class Perdita_Sales {
 	/* ------------------------------------------------------------------ */
 
 	/**
-	 * On activation: register the CPTs (so rewrite rules exist), seed the option
-	 * defaults, and generate the per-site download-signing secret if absent.
+	 * On activation: seed the option defaults, generate the per-site
+	 * download-signing secret if absent, and clear the stored rewrite rules.
+	 * WordPress builds them again on the next page load, once this module has
+	 * registered its product addresses.
 	 */
 	public static function install() {
 		$existing = get_option( self::OPTION, null );
@@ -2296,5 +2298,6 @@ class Perdita_Sales {
 		}
 
 		update_option( self::OPTION, $settings );
+		delete_option( 'rewrite_rules' );
 	}
 }
