@@ -84,9 +84,15 @@ class Perdita_Core_Htaccess {
 		if ( ! wp_is_writable( $file ) ) {
 			return false;
 		}
-		$text = preg_replace( self::pattern( $marker ), '', implode( '', (array) file( $file ) ) );
+		$had  = implode( '', (array) file( $file ) );
+		$text = preg_replace( self::pattern( $marker ), '', $had );
 		if ( ! is_string( $text ) ) {
 			return false;
+		}
+		// insert_with_markers() puts an empty line above a block it adds at
+		// the end of a file, so that line goes with the block.
+		if ( 0 === strpos( $had, $text ) && "\n\n" === substr( $text, -2 ) ) {
+			$text = substr( $text, 0, -1 );
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';

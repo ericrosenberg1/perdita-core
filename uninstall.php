@@ -4,12 +4,12 @@
  *
  * Runs ONLY when an admin deletes the plugin from the Plugins screen, not on
  * deactivation. That path is register_deactivation_hook() in perdita-core.php,
- * which clears scheduled events, the server config, and the firewall's
- * loaders, and keeps every setting, so you can turn the plugin back on with
- * nothing lost.
+ * which clears scheduled events and the server config, and keeps every
+ * setting, so you can turn the plugin back on with nothing lost.
  *
- * WHAT THIS REMOVES: settings, caches, schema markers, and derived state. The
- * rows that exist only to make the plugin work and that a reinstall rebuilds.
+ * WHAT THIS REMOVES: settings, caches, the firewall log, schema markers, and
+ * derived state: every row, file, scheduled event, rewrite rule, and
+ * .htaccess block that exists only to make the plugin work.
  *
  * WHAT THIS KEEPS, ON PURPOSE:
  *   - Form entries ({prefix}perdita_entries) and the perdita_form posts that
@@ -32,17 +32,10 @@
  *     behavior a site owner reinstalling after a support session expects.
  *   - The theme's own token document (option perdita_settings). It belongs to
  *     the Perdita theme, which this plugin only reads.
- *   - Backup archives in uploads/perdita-backups/. They are the last copy of
- *     something, by definition.
- *   - Switch to Perdita's backup copies in uploads/perdita-switch-backups/
- *     (.htaccess, and other plugins' files saved before a
- *     leftover was removed). Same reason. The Switch screen's "Delete backup
- *     copies" button clears them while the plugin is still installed.
- *   - Page cache files in uploads/perdita-cache/. Nothing serves them once the
- *     plugin is gone, and an uninstaller that recursively deletes a computed
- *     uploads path is exactly the kind of code that eats a media library when
- *     wp_upload_dir() returns something unexpected. Delete the folder by hand
- *     if the empty directory bothers you.
+ *   - The key those secrets were encrypted with, while a setting this file
+ *     keeps, or the theme, still has an encrypted value.
+ *   - Backup archives in uploads/perdita-core/backups/. They are the last copy
+ *     of something, by definition.
  * Anything in that list has to be removed by the person who owns it,
  * deliberately, not as a side effect of clicking Delete on a plugin.
  *
@@ -72,6 +65,7 @@ function perdita_core_uninstall_options() {
 		// Module settings.
 		'perdita_analytics_settings', // Every consent setting, model included. Visitors' perdita_consent cookies live in their browsers.
 		'perdita_backups_settings',
+		'perdita_backups_folder_check', // Backup folder exposure check.
 		'perdita_caching_settings',
 		'perdita_cache_preload',     // Preload progress.
 		'perdita_cache_log_name',    // The debug log's random file name.
@@ -102,6 +96,7 @@ function perdita_core_uninstall_options() {
 		'perdita_mcp_oauth_clients',
 		'perdita_mcp_oauth_grants',
 		'perdita_mcp_oauth_connections',
+		'perdita_mcp_oauth_registration',
 
 		// The pending new-post notification queue. A work list, not a record:
 		// with the module gone there is nothing to send it.
@@ -121,8 +116,17 @@ function perdita_core_uninstall_options() {
 		// the pre-import copies Undo restores. Bookkeeping for this screen.
 		'perdita_switch_state',
 		'perdita_switch_snapshots',
-		'perdita_switch_wp_cache_added',
 		'perdita_switch_batch_lock',
+
+		'perdita_security_core_check', // The last core file check.
+		// wporg-strip:start
+		// An older self-hosted version's options, and this one's record of its clean-up.
+		'perdita_core_legacy_done',
+		'perdita_crypto_upgraded_token',
+		'perdita_firewall_key',
+		'perdita_firewall_loader_state',
+		'perdita_switch_wp_cache_added',
+		// wporg-strip:end
 	);
 }
 
@@ -165,6 +169,23 @@ function perdita_core_uninstall_transient_prefixes() {
 function perdita_core_uninstall_site() {
 	global $wpdb;
 
+	// The .htaccess blocks, the page cache folder, and the firewall's log.
+	Perdita_Caching::shut_down();
+	Perdita_Caching::delete_files();
+	Perdita_Security::teardown();
+	Perdita_Core_Firewall::uninstall();
+
+	// The backups folder, when the only files in it are the guards. An
+	// archive in it is a backup, and it stays with its guards.
+	$backups = Perdita_Backups::dir();
+	if ( is_dir( $backups ) && ! array_diff( (array) scandir( $backups ), array( '.', '..', 'index.html', 'web.config', '.htaccess' ) ) ) {
+		( new WP_Filesystem_Direct( null ) )->delete( $backups, true );
+	}
+	$folder = Perdita_Core::data_dir();
+	if ( is_dir( $folder ) && ! array_diff( (array) scandir( $folder ), array( '.', '..' ) ) ) {
+		( new WP_Filesystem_Direct( null ) )->rmdir( $folder );
+	}
+
 	foreach ( perdita_core_uninstall_options() as $option ) {
 		delete_option( $option );
 	}
@@ -183,6 +204,10 @@ function perdita_core_uninstall_site() {
 			'perdita_cache_preload_batch',
 			'perdita_cache_preload_start',
 			'perdita_switch_batch',
+			'perdita_security_core_check_run',
+			// wporg-strip:start
+			'perdita_core_legacy_finish',
+			// wporg-strip:end
 		) as $hook
 	) {
 		// Every event on the hook, whatever its arguments: the preload's
@@ -206,14 +231,12 @@ function perdita_core_uninstall_site() {
 		);
 	}
 
-	// The firewall: its mu-plugin, its prepend block, its folder, log, and
-	// trust tokens, and the security module's own server config and cron.
-	$firewall = __DIR__ . '/inc/modules/security/firewall/class-perdita-firewall-config.php';
-	if ( is_readable( $firewall ) ) {
-		require_once $firewall;
-		Perdita_Firewall_Config::uninstall();
-	}
-	delete_option( 'perdita_security_core_check' );
+	// Related posts lists, saved on each post under a per-setting name.
+	$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE meta_key LIKE %s', $wpdb->postmeta, $wpdb->esc_like( '_perdita_related_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no core function deletes meta by prefix.
+
+	// WordPress builds its rules again on the next request, without this
+	// plugin's llms.txt, sign-in, and form addresses.
+	delete_option( 'rewrite_rules' );
 
 	// Switch to Perdita's undo marks on terms. The SEO titles and
 	// descriptions an import wrote stay, like perdita_seo.
@@ -223,13 +246,49 @@ function perdita_core_uninstall_site() {
 	wp_cache_flush();
 }
 
+/**
+ * Delete the key Perdita_Crypto uses, unless a setting this file keeps, the
+ * theme, or an add-on still has a value encrypted with it on any site.
+ *
+ * @param int[] $site_ids Site ids, or array( 0 ) outside multisite.
+ */
+function perdita_core_uninstall_key( array $site_ids ) {
+	global $wpdb;
+	$like = '%' . $wpdb->esc_like( 'psx1:' ) . '%';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE meta_key LIKE %s AND meta_value LIKE %s LIMIT 1', $wpdb->usermeta, $wpdb->esc_like( '_perdita_' ) . '%', $like ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one look at uninstall.
+		return;
+	}
+	foreach ( $site_ids as $id ) {
+		$table = $id ? $wpdb->get_blog_prefix( $id ) . 'options' : $wpdb->options;
+		if ( $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE option_name LIKE %s AND option_value LIKE %s LIMIT 1', $table, $wpdb->esc_like( 'perdita' ) . '%', $like ) ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one look at uninstall.
+			return;
+		}
+	}
+	delete_network_option( get_main_network_id(), 'perdita_secret_token' );
+}
+
+// WordPress runs this file with the plugin off, so none of its classes are
+// loaded yet.
+if ( ! defined( 'PERDITA_CORE_DIR' ) ) {
+	define( 'PERDITA_CORE_DIR', trailingslashit( __DIR__ ) );
+	define( 'PERDITA_CORE_FILE', __DIR__ . '/perdita-core.php' );
+}
+require_once PERDITA_CORE_DIR . 'inc/class-perdita-core.php';
+require_once PERDITA_CORE_DIR . 'inc/class-perdita-core-htaccess.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-core-firewall.php';
+
+$perdita_core_site_ids = array( 0 );
 if ( is_multisite() ) {
-	foreach ( get_sites(
+	$perdita_core_site_ids = get_sites(
 		array(
 			'fields' => 'ids',
 			'number' => 0,
 		)
-	) as $perdita_core_site_id ) {
+	);
+	foreach ( $perdita_core_site_ids as $perdita_core_site_id ) {
 		switch_to_blog( $perdita_core_site_id );
 		perdita_core_uninstall_site();
 		restore_current_blog();
@@ -237,6 +296,7 @@ if ( is_multisite() ) {
 } else {
 	perdita_core_uninstall_site();
 }
+perdita_core_uninstall_key( $perdita_core_site_ids );
 
 // An option some earlier versions wrote.
 delete_site_option( 'perdita_core_auto_updates_defaulted' );
@@ -249,3 +309,4 @@ delete_metadata( 'user', 0, 'perdita_switch_dismissed', '', true );
 // person's dismissal.
 delete_metadata( 'user', 0, 'perdita_core_version_notice_dismissed', '', true );
 delete_metadata( 'user', 0, 'perdita_analytics_scm_dismissed', '', true );
+delete_metadata( 'user', 0, 'perdita_core_theme_notice_dismissed', '', true );
