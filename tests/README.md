@@ -68,6 +68,11 @@ can live in its own fragment without two people editing the main file at once.
   hand-over. `analytics-consent.test.mjs` runs the shipped bootstrap and
   banner scripts under node for the browser half (GPC, the `scm_consent`
   migration, Escape and focus).
+- `smoke-wporg-backups-folder.php` covers the backups folder, the web check in
+  front of every backup (the server's answers faked), and what the files archive
+  leaves out.
+- `smoke-wporg-uploads-block.php` covers the uploads `.htaccess` block: written
+  and removed with core's markers, and the lines to delete when a removal fails.
 - `smoke-mcp-seo.php` covers the MCP SEO fields: the update action fires with
   sanitized fields and `get_post` merges the filter result.
 

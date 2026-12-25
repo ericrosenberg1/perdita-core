@@ -550,6 +550,8 @@ foreach ( (array) glob( $pfms_log . '*.log' ) as $pfms_f ) {
 
 /* ---------- deactivation ---------- */
 
+$pfms_was_apache      = $GLOBALS['is_apache'] ?? false;
+$GLOBALS['is_apache'] = true; // A command line has no server name.
 $pfms_arm    = static function ( array $ids ) {
 	foreach ( $ids as $id ) {
 		switch_to_blog( $id );
@@ -562,9 +564,7 @@ $pfms_arm    = static function ( array $ids ) {
 };
 $pfms_armed  = static function ( $id ) {
 	switch_to_blog( $id );
-	$up    = wp_get_upload_dir();
-	$ht    = trailingslashit( $up['basedir'] ) . '.htaccess';
-	$block = is_file( $ht ) && false !== strpos( (string) file_get_contents( $ht ), Perdita_Security::uploads_block() );
+	$block = Perdita_Security::uploads_block_present();
 	$cron  = false !== wp_next_scheduled( Perdita_Security::CORE_CHECK_CRON );
 	restore_current_blog();
 	return array( $block, $cron );
@@ -607,6 +607,7 @@ $ok( $pfms_seen && ! in_array( false, $pfms_seen, true ), 'firewall multisite: a
 $ok( array() === $pfms_left, 'firewall multisite: a network deactivation removes the uploads block and the core check event on every site' . ( $pfms_left ? ' (left on ' . implode( ',', $pfms_left ) . ')' : '' ) );
 $ok( ! is_file( $pfms_cfg ) && ! is_file( $pfms_mu ), 'firewall multisite: a network deactivation removes the config and the mu-plugin' );
 $ok( get_current_blog_id() === $pfms_start, 'firewall multisite: a network deactivation returns to the site it started on' );
+$GLOBALS['is_apache'] = $pfms_was_apache;
 
 // A large network skips the pass over every site and still removes the files.
 $pfms_rearm();

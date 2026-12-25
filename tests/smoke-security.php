@@ -1029,7 +1029,9 @@ $psn_ud = function ( $u ) use ( $psn_dir ) {
 	return $u;
 };
 add_filter( 'upload_dir', $psn_ud, 99 );
-$psn_ht = $psn_dir . '/.htaccess';
+$psn_ht         = $psn_dir . '/.htaccess';
+$psn_was_apache = $GLOBALS['is_apache'] ?? false;
+$GLOBALS['is_apache'] = true; // A command line has no server name.
 $ok( true === Perdita_Security::sync_uploads_block( true ) && is_file( $psn_ht ), 'uploads block: ticking the box writes .htaccess when none exists' );
 $psn_c = (string) file_get_contents( $psn_ht );
 $ok( 1 === substr_count( $psn_c, Perdita_Security::UPLOADS_BEGIN ) && 1 === substr_count( $psn_c, Perdita_Security::UPLOADS_END ) && false !== strpos( $psn_c, 'phtml' ) && false !== strpos( $psn_c, 'Require all denied' ) && Perdita_Security::uploads_block_present(), 'uploads block: one marked block that denies php, phtml, and phar' );
@@ -1653,6 +1655,7 @@ $ok( $psn_denied && 1 === $psn_cn_calls, 'check now: a request with no nonce is 
 remove_filter( 'wp_die_handler', $psn_dh, 99999 );
 remove_filter( 'wp_redirect', $psn_catch, 1 );
 remove_filter( 'upload_dir', $psn_ud, 99 );
+$GLOBALS['is_apache'] = $psn_was_apache;
 $psn_cc_keys();
 $psn_rm( $psn_dir );
 wp_set_current_user( $psn_orig_user3 ? $psn_orig_user3 : 1 );

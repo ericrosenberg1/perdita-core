@@ -54,8 +54,15 @@ class Perdita_Security {
 	/**
 	 * Markers around the block this module owns in uploads/.htaccess.
 	 */
-	const UPLOADS_BEGIN = '# BEGIN Perdita Security uploads';
-	const UPLOADS_END   = '# END Perdita Security uploads';
+	const UPLOADS_MARKER = 'Perdita Security';
+	const UPLOADS_BEGIN  = '# BEGIN Perdita Security';
+	const UPLOADS_END    = '# END Perdita Security';
+
+	/**
+	 * A whole block in .htaccess, under the current markers or the ones
+	 * earlier versions wrote ("... uploads"). Group 1 pairs BEGIN with END.
+	 */
+	const UPLOADS_PATTERN = '/^[ \t]*# BEGIN Perdita Security( uploads|)[ \t]*\r?$(?:(?!# BEGIN Perdita Security).)*?^[ \t]*# END Perdita Security\1[ \t]*(?:\r?\n|\z)/ms';
 
 	/**
 	 * The Perdita core (settings, ai, seo store, crypto helpers, ...).
@@ -1253,23 +1260,32 @@ class Perdita_Security {
 	}
 
 	/**
-	 * The block this module owns in uploads/.htaccess. It refuses PHP and
-	 * related files, including a double extension like shell.php.jpg.
+	 * The rule inside this module's block in uploads/.htaccess. It refuses
+	 * PHP and related files, including a double extension like shell.php.jpg.
+	 *
+	 * @return string[]
+	 */
+	private static function uploads_rule_lines() {
+		return array(
+			'<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|phps)(\.|$)">',
+			"\t<IfModule mod_authz_core.c>",
+			"\t\tRequire all denied",
+			"\t</IfModule>",
+			"\t<IfModule !mod_authz_core.c>",
+			"\t\tOrder allow,deny",
+			"\t\tDeny from all",
+			"\t</IfModule>",
+			'</FilesMatch>',
+		);
+	}
+
+	/**
+	 * The block as an owner would add it by hand: markers and rule.
 	 *
 	 * @return string With a trailing newline.
 	 */
 	public static function uploads_block() {
-		return self::UPLOADS_BEGIN . "\n"
-			. '<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|phps)(\.|$)">' . "\n"
-			. "\t<IfModule mod_authz_core.c>\n"
-			. "\t\tRequire all denied\n"
-			. "\t</IfModule>\n"
-			. "\t<IfModule !mod_authz_core.c>\n"
-			. "\t\tOrder allow,deny\n"
-			. "\t\tDeny from all\n"
-			. "\t</IfModule>\n"
-			. "</FilesMatch>\n"
-			. self::UPLOADS_END . "\n";
+		return self::UPLOADS_BEGIN . "\n" . implode( "\n", self::uploads_rule_lines() ) . "\n" . self::UPLOADS_END . "\n";
 	}
 
 	/**
@@ -1285,73 +1301,70 @@ class Perdita_Security {
 	}
 
 	/**
+	 * Whether the web server reads .htaccess files. False on nginx and IIS,
+	 * and on a command line, where no server name exists.
+	 *
+	 * @return bool
+	 */
+	public static function server_reads_htaccess() {
+		global $is_apache; // Apache or LiteSpeed.
+		return (bool) $is_apache;
+	}
+
+	/**
+	 * The .htaccess file in the uploads folder, or ''.
+	 *
+	 * @return string
+	 */
+	public static function uploads_htaccess_file() {
+		$u = wp_get_upload_dir();
+		return ! empty( $u['error'] ) || empty( $u['basedir'] ) ? '' : trailingslashit( $u['basedir'] ) . '.htaccess';
+	}
+
+	/**
+	 * The text of the uploads .htaccess file.
+	 *
+	 * @return string|false '' without a file, false when PHP can't read the file.
+	 */
+	private static function read_uploads_htaccess() {
+		$file = self::uploads_htaccess_file();
+		if ( '' === $file || ! is_file( $file ) ) {
+			return '';
+		}
+		$lines = is_readable( $file ) ? file( $file ) : false;
+		return false === $lines ? false : implode( '', $lines );
+	}
+
+	/**
 	 * Cut this module's block out of .htaccess text. Every other byte stays.
+	 * A block with no end marker stays for the owner.
 	 *
 	 * @param string $content File text.
 	 * @return string
 	 */
 	public static function strip_uploads_block( $content ) {
 		$content = (string) $content;
-		$start   = strpos( $content, self::UPLOADS_BEGIN );
-		if ( false === $start ) {
-			return $content;
+		while ( preg_match( self::UPLOADS_PATTERN, $content, $found, PREG_OFFSET_CAPTURE ) ) {
+			$before = substr( $content, 0, $found[0][1] );
+			if ( "\n\n" === substr( $before, -2 ) ) {
+				$before = substr( $before, 0, -1 ); // The blank line added with the block.
+			}
+			$content = $before . substr( $content, $found[0][1] + strlen( $found[0][0] ) );
 		}
-		$end = strpos( $content, self::UPLOADS_END, $start );
-		if ( false === $end ) {
-			return $content; // A broken block is left for the owner.
-		}
-		$end += strlen( self::UPLOADS_END );
-		if ( "\r\n" === substr( $content, $end, 2 ) ) {
-			$end += 2;
-		} elseif ( "\n" === substr( $content, $end, 1 ) ) {
-			$end += 1;
-		}
-		$before = substr( $content, 0, $start );
-		if ( "\n\n" === substr( $before, -2 ) ) {
-			$before = substr( $before, 0, -1 ); // The blank line this module added.
-		}
-		return $before . substr( $content, $end );
+		return $content;
 	}
 
 	/**
-	 * Write or remove the uploads block. Lines outside the block are never
-	 * changed. The file goes away only when nothing is left in it.
+	 * The lines of this module's block as they stand in the file now, or ''.
 	 *
-	 * @param bool $enabled True to write the block, false to remove it.
-	 * @return true|WP_Error
+	 * @return string
 	 */
-	public static function sync_uploads_block( $enabled ) {
-		$u = wp_get_upload_dir();
-		if ( ! empty( $u['error'] ) || empty( $u['basedir'] ) ) {
-			return $enabled ? new WP_Error( 'perdita_uploads_dir', __( 'WordPress cannot find your uploads folder.', 'perdita-core' ) ) : true;
+	public static function uploads_block_in_file() {
+		$content = self::read_uploads_htaccess();
+		if ( ! is_string( $content ) || ! preg_match_all( self::UPLOADS_PATTERN, $content, $found ) ) {
+			return '';
 		}
-		$file    = trailingslashit( $u['basedir'] ) . '.htaccess';
-		$exists  = is_file( $file );
-		$content = $exists ? file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
-		if ( false === $content ) {
-			return $enabled ? new WP_Error( 'perdita_uploads_read', __( 'Perdita cannot read the .htaccess file in your uploads folder.', 'perdita-core' ) ) : true;
-		}
-
-		$base = self::strip_uploads_block( $content );
-		if ( ! $enabled ) {
-			if ( $base === $content ) {
-				return true;
-			}
-			if ( '' === trim( $base ) ) {
-				wp_delete_file( $file );
-				return is_file( $file ) ? new WP_Error( 'perdita_uploads_write', __( 'Perdita cannot change the .htaccess file in your uploads folder.', 'perdita-core' ) ) : true;
-			}
-			return self::write_file_atomic( $file, $base );
-		}
-
-		if ( '' !== $base && "\n" !== substr( $base, -1 ) ) {
-			$base .= "\n";
-		}
-		$new = ( '' === $base ? '' : $base . "\n" ) . self::uploads_block();
-		if ( $new === $content ) {
-			return true;
-		}
-		return self::write_file_atomic( $file, $new );
+		return rtrim( implode( '', $found[0] ) );
 	}
 
 	/**
@@ -1360,44 +1373,94 @@ class Perdita_Security {
 	 * @return bool
 	 */
 	public static function uploads_block_present() {
-		$u = wp_get_upload_dir();
-		if ( empty( $u['basedir'] ) ) {
-			return false;
-		}
-		$file = trailingslashit( $u['basedir'] ) . '.htaccess';
-		if ( ! is_readable( $file ) ) {
-			return false;
-		}
-		$c = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
-		return is_string( $c ) && false !== strpos( $c, self::UPLOADS_BEGIN ) && false !== strpos( $c, self::UPLOADS_END );
+		return '' !== self::uploads_block_in_file();
 	}
 
 	/**
-	 * Write a file through a temp file in the same folder, then rename, so a
-	 * reader never sees half a file. Keeps the old permissions.
+	 * Write or remove the uploads block. Lines outside the block stay as they
+	 * are. The file goes away when nothing but this block was in it.
 	 *
-	 * @param string $file    Target.
-	 * @param string $content New text.
+	 * Writing needs a server that reads .htaccess. Removing works on any
+	 * server, since a site can move from Apache to nginx with the block in
+	 * place.
+	 *
+	 * @param bool $enabled True to write the block, false to remove it.
 	 * @return true|WP_Error
 	 */
-	private static function write_file_atomic( $file, $content ) {
-		$dir = dirname( $file );
-		wp_mkdir_p( $dir );
-		$fail = new WP_Error( 'perdita_uploads_write', __( 'Perdita cannot change the .htaccess file in your uploads folder. Check the permissions on that folder.', 'perdita-core' ) );
-		if ( ! is_dir( $dir ) || ! is_writable( $dir ) || ( is_file( $file ) && ! is_writable( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- a direct check, no credentials flow here.
-			return $fail;
+	public static function sync_uploads_block( $enabled ) {
+		$file = self::uploads_htaccess_file();
+		if ( '' === $file ) {
+			return $enabled ? new WP_Error( 'perdita_uploads_dir', __( 'WordPress cannot find your uploads folder.', 'perdita-core' ) ) : true;
 		}
-		$mode = is_file( $file ) ? ( fileperms( $file ) & 0777 ) : 0644;
-		$tmp  = $dir . '/.htaccess.perdita-' . wp_generate_password( 8, false );
-		if ( false === file_put_contents( $tmp, $content, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file in the same folder, renamed into place.
-			return $fail;
+		$content = self::read_uploads_htaccess();
+		if ( false === $content ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_read', sprintf( __( 'Perdita cannot read %s. Check the permissions on that file.', 'perdita-core' ), $file ) );
 		}
-		chmod( $tmp, $mode ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- keeps the old file's permissions.
-		if ( ! rename( $tmp, $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic swap.
-			wp_delete_file( $tmp );
-			return $fail;
+		$base = self::strip_uploads_block( $content );
+
+		if ( ! $enabled ) {
+			if ( $base === $content ) {
+				return true;
+			}
+			return self::replace_uploads_htaccess( $file, $base );
+		}
+
+		if ( ! self::server_reads_htaccess() ) {
+			return new WP_Error( 'perdita_uploads_server', __( 'Perdita didn\'t write an uploads .htaccess rule, because your server isn\'t Apache or LiteSpeed. Add the server rule under Hardening.', 'perdita-core' ) );
+		}
+		// With a BEGIN line and no END line, we'd lose every line after BEGIN
+		// to core's marker writer.
+		if ( false !== strpos( $base, self::UPLOADS_BEGIN ) ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_broken', sprintf( __( 'Perdita found a "BEGIN Perdita Security" line with no matching END line in %s. Delete that line and the rule under it, then save again.', 'perdita-core' ), $file ) );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/misc.php'; // insert_with_markers().
+		wp_mkdir_p( dirname( $file ) );
+		$old = false !== strpos( $content, self::UPLOADS_BEGIN . ' uploads' );
+		if ( $old ) {
+			$removed = self::replace_uploads_htaccess( $file, $base );
+			if ( is_wp_error( $removed ) ) {
+				return $removed;
+			}
+		} elseif ( array_map( 'rtrim', extract_from_markers( $file, self::UPLOADS_MARKER ) ) === array_map( 'rtrim', self::uploads_rule_lines() ) ) {
+			return true;
+		}
+
+		if ( ! wp_is_writable( is_file( $file ) ? $file : dirname( $file ) ) || ! insert_with_markers( $file, self::UPLOADS_MARKER, self::uploads_rule_lines() ) ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_write', sprintf( __( 'Perdita cannot write %s. Check the permissions on that file and its folder.', 'perdita-core' ), $file ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Save .htaccess without the block, or delete a file with nothing left.
+	 * With insert_with_markers(), we'd leave two empty marker lines behind.
+	 *
+	 * @param string $file File path.
+	 * @param string $text Text without the block.
+	 * @return true|WP_Error
+	 */
+	private static function replace_uploads_htaccess( $file, $text ) {
+		$done = false;
+		if ( wp_is_writable( $file ) ) {
+			if ( '' === trim( $text ) ) {
+				wp_delete_file( $file );
+				$done = ! is_file( $file );
+			} else {
+				require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+				require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+				$direct = new WP_Filesystem_Direct( null );
+				$done   = $direct->put_contents( $file, $text, fileperms( $file ) & 0777 );
+			}
+		}
+		if ( $done ) {
+			return true;
+		}
+		/* translators: 1: file path, 2: first marker line, 3: last marker line. */
+		return new WP_Error( 'perdita_uploads_write', sprintf( __( 'Perdita cannot change %1$s. Open that file and delete the lines from "%2$s" to "%3$s".', 'perdita-core' ), $file, self::UPLOADS_BEGIN, self::UPLOADS_END ) );
 	}
 
 	/* ---------- 9. HSTS ---------- */
@@ -1617,9 +1680,13 @@ class Perdita_Security {
 	 * Undo everything this module put outside its own option: the uploads
 	 * block and the daily check. Runs when the module goes off, when Core
 	 * deactivates, and on uninstall.
+	 *
+	 * @return true|WP_Error An error naming the .htaccess file when Perdita
+	 *                       couldn't remove the block.
 	 */
 	public static function teardown() {
-		self::sync_uploads_block( false );
+		$removed = self::sync_uploads_block( false );
 		wp_clear_scheduled_hook( self::CORE_CHECK_CRON );
+		return $removed;
 	}
 }
