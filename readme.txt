@@ -20,7 +20,7 @@ Perdita Core adds the site features the Perdita theme leaves out. You set your s
 Perdita Core is in public beta. Report a bug in the plugin's support forum on WordPress.org.
 
 <!-- wporg-strip:end -->
-Every feature is a module. For a module you turned off, Perdita Core adds no admin menu, touches no tables, and loads none of the module's code. The one exception: Perdita Core reads one setting on every request to see your firewall setting. Turn modules on and off under Perdita in the admin menu.
+Every feature is a module. For a module you turned off, Perdita Core adds no admin menu, touches no tables, and loads none of the module's code. The one exception: Perdita Core reads one setting on every request to see your firewall setting.
 
 **Modules**
 
