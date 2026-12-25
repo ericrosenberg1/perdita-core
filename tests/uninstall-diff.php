@@ -4,7 +4,7 @@
  * its uninstaller, then compares the database and the files with a copy of
  * both from before the plugin was ever active.
  *
- *   php tests/uninstall-diff.php /path/to/a/throwaway/wordpress
+ *   php tests/uninstall-diff.php /path/to/a/throwaway/wordpress [host]
  *
  * The site needs the Perdita theme active and this plugin installed. The run
  * deletes the plugin's settings, so never point it at a site you use.
@@ -20,6 +20,7 @@ if ( ! is_file( $wp . '/wp-load.php' ) ) {
 	fwrite( STDERR, "usage: php tests/uninstall-diff.php /path/to/wordpress\n" );
 	exit( 2 );
 }
+$host     = isset( $argv[2] ) ? $argv[2] : 'example.test'; // A network needs its own domain here.
 $basename = 'perdita-core/perdita-core.php';
 $pass     = 0;
 $fail     = 0;
@@ -29,8 +30,8 @@ $ok       = function ( $yes, $text ) use ( &$pass, &$fail ) {
 };
 
 // Each step is its own request, the way WordPress runs them.
-$step = function ( $code ) use ( $wp, $basename ) {
-	$boot = '$_SERVER["HTTP_HOST"] = "example.test"; $_SERVER["SERVER_SOFTWARE"] = "Apache"; define( "WP_ADMIN", true ); require ' . var_export( $wp . '/wp-load.php', true ) . '; require_once ABSPATH . "wp-admin/includes/admin.php"; $plugin = ' . var_export( $basename, true ) . '; wp_set_current_user( (int) get_users( array( "role" => "administrator", "fields" => "ids", "number" => 1 ) )[0] );';
+$step = function ( $code ) use ( $wp, $basename, $host ) {
+	$boot = '$_SERVER["HTTP_HOST"] = ' . var_export( $host, true ) . '; $_SERVER["REQUEST_URI"] = "/"; $_SERVER["SERVER_SOFTWARE"] = "Apache"; define( "WP_ADMIN", true ); require ' . var_export( $wp . '/wp-load.php', true ) . '; require_once ABSPATH . "wp-admin/includes/admin.php"; $plugin = ' . var_export( $basename, true ) . '; wp_set_current_user( (int) get_users( array( "role" => "administrator", "fields" => "ids", "number" => 1 ) )[0] );';
 	$run  = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr', '-r', $boot . $code ), array( 1 => array( 'pipe', 'w' ), 2 => STDERR ), $pipes );
 	$out  = stream_get_contents( $pipes[1] );
 	fclose( $pipes[1] );
