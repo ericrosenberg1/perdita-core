@@ -991,9 +991,17 @@ class Perdita_Sales {
 			update_post_meta( $order_id, '_perdita_sales_stock_reserved', '1' );
 		}
 
-		// Off to Stripe's hosted page. wp_redirect (not wp_safe_redirect) because
-		// the destination is an external Stripe URL by design.
-		wp_redirect( esc_url_raw( $session['url'] ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- external gateway URL from Stripe API.
+		// Off to Stripe's hosted page. The host comes from Stripe's own API
+		// answer, a custom checkout domain included, so allow that one host.
+		$checkout_host = (string) wp_parse_url( $session['url'], PHP_URL_HOST );
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ( $hosts ) use ( $checkout_host ) {
+				$hosts[] = $checkout_host;
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( esc_url_raw( $session['url'] ) );
 		exit;
 	}
 
@@ -1675,19 +1683,17 @@ class Perdita_Sales {
 	 * route uses.
 	 */
 	public function maybe_stream_download() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- signed token is the authenticator, not a nonce.
-		if ( empty( $_GET['perdita_sales_dl'] ) ) {
+		if ( ! filter_input( INPUT_GET, 'perdita_sales_dl' ) ) {
 			return;
 		}
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- signed token authenticates this request.
+		// The signed token is the check here, so the link carries no nonce.
 		$args = array(
-			'order'   => isset( $_GET['order'] ) ? (int) $_GET['order'] : 0,
-			'product' => isset( $_GET['product'] ) ? (int) $_GET['product'] : 0,
-			'file'    => isset( $_GET['file'] ) ? (int) $_GET['file'] : 0,
-			'expires' => isset( $_GET['expires'] ) ? (int) $_GET['expires'] : 0,
-			'token'   => isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( $_GET['token'] ) ) : '',
+			'order'   => (int) filter_input( INPUT_GET, 'order' ),
+			'product' => (int) filter_input( INPUT_GET, 'product' ),
+			'file'    => (int) filter_input( INPUT_GET, 'file' ),
+			'expires' => (int) filter_input( INPUT_GET, 'expires' ),
+			'token'   => sanitize_text_field( (string) filter_input( INPUT_GET, 'token' ) ),
 		);
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 		$error = $this->stream_download( $args['order'], $args['product'], $args['file'], $args['expires'], $args['token'] );
 		if ( is_wp_error( $error ) ) {
@@ -2094,10 +2100,11 @@ class Perdita_Sales {
 	 */
 	public function shortcode_checkout() {
 		// Returning from Stripe?
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag; the order's real status comes from the verified webhook, not this param.
-		$flag = isset( $_GET['perdita_sales'] ) ? sanitize_key( wp_unslash( $_GET['perdita_sales'] ) ) : '';
+		// A read-only status flag. The order's real status comes from the
+		// verified webhook, never from the address.
+		$flag = sanitize_key( (string) filter_input( INPUT_GET, 'perdita_sales' ) );
 		if ( 'success' === $flag ) {
-			return $this->render_success();
+			return $this->render_success( (int) filter_input( INPUT_GET, 'order' ), sanitize_text_field( (string) filter_input( INPUT_GET, 'session_id' ) ) );
 		}
 		if ( 'cancel' === $flag ) {
 			return '<p class="perdita-sales-notice">' . esc_html__( 'You cancelled your payment. Your cart is still here whenever you\'re ready.', 'perdita-core' ) . '</p>';
@@ -2162,13 +2169,11 @@ class Perdita_Sales {
 	 * which only becomes "paid" via the verified webhook, so this page cannot be
 	 * spoofed into showing a paid state by URL alone.
 	 *
+	 * @param int    $order_id   Order id from the return address.
+	 * @param string $session_id Stripe session id, the buyer's proof, checked below.
 	 * @return string
 	 */
-	private function render_success() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the Stripe session id is the bearer credential here, checked below.
-		$order_id   = isset( $_GET['order'] ) ? (int) $_GET['order'] : 0;
-		$session_id = isset( $_GET['session_id'] ) ? sanitize_text_field( wp_unslash( $_GET['session_id'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	private function render_success( $order_id, $session_id ) {
 		$order    = $order_id ? get_post( $order_id ) : null;
 		$not_found = '<p class="perdita-sales-notice">' . esc_html__( 'Thank you. We could not find that order.', 'perdita-core' ) . '</p>';
 		if ( ! $order || self::CPT_ORDER !== $order->post_type ) {

@@ -691,11 +691,20 @@ class Perdita_Subscriptions {
 	 * the secret itself, delivered only to the subscriber's inbox.
 	 */
 	public function maybe_handle_confirm() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the token itself is the authenticator, see class docblock.
-		if ( empty( $_GET['perdita_subscribe_confirm'] ) ) {
-			return;
+		// A link from the confirmation email, where the random token is the check.
+		$token = (string) filter_input( INPUT_GET, 'perdita_subscribe_confirm' );
+		if ( '' !== $token ) {
+			$this->confirm( $token );
 		}
-		$token = sanitize_text_field( wp_unslash( $_GET['perdita_subscribe_confirm'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link from the confirmation email, where the random token is the check.
+	}
+
+	/**
+	 * Confirm the subscriber who holds this token, or stop with a 404.
+	 *
+	 * @param string $token Token from the link.
+	 */
+	private function confirm( $token ) {
+		$token = sanitize_text_field( $token );
 
 		// An empty token must never reach the lookup. The column defaults to
 		// '' and every already-confirmed row is left holding '' (see the
@@ -1000,14 +1009,8 @@ class Perdita_Subscriptions {
 			return array();
 		}
 
-		if ( $exclude_ids ) {
-			$placeholders = implode( ',', array_fill( 0, count( $exclude_ids ), '%d' ) );
-			$sql          = "SELECT * FROM %i WHERE status = 'confirmed' AND id NOT IN ($placeholders) ORDER BY id ASC LIMIT %d";
-			$args         = array_merge( array( $table ), $exclude_ids, array( $limit ) );
-			return $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB
-		}
-
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'confirmed' ORDER BY id ASC LIMIT %d", $table, $limit ) ); // phpcs:ignore WordPress.DB
+		// An empty list matches no row, so one literal query covers both cases.
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'confirmed' AND NOT FIND_IN_SET( id, %s ) ORDER BY id ASC LIMIT %d", $table, implode( ',', array_map( 'intval', $exclude_ids ) ), $limit ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**

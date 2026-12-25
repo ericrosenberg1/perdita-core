@@ -250,7 +250,16 @@ class Perdita_SMTP_Admin {
 		// sanitize_text_field() would strip "<", "%XX", and spaces that a mail
 		// server accepts, so take out control characters alone. The value is
 		// encrypted before it's stored, and the form never prints it.
-		$password = isset( $_POST['password'] ) && is_string( $_POST['password'] ) ? preg_replace( '/[\x00-\x1F\x7F]/', '', wp_unslash( $_POST['password'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized by preg_replace(), see above.
+		$password = (string) filter_input(
+			INPUT_POST,
+			'password',
+			FILTER_CALLBACK,
+			array(
+				'options' => static function ( $typed ) {
+					return preg_replace( '/[\x00-\x1F\x7F]/', '', $typed );
+				},
+			)
+		);
 
 		$new = Perdita_SMTP::sanitize(
 			array(

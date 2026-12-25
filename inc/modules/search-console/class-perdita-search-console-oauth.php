@@ -124,7 +124,14 @@ class Perdita_Search_Console_OAuth {
 			self::AUTH_URL
 		);
 
-		wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- external OAuth endpoint.
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ( $hosts ) {
+				$hosts[] = (string) wp_parse_url( self::AUTH_URL, PHP_URL_HOST );
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( $url );
 		exit;
 	}
 
@@ -142,12 +149,24 @@ class Perdita_Search_Console_OAuth {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- OAuth redirect carries no nonce; the stored state is the CSRF proof, verified with hash_equals() below.
-		$error       = isset( $_GET['error'] ) ? sanitize_text_field( wp_unslash( $_GET['error'] ) ) : '';
-		$code        = isset( $_GET['code'] ) ? sanitize_text_field( wp_unslash( $_GET['code'] ) ) : '';
-		$state_param = isset( $_GET['state'] ) ? sanitize_text_field( wp_unslash( $_GET['state'] ) ) : '';
-		// phpcs:enable
+		// Google's redirect carries no nonce. The stored state is the CSRF
+		// proof, checked in complete().
+		$this->complete(
+			sanitize_text_field( (string) filter_input( INPUT_GET, 'error' ) ),
+			sanitize_text_field( (string) filter_input( INPUT_GET, 'code' ) ),
+			sanitize_text_field( (string) filter_input( INPUT_GET, 'state' ) )
+		);
+	}
 
+	/**
+	 * Check the state, trade the code for tokens, and redirect with the
+	 * result. callback() checked the capability before calling.
+	 *
+	 * @param string $error       Google's error code, or ''.
+	 * @param string $code        Authorization code, or ''.
+	 * @param string $state_param State Google echoed back.
+	 */
+	private function complete( $error, $code, $state_param ) {
 		$stored_state = get_transient( self::STATE_PREFIX . get_current_user_id() );
 		delete_transient( self::STATE_PREFIX . get_current_user_id() );
 		$stored_state = is_string( $stored_state ) ? $stored_state : '';

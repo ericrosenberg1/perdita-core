@@ -146,23 +146,12 @@ $swh_success = new ReflectionMethod( 'Perdita_Sales', 'render_success' );
 if ( PHP_VERSION_ID < 80100 ) {
 	$swh_success->setAccessible( true );
 }
-$swh_get  = $_GET;
-$_GET     = array( 'order' => (string) $swh_a );
-$swh_html = $swh_success->invoke( $swh_sales );
+$swh_html = $swh_success->invoke( $swh_sales, (int) $swh_a, '' );
 $ok( false !== strpos( $swh_html, 'could not find that order' ), 'sales success page: an order id alone reveals nothing' );
-$_GET     = array(
-	'order'      => (string) $swh_a,
-	'session_id' => 'cs_smoke_wrong',
-);
-$swh_html = $swh_success->invoke( $swh_sales );
+$swh_html = $swh_success->invoke( $swh_sales, (int) $swh_a, 'cs_smoke_wrong' );
 $ok( false !== strpos( $swh_html, 'could not find that order' ), 'sales success page: a wrong session id reveals nothing' );
-$_GET     = array(
-	'order'      => (string) $swh_a,
-	'session_id' => 'cs_smoke_a',
-);
-$swh_html = $swh_success->invoke( $swh_sales );
+$swh_html = $swh_success->invoke( $swh_sales, (int) $swh_a, 'cs_smoke_a' );
 $ok( false !== strpos( $swh_html, 'confirmed your order' ), 'sales success page: the buyer\'s own session id shows the confirmation' );
-$_GET = $swh_get;
 
 // 7. One paid order, one receipt. Stripe can deliver the same paid event
 // twice at once, and a replay can overlap the first delivery.

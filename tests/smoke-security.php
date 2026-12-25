@@ -590,9 +590,13 @@ add_filter( 'wp_die_handler', $psx_die, 99999 );
 
 $psx_orig_get = $_GET;
 
-$_GET['perdita_subscribe_confirm'] = $psx_confirm_tok;
+// maybe_handle_confirm() reads with filter_input(), which a test can't fill.
+$psx_confirm = new ReflectionMethod( $psx_subs, 'confirm' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$psx_confirm->setAccessible( true );
+}
 try {
-	$psx_subs->maybe_handle_confirm();
+	$psx_confirm->invoke( $psx_subs, $psx_confirm_tok );
 } catch ( Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- wp_die() is the handler's normal exit.
 	unset( $e );
 }
@@ -603,10 +607,9 @@ $ok( $psx_confirmed && '' !== (string) $psx_confirmed->unsubscribe_token, 'subsc
 
 // A blank/whitespace token must be rejected before the lookup, or it matches
 // every row whose confirm_token has been cleared.
-$_GET['perdita_subscribe_confirm'] = ' ';
 $psx_blank_died = false;
 try {
-	$psx_subs->maybe_handle_confirm();
+	$psx_confirm->invoke( $psx_subs, ' ' );
 } catch ( Exception $e ) {
 	$psx_blank_died = true;
 	unset( $e );
