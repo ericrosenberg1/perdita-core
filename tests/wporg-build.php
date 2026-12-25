@@ -118,36 +118,13 @@ $wc_ok( ! $wc_hits['catalog'], 'build: no Pro-only catalog, locked card, or --de
 $wc_ok( ! method_exists( 'Perdita_Switch_Catalog', 'pro_sources' ) || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: Perdita_Switch_Catalog has no pro_sources()' );
 
 // --- no dormant feature code (wordpress.org review, 2026-12-15) ----------------------
-$wc_fw = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$wc_ok( ! preg_match( '/function (check_custom|check_rate_limits|check_country|auto_blocked|country_code|custom_match)\b|ip_blocklist|rate_limits|custom_rules/', $wc_fw ), 'build: the firewall engine carries no block list, country, rate limit, or custom rule code' );
-$wc_fwc = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$wc_ok( false === strpos( $wc_fwc, 'perdita_security_pro_settings' ) && false === strpos( $wc_fwc, 'ip_blocklist' ), 'build: the firewall compiler has no Pro settings hook or block list plumbing' );
-$wc_ok( ! preg_match( '/Perdita Pro|Pro\'s|Perdita_Firewall_Geo|login_paths|blocked_file|\$legacy/', $wc_fw ), 'build: the firewall engine names no Pro feature' );
-
-// The extension point: neutral, and it runs an evaluator the config names.
-Perdita_Firewall_Config::load_engine();
-$wc_ok( method_exists( 'Perdita_Firewall', 'run_extensions' ) && method_exists( 'Perdita_Firewall', 'safe_file' ) && defined( 'Perdita_Firewall::EXTENSION_MAX' ), 'firewall: the directory engine has run_extensions(), safe_file(), and EXTENSION_MAX' );
-$wc_fwdir = Perdita_Firewall_Config::dir();
-wp_mkdir_p( $wc_fwdir );
-$wc_probe = $wc_fwdir . 'wc-ext-probe.php';
-file_put_contents( $wc_probe, '<?php class Wc_Ext_Probe { public static function evaluate( array $config, array $request, array &$verdict ) { return "/wc-probe/" === $request["npath"] ? array( "action" => $request["block_action"], "rule" => "wcprobe-001", "category" => "wcprobe", "field" => "uri", "match" => $request["npath"], "status" => 403 ) : null; } }' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
-$wc_cfg               = Perdita_Firewall_Config::build( array_merge( Perdita_Firewall_Config::settings(), array( 'firewall' => true, 'firewall_mode' => 'block' ) ), true );
-$wc_cfg['extensions'] = array( array( 'file' => $wc_probe, 'class' => 'Wc_Ext_Probe' ) );
-$wc_srv               = array( 'REQUEST_URI' => '/wc-probe/', 'REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '203.0.113.50', 'HTTP_USER_AGENT' => 'Mozilla/5.0' );
-$wc_v                 = Perdita_Firewall::run( $wc_cfg, $wc_srv, array(), array(), array(), array() );
-$wc_ok( 'block' === $wc_v['action'] && 'wcprobe-001' === $wc_v['rule'], 'firewall: the directory engine runs an evaluator the compiled config names' );
-$wc_srv['REQUEST_URI'] = '/shop/';
-$wc_ok( 'allow' === Perdita_Firewall::run( $wc_cfg, $wc_srv, array(), array(), array(), array() )['action'], 'firewall: a null answer lets the request through' );
-$wc_old = array_merge(
-	$wc_cfg,
-	array(
-		'extensions'   => array(),
-		'blocklist'    => Perdita_Firewall::parse_ranges( array( '203.0.113.50' ) ),
-		'custom_rules' => array( array( 'id' => 'x', 'field' => 'uri', 'op' => 'contains', 'value' => '/', 'action' => 'block', 'enabled' => true ) ),
-	)
-);
-$wc_ok( 'allow' === Perdita_Firewall::run( $wc_old, $wc_srv, array(), array(), array(), array() )['action'], 'firewall: the directory engine reads no block list or custom rule section itself' );
-unlink( $wc_probe ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
+$wc_fw = '';
+foreach ( array( 'class-perdita-core-firewall.php', 'class-perdita-firewall-rules.php', 'class-perdita-security-firewall-admin.php' ) as $wc_f ) {
+	$wc_fw .= (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/' . $wc_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+}
+$wc_ok( ! preg_match( '/function (check_custom|check_rate_limits|check_country|auto_blocked|country_code|custom_match|run_extensions)\b|ip_blocklist|rate_limits|custom_rules|perdita_security_pro_settings/', $wc_fw ), 'build: the firewall carries no block list, country, rate limit, custom rule, or add-on file code' );
+$wc_ok( ! preg_match( '/Perdita Pro|Pro\'s|Perdita_Firewall_Geo|login_paths|blocked_file/', $wc_fw ), 'build: the firewall names no Pro feature' );
+$wc_ok( ! is_dir( PERDITA_CORE_DIR . 'inc/modules/security/firewall' ) && ! preg_match( '/auto_prepend_file|WPMU_PLUGIN_DIR|\.user\.ini|file_put_contents|put_contents/', $wc_fw ), 'build: the firewall has no loader and writes no file' );
 $wc_ok( array() === Perdita_Switch_Catalog::module_labels() || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: the Switch catalog names no Pro group' );
 require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-cdn.php';
 $wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ) && ! method_exists( 'Perdita_Caching_CDN', 'code_extensions' ), 'build: the CDN rewrite covers media, with no list of file types it leaves out' );
