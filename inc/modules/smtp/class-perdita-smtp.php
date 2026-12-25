@@ -8,11 +8,8 @@
  * inbox.
  *
  * DESIGN NUANCE (secrets): the SMTP password is encrypted at rest with
- * Perdita_Crypto, whose key is derived from the site's wp-config salts (which
- * live in wp-config.php, not the database). So a database dump alone does not
- * reveal the password. This is the pragmatic balance between the "no plaintext
- * secret in the DB" rule and letting a non-technical site owner just type the
- * password into the admin screen and have it work.
+ * Perdita_Crypto: a non-technical site owner types the password into the
+ * admin screen, and no settings export or screen shows it again.
  *
  * @package Perdita_Core
  */
@@ -167,12 +164,12 @@ class Perdita_SMTP {
 		$s = self::settings();
 
 		$phpmailer->isSMTP();
-		$phpmailer->Host = $s['host']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-		$phpmailer->Port = (int) $s['port']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->Host = $s['host'];
+		$phpmailer->Port = (int) $s['port'];
 
 		// Encryption: '' means none, otherwise 'tls' or 'ssl'.
 		$enc = in_array( $s['encryption'], array( 'tls', 'ssl' ), true ) ? $s['encryption'] : '';
-		$phpmailer->SMTPSecure = $enc; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPSecure = $enc;
 		// Only enable auto-TLS negotiation when the owner did not pick a
 		// scheme. The condition used to be inverted against this comment:
 		// picking 'tls' or 'ssl' turned auto-TLS ON (harmless, SMTPSecure
@@ -180,19 +177,19 @@ class Perdita_SMTP {
 		// which silently disabled opportunistic STARTTLS and sent the
 		// username and password in the clear to any server that would have
 		// upgraded the connection.
-		$phpmailer->SMTPAutoTLS = ( '' === $enc ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPAutoTLS = ( '' === $enc );
 
-		$phpmailer->SMTPAuth = (bool) $s['auth']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		$phpmailer->SMTPAuth = (bool) $s['auth'];
 		if ( $s['auth'] ) {
-			$phpmailer->Username = $s['username']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$phpmailer->Username = $s['username'];
 			// Decrypt the stored password only here, at send time.
 			// decrypt(), not decrypt_strict(): an unreadable password and an
 			// empty one lead to the same safe outcome here (the server
 			// rejects the login and wp_mail() fails loudly), so there is
 			// nothing to fail closed on. Passing a context means the owner
 			// still gets an admin notice naming SMTP as the thing that
-			// broke when the salts changed.
-			$phpmailer->Password = Perdita_Crypto::decrypt( $s['password'], __( 'SMTP password', 'perdita-core' ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			// broke when the key changed.
+			$phpmailer->Password = Perdita_Crypto::decrypt( $s['password'], __( 'SMTP password', 'perdita-core' ) );
 		}
 	}
 
@@ -227,12 +224,9 @@ class Perdita_SMTP {
 	 */
 	public function log_success( $mail ) {
 		if ( class_exists( 'Perdita_SMTP_Pro' ) && Perdita_SMTP_Pro::is_brokering_send() ) {
-			// SMTP Pro is mid-failover (or running a one-off route test):
-			// this wp_mail() call is one of ITS internal attempts, not a
-			// distinct application email, and Pro's own log already
-			// records the real, consolidated outcome once failover
-			// finishes. Logging it here too would show several rows for
-			// what is really just one email.
+			// The add-on is trying one email over several routes and logs
+			// the outcome itself. A row here for each try would show one
+			// email several times.
 			return;
 		}
 		$to      = is_array( $mail ) && isset( $mail['to'] ) ? $mail['to'] : '';
@@ -320,16 +314,8 @@ class Perdita_SMTP {
 		global $wpdb;
 		$table = self::table();
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal, not user input.
-		$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
-		if ( $total <= self::LOG_LIMIT ) {
-			return;
-		}
-
-		// Find the id of the newest row we want to keep, then delete anything older.
-		$offset = self::LOG_LIMIT - 1;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal.
-		$cutoff = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET %d', $table, $offset ) );
+		// The id of the oldest row to keep. No row there means the log is short.
+		$cutoff = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT id FROM %i ORDER BY id DESC LIMIT 1 OFFSET %d', $table, self::LOG_LIMIT - 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- this module's own table.
 		if ( $cutoff > 0 ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal.
 			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id < %d', $table, $cutoff ) );
@@ -356,7 +342,7 @@ class Perdita_SMTP {
 	public static function clear_log() {
 		global $wpdb;
 		$table = self::table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.NoCaching -- table name is a computed literal, TRUNCATE takes no args.
+		// Table name is a computed literal, TRUNCATE takes no args.
 		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $table ) );
 	}
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * Shared parts of the security sources: the login limit, the allowlist, the
- * protections, the firewall, and the rows for what only Perdita Pro covers.
+ * protections, the firewall, and the rows for settings Core has no match for.
  *
  * @package Perdita_Core
  */
@@ -14,6 +14,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		return 'security';
 	}
 
+	// wporg-strip:start
 	/**
 	 * One sentence for the card when Perdita Pro covers what this import
 	 * can't.
@@ -21,13 +22,12 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @return string
 	 */
 	public function pro_note() {
-		// wporg-strip:start
 		if ( self::self_hosted() ) {
 			return __( 'With Perdita Pro, you can set up the IP block list, country blocking, two-factor login, and the audit log in Security Pro.', 'perdita-core' );
 		}
-		// wporg-strip:end
 		return '';
 	}
+	// wporg-strip:end
 
 	/* ---------- the login limit ---------- */
 
@@ -137,8 +137,10 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @return string The address, or the block ("10.0.0.0/8"), or '' when the range isn't one exact block.
 	 */
 	public static function range_to_cidr( $start, $end ) {
-		$a = @inet_pton( trim( (string) $start ) );
-		$b = @inet_pton( trim( (string) $end ) );
+		$start = trim( (string) $start );
+		$end   = trim( (string) $end );
+		$a     = filter_var( $start, FILTER_VALIDATE_IP ) ? inet_pton( $start ) : false;
+		$b     = filter_var( $end, FILTER_VALIDATE_IP ) ? inet_pton( $end ) : false;
 		if ( false === $a || false === $b || strlen( $a ) !== strlen( $b ) ) {
 			return '';
 		}
@@ -306,9 +308,9 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		if ( ! $on ) {
 			return;
 		}
-		if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
-			// The main site's settings build a network's firewall.
-			$this->note( Perdita_Firewall_Config::network_message() );
+		if ( Perdita_Core_Firewall::on_sub_site() ) {
+			// The main site's settings run a network's firewall.
+			$this->note( Perdita_Core_Firewall::network_message() );
 			return;
 		}
 		$now = Perdita_Security::get_settings();
@@ -335,24 +337,24 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	}
 
 	/**
-	 * A row for something only Perdita Pro covers.
+	 * A row for a setting Perdita doesn't import.
 	 *
 	 * @param string $what    blocklist, country, 2fa, rules, login_url, audit, rate, usernames, breach, or alerts.
 	 * @param string $setting Setting name in the other plugin.
 	 * @param mixed  $found   Value, for display.
 	 */
-	protected function pro_row( $what, $setting, $found ) {
+	protected function unmatched_row( $what, $setting, $found ) {
 		$why = array(
-			'blocklist' => __( 'Perdita Core has no IP block list.', 'perdita-core' ),
-			'country'   => __( 'Perdita Core doesn\'t block countries.', 'perdita-core' ),
-			'2fa'       => __( 'Perdita Core has no two-factor login.', 'perdita-core' ),
-			'rules'     => __( 'Perdita Core has no custom firewall rules.', 'perdita-core' ),
-			'login_url' => __( 'Perdita Core doesn\'t hide the login URL.', 'perdita-core' ),
-			'audit'     => __( 'Perdita Core keeps no audit log.', 'perdita-core' ),
-			'rate'      => __( 'Perdita Core doesn\'t limit requests per minute.', 'perdita-core' ),
-			'usernames' => __( 'Perdita Core doesn\'t block usernames you list.', 'perdita-core' ),
-			'breach'    => __( 'Perdita Core doesn\'t check for breached passwords.', 'perdita-core' ),
-			'alerts'    => __( 'Perdita Core sends no security email alerts.', 'perdita-core' ),
+			'blocklist' => __( 'Perdita doesn\'t import IP block lists.', 'perdita-core' ),
+			'country'   => __( 'Perdita doesn\'t import country blocks.', 'perdita-core' ),
+			'2fa'       => __( 'Perdita doesn\'t import two-factor login.', 'perdita-core' ),
+			'rules'     => __( 'Perdita doesn\'t import custom firewall rules.', 'perdita-core' ),
+			'login_url' => __( 'Perdita doesn\'t import a hidden login URL.', 'perdita-core' ),
+			'audit'     => __( 'Perdita doesn\'t import the audit log.', 'perdita-core' ),
+			'rate'      => __( 'Perdita doesn\'t import request limits.', 'perdita-core' ),
+			'usernames' => __( 'Perdita doesn\'t import blocked usernames.', 'perdita-core' ),
+			'breach'    => __( 'Perdita doesn\'t import breached password checks.', 'perdita-core' ),
+			'alerts'    => __( 'Perdita doesn\'t import email alerts.', 'perdita-core' ),
 		);
 		// wporg-strip:start
 		if ( self::self_hosted() ) {
@@ -416,7 +418,7 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 		if ( ! is_string( $path ) || '' === $path || ! is_file( $path ) || is_link( $path ) || ! is_readable( $path ) || filesize( $path ) > 1048576 ) {
 			return '';
 		}
-		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file, read as text and never included.
+		$raw = file_get_contents( $path ); // A local file, read as text and never included.
 		if ( ! is_string( $raw ) || 0 !== strpos( $raw, '<?php' ) ) {
 			return '';
 		}

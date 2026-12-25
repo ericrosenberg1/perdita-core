@@ -222,7 +222,7 @@ class Perdita_Related_Posts {
 				<?php foreach ( $posts as $p ) : ?>
 					<a class="perdita-related__card" href="<?php echo esc_url( get_permalink( $p ) ); ?>">
 						<?php if ( has_post_thumbnail( $p ) ) : ?>
-							<span class="perdita-related__thumb"><?php echo get_the_post_thumbnail( $p, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- core template tag, self-escaping. ?></span>
+							<span class="perdita-related__thumb"><?php echo get_the_post_thumbnail( $p, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) ); // Core template tag, self-escaping. ?></span>
 						<?php endif; ?>
 						<span class="perdita-related__title"><?php echo esc_html( get_the_title( $p ) ); ?></span>
 						<span class="perdita-related__date"><?php echo esc_html( get_the_date( '', $p ) ); ?></span>
@@ -244,6 +244,15 @@ class Perdita_Related_Posts {
 	 */
 	private static function cache_key() {
 		return self::META_PREFIX . substr( md5( (string) wp_json_encode( self::settings() ) ), 0, 8 );
+	}
+
+	/**
+	 * Delete every post's cached list for the current settings. The settings
+	 * screen runs this before it saves new ones, since a new setting reads a
+	 * new meta key and the old rows would stay.
+	 */
+	public static function forget_cached_lists() {
+		delete_post_meta_by_key( self::cache_key() );
 	}
 
 	/**
@@ -376,8 +385,7 @@ class Perdita_Related_Posts {
 				array(
 					'post_type'      => 'post',
 					'post_status'    => 'publish',
-					'posts_per_page' => $count,
-					'post__not_in'   => array( $post_id ),
+					'posts_per_page' => $count + 1, // One spare, since this post matches its own terms.
 					'tax_query'      => $tax_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- bounded by posts_per_page, runs once per cache rebuild.
 					'orderby'        => 'date',
 					'order'          => 'DESC',
@@ -389,7 +397,8 @@ class Perdita_Related_Posts {
 					'update_post_term_cache' => false,
 				)
 			);
-			$found = array_map( 'absint', wp_list_pluck( $matched, 'ID' ) );
+			$found = array_diff( array_map( 'absint', wp_list_pluck( $matched, 'ID' ) ), array( (int) $post_id ) );
+			$found = array_slice( array_values( $found ), 0, $count );
 		}
 
 		// Backfill with the most recent other posts if the taxonomy match came
@@ -401,8 +410,7 @@ class Perdita_Related_Posts {
 				array(
 					'post_type'           => 'post',
 					'post_status'         => 'publish',
-					'posts_per_page'      => $count - $have,
-					'post__not_in'        => $exclude,
+					'posts_per_page'      => $count + 1, // Enough to skip this post and the ones above.
 					'orderby'             => 'date',
 					'order'               => 'DESC',
 					'no_found_rows'       => true,
@@ -410,7 +418,8 @@ class Perdita_Related_Posts {
 					'update_post_term_cache' => false,
 				)
 			);
-			$found = array_merge( $found, array_map( 'absint', wp_list_pluck( $backfill, 'ID' ) ) );
+			$recent = array_diff( array_map( 'absint', wp_list_pluck( $backfill, 'ID' ) ), $exclude );
+			$found  = array_slice( array_merge( $found, array_values( $recent ) ), 0, $count );
 		}
 
 		return $found;

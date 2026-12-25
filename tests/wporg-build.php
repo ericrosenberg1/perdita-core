@@ -34,14 +34,7 @@ $wc_ok   = static function ( $cond, $label ) use ( &$wc_pass, &$wc_fail ) {
 
 // --- the build itself ------------------------------------------------------------
 $wc_ok( function_exists( 'perdita_core' ) && Perdita_Core::is_booted(), 'Perdita Core boots' );
-$wc_ok( Perdita_Core::is_directory_build(), 'Perdita Core knows it is the directory build' );
-Perdita_Core::force_directory_build( false );
-$wc_forced = Perdita_Core::is_directory_build();
-Perdita_Core::force_directory_build( null );
-$wc_ok( false === $wc_forced && Perdita_Core::is_directory_build(), 'force_directory_build() still overrides the answer, and null returns to true' );
-$wc_method = new ReflectionMethod( 'Perdita_Core', 'is_directory_build' );
-$wc_body   = implode( '', array_slice( (array) file( $wc_method->getFileName() ), $wc_method->getStartLine() - 1, $wc_method->getEndLine() - $wc_method->getStartLine() + 1 ) );
-$wc_ok( false === strpos( $wc_body, 'file_exists' ) && false === strpos( $wc_body, '$directory = false' ) && false !== strpos( $wc_body, '$directory = true' ), 'is_directory_build() answers true from the build itself, with no file check and no self-hosted answer left' );
+$wc_ok( ! method_exists( 'Perdita_Core', 'is_directory_build' ), 'build: one behavior, with no build check in the code' );
 $wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-updater.php' ) && ! class_exists( 'Perdita_Core_Updater' ), 'stripped: the updater file and class' );
 foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
 	$wc_ok( ! file_exists( PERDITA_CORE_DIR . $wc_path ), "stripped: $wc_path is not in the build" );
@@ -49,7 +42,11 @@ foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
 $wc_header = get_file_data( PERDITA_CORE_DIR . 'perdita-core.php', array( 'v' => 'Version', 'u' => 'Update URI' ) );
 $wc_ok( 1 === preg_match( '/^\d+\.\d+\.\d+$/', $wc_header['v'] ), 'the plugin header declares a plain X.Y.Z version (' . $wc_header['v'] . ')' );
 $wc_ok( '' === $wc_header['u'], 'the plugin header has no Update URI' );
-$wc_ok( 0 === strpos( PERDITA_CORE_VERSION, $wc_header['v'] ), 'PERDITA_CORE_VERSION keeps the lock-step string (' . PERDITA_CORE_VERSION . ')' );
+$wc_ok( PERDITA_CORE_VERSION === $wc_header['v'], 'PERDITA_CORE_VERSION matches the plugin header (' . PERDITA_CORE_VERSION . ')' );
+$wc_stable = get_file_data( PERDITA_CORE_DIR . 'readme.txt', array( 's' => 'Stable tag' ) );
+$wc_ok( PERDITA_CORE_VERSION === $wc_stable['s'], 'the readme Stable tag matches too (' . $wc_stable['s'] . ')' );
+$wc_ok( array() === Perdita_Core::version_drift( array( 'theme' => $wc_header['v'] . '-' . 'beta', 'core' => $wc_header['v'], 'pro' => $wc_header['v'] . '-' . 'beta' ) ), 'lock step: a labelled theme and add-on beside this Core are in step' );
+$wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-legacy.php' ) && ! class_exists( 'Perdita_Core_Legacy' ), 'stripped: the self-hosted clean-up file and class' );
 
 // Every PHP, JS, and CSS file: no marker text, no updater name, no call that
 // changes a plugin's activation, no Pro-only catalog.
@@ -58,7 +55,14 @@ $wc_hits = array(
 	'updater'    => array(),
 	'activation' => array(),
 	'catalog'    => array(),
+	'switch'     => array(),
+	'trialware'  => array(),
+	'salt'       => array(),
+	'cookie'     => array(),
+	'phpfile'    => array(),
+	'pro'        => array(),
 );
+$wc_addon_lines = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA_CORE_DIR, FilesystemIterator::SKIP_DOTS ) ) as $wc_file ) {
 	if ( ! $wc_file->isFile() || ! preg_match( '/\.(php|js|css|txt)$/', $wc_file->getFilename() ) ) {
 		continue;
@@ -77,7 +81,41 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 	if ( preg_match( '/function (pro_sources|render_locked|pro_state)\b|--deactivate/', $wc_src ) ) {
 		$wc_hits['catalog'][] = $wc_rel;
 	}
+	if ( '.php' !== substr( $wc_rel, -4 ) ) {
+		continue;
+	}
+	if ( preg_match( '/\b(?:re|de)activate_now\b|function (?:deactivate|reactivate|reactivate_note|before_reactivate|render_toggle)\b|Deactivated here/', $wc_src ) && 0 === strpos( $wc_rel, 'inc/switch/' ) ) {
+		$wc_hits['switch'][] = $wc_rel;
+	}
+	if ( preg_match( '/\b(?:free backups|slim build|trial version|upgrade to|without Pro|premium\(\)|left for later|Nothing hooks this)\b/i', $wc_src ) ) {
+		$wc_hits['trialware'][] = $wc_rel;
+	}
+	if ( preg_match( '/\b(?:wp_salt|AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|[A-Z0-9_]*_SALT)\b/', $wc_src ) ) {
+		$wc_hits['salt'][] = $wc_rel;
+	}
+	if ( preg_match( '/\b(?:AUTH_COOKIE|SECURE_AUTH_COOKIE|LOGGED_IN_COOKIE)\b|wp_parse_auth_cookie|wp_validate_auth_cookie|\$_SERVER\[\s*[\'"]HTTP_COOKIE/', $wc_src ) ) {
+		$wc_hits['cookie'][] = $wc_rel;
+	}
+	if ( preg_match( '/file_put_contents\s*\([^;]*<\?php|["\']index\.php["\']\s*=>/', $wc_src ) ) {
+		$wc_hits['phpfile'][] = $wc_rel;
+	}
+	if ( preg_match( '~PERDITA_PRO|Perdita_Pro|perdita-pro/~', $wc_src ) ) {
+		$wc_hits['pro'][] = $wc_rel;
+	}
+	foreach ( explode( "\n", $wc_src ) as $wc_n => $wc_line ) {
+		if ( false !== strpos( $wc_line, 'Perdita Pro' ) && ! preg_match( '~^\s*(?:\*|//|/\*)~', $wc_line ) ) {
+			$wc_addon_lines[] = $wc_rel . ':' . ( $wc_n + 1 );
+		}
+	}
 }
+$wc_ok( ! $wc_hits['switch'], 'build: Switch has no code that turns a plugin off or on (' . implode( ', ', $wc_hits['switch'] ) . ')' );
+$wc_ok( ! $wc_hits['trialware'], 'build: no wording that reads like a limited version (' . implode( ', ', $wc_hits['trialware'] ) . ')' );
+$wc_ok( ! $wc_hits['salt'], 'build: no file names a WordPress key or salt (' . implode( ', ', $wc_hits['salt'] ) . ')' );
+$wc_ok( ! $wc_hits['cookie'], 'build: no code names or reads a WordPress sign-in cookie (' . implode( ', ', $wc_hits['cookie'] ) . ')' );
+$wc_ok( ! $wc_hits['phpfile'], 'build: no guard file is PHP (' . implode( ', ', $wc_hits['phpfile'] ) . ')' );
+// One pointer each on SEO, Subscriptions, and Caching.
+$wc_ok( 3 === count( $wc_addon_lines ), 'build: three code lines name the add-on, no more (' . implode( ', ', $wc_addon_lines ) . ')' );
+$wc_ok( ! $wc_hits['pro'], 'build: no code looks for the add-on (' . implode( ', ', $wc_hits['pro'] ) . ')' );
 $wc_ok( ! $wc_hits['marker'], 'build: no strip marker text left (' . implode( ', ', $wc_hits['marker'] ) . ')' );
 $wc_ok( ! $wc_hits['updater'], 'build: no updater name, Update URI, or update filter (' . implode( ', ', $wc_hits['updater'] ) . ')' );
 $wc_ok( ! $wc_hits['activation'], 'build: no call that changes a plugin\'s activation (' . implode( ', ', $wc_hits['activation'] ) . ')' );
@@ -85,39 +123,18 @@ $wc_ok( ! $wc_hits['catalog'], 'build: no Pro-only catalog, locked card, or --de
 $wc_ok( ! method_exists( 'Perdita_Switch_Catalog', 'pro_sources' ) || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: Perdita_Switch_Catalog has no pro_sources()' );
 
 // --- no dormant feature code (wordpress.org review, 2026-12-15) ----------------------
-$wc_fw = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$wc_ok( ! preg_match( '/function (check_custom|check_rate_limits|check_country|auto_blocked|country_code|custom_match)\b|ip_blocklist|rate_limits|custom_rules/', $wc_fw ), 'build: the firewall engine carries no block list, country, rate limit, or custom rule code' );
-$wc_fwc = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$wc_ok( false === strpos( $wc_fwc, 'perdita_security_pro_settings' ) && false === strpos( $wc_fwc, 'ip_blocklist' ), 'build: the firewall compiler has no Pro settings hook or block list plumbing' );
-$wc_ok( ! preg_match( '/Perdita Pro|Pro\'s|Perdita_Firewall_Geo|login_paths|blocked_file|\$legacy/', $wc_fw ), 'build: the firewall engine names no Pro feature' );
-
-// The extension point: neutral, and it runs an evaluator the config names.
-Perdita_Firewall_Config::load_engine();
-$wc_ok( method_exists( 'Perdita_Firewall', 'run_extensions' ) && method_exists( 'Perdita_Firewall', 'safe_file' ) && defined( 'Perdita_Firewall::EXTENSION_MAX' ), 'firewall: the directory engine has run_extensions(), safe_file(), and EXTENSION_MAX' );
-$wc_fwdir = Perdita_Firewall_Config::dir();
-wp_mkdir_p( $wc_fwdir );
-$wc_probe = $wc_fwdir . 'wc-ext-probe.php';
-file_put_contents( $wc_probe, '<?php class Wc_Ext_Probe { public static function evaluate( array $config, array $request, array &$verdict ) { return "/wc-probe/" === $request["npath"] ? array( "action" => $request["block_action"], "rule" => "wcprobe-001", "category" => "wcprobe", "field" => "uri", "match" => $request["npath"], "status" => 403 ) : null; } }' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
-$wc_cfg               = Perdita_Firewall_Config::build( array_merge( Perdita_Firewall_Config::settings(), array( 'firewall' => true, 'firewall_mode' => 'block' ) ), true );
-$wc_cfg['extensions'] = array( array( 'file' => $wc_probe, 'class' => 'Wc_Ext_Probe' ) );
-$wc_srv               = array( 'REQUEST_URI' => '/wc-probe/', 'REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '203.0.113.50', 'HTTP_USER_AGENT' => 'Mozilla/5.0' );
-$wc_v                 = Perdita_Firewall::run( $wc_cfg, $wc_srv, array(), array(), array(), array() );
-$wc_ok( 'block' === $wc_v['action'] && 'wcprobe-001' === $wc_v['rule'], 'firewall: the directory engine runs an evaluator the compiled config names' );
-$wc_srv['REQUEST_URI'] = '/shop/';
-$wc_ok( 'allow' === Perdita_Firewall::run( $wc_cfg, $wc_srv, array(), array(), array(), array() )['action'], 'firewall: a null answer lets the request through' );
-$wc_old = array_merge(
-	$wc_cfg,
-	array(
-		'extensions'   => array(),
-		'blocklist'    => Perdita_Firewall::parse_ranges( array( '203.0.113.50' ) ),
-		'custom_rules' => array( array( 'id' => 'x', 'field' => 'uri', 'op' => 'contains', 'value' => '/', 'action' => 'block', 'enabled' => true ) ),
-	)
-);
-$wc_ok( 'allow' === Perdita_Firewall::run( $wc_old, $wc_srv, array(), array(), array(), array() )['action'], 'firewall: the directory engine reads no block list or custom rule section itself' );
-unlink( $wc_probe ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
+$wc_fw = '';
+foreach ( array( 'class-perdita-core-firewall.php', 'class-perdita-firewall-rules.php', 'class-perdita-security-firewall-admin.php' ) as $wc_f ) {
+	$wc_fw .= (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/' . $wc_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+}
+$wc_ok( ! preg_match( '/function (check_custom|check_rate_limits|check_country|auto_blocked|country_code|custom_match|run_extensions)\b|ip_blocklist|rate_limits|custom_rules|perdita_security_pro_settings/', $wc_fw ), 'build: the firewall carries no block list, country, rate limit, custom rule, or add-on file code' );
+$wc_ok( ! preg_match( '/Perdita Pro|Pro\'s|Perdita_Firewall_Geo|login_paths|blocked_file/', $wc_fw ), 'build: the firewall names no Pro feature' );
+$wc_ok( ! is_dir( PERDITA_CORE_DIR . 'inc/modules/security/firewall' ) && ! preg_match( '/auto_prepend_file|WPMU_PLUGIN_DIR|\.user\.ini|file_put_contents|put_contents/', $wc_fw ), 'build: the firewall has no loader and writes no file' );
 $wc_ok( array() === Perdita_Switch_Catalog::module_labels() || ! class_exists( 'Perdita_Switch_Catalog' ), 'build: the Switch catalog names no Pro group' );
 require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-cdn.php';
-$wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ), 'build: the CDN rewrite moves no script, stylesheet, or SVG' );
+$wc_ok( ! array_intersect( Perdita_Caching_CDN::extensions(), array( 'css', 'js', 'mjs', 'svg' ) ) && ! method_exists( 'Perdita_Caching_CDN', 'code_extensions' ), 'build: the CDN rewrite covers media, with no list of file types it leaves out' );
+require_once PERDITA_CORE_DIR . 'inc/modules/analytics/class-perdita-analytics.php';
+$wc_ok( ! defined( 'Perdita_Analytics::MODEL_OPT_OUT' ) && 'opt_in' === Perdita_Analytics::sanitize( array( 'consent_model' => 'opt_out' ) )['consent_model'], 'build: consent is opt-in, whatever a site stored or posts' );
 
 // --- IndexNow is opt-in ------------------------------------------------------------
 $wc_state = Perdita_Core::state();

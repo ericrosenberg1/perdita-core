@@ -3,7 +3,7 @@
  * The "Perdita" top-level admin menu and its Dashboard screen.
  *
  * The menu slug is 'perdita' and has to stay that way. Every module admin
- * screen in inc/modules/*, and all twelve of Perdita Pro's, attach themselves
+ * screen in inc/modules/*, and any screen an add-on brings, attaches itself
  * with add_submenu_page( 'perdita', ... ). Renaming the slug orphans every one
  * of them.
  *
@@ -48,16 +48,14 @@ class Perdita_Core_Admin {
 		Perdita_Core_Admin_UI::boot();
 
 		// Priority 9, deliberately BEFORE the default 10. Every module admin
-		// screen here and in Perdita Pro registers with add_submenu_page(
+		// screen registers with add_submenu_page(
 		// 'perdita', ... ) at the default priority, and WordPress derives a
 		// submenu's hook name from $admin_page_hooks['perdita'], which only
 		// exists once add_menu_page() has actually run. A submenu registered
 		// before its parent gets the hook name 'admin_page_<slug>', while
 		// user_can_access_admin_page() later recomputes it as
 		// 'perdita_page_<slug>'; the two disagree and WordPress answers the
-		// screen with "Sorry, you are not allowed to access this page". Pro's
-		// license screen carries the same note from the other direction (it
-		// uses priority 20 to land after this one).
+		// screen with "Sorry, you are not allowed to access this page".
 		add_action( 'admin_menu', array( $this, 'menu' ), 9 );
 		add_action( 'admin_post_' . self::ACTION, array( $this, 'save_modules' ) );
 	}
@@ -99,8 +97,8 @@ class Perdita_Core_Admin {
 		}
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Perdita', 'perdita-core' ) . ' <span class="perdita-version">' . esc_html( PERDITA_CORE_VERSION ) . '</span></h1>';
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		?>
 		<h2><?php esc_html_e( 'Modules', 'perdita-core' ); ?></h2>
@@ -109,23 +107,14 @@ class Perdita_Core_Admin {
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
 			<?php wp_nonce_field( self::ACTION ); ?>
 			<?php $this->render_module_toggles(); ?>
-			<?php submit_button( __( 'Save modules', 'perdita-core' ) ); ?>
+			<?php if ( current_user_can( 'manage_options' ) ) : ?>
+				<?php submit_button( __( 'Save modules', 'perdita-core' ) ); ?>
+			<?php else : ?>
+				<p class="description"><?php esc_html_e( 'Ask an administrator to turn modules on or off.', 'perdita-core' ); ?></p>
+			<?php endif; ?>
 		</form>
 		</div>
 		<?php
-	}
-
-	/**
-	 * Modules whose toggle needs manage_options: they change who can sign
-	 * in, what an outside client can do, or what is written to disk, and
-	 * many sites give Editors edit_theme_options, which opens this screen.
-	 *
-	 * @param string $id Module id.
-	 * @return bool
-	 */
-	public static function can_toggle( $id ) {
-		$restricted = array( 'security', 'security-pro', 'backups', 'backups-pro', 'mcp', 'smtp', 'smtp-pro' );
-		return ! in_array( (string) $id, $restricted, true ) || current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -152,6 +141,10 @@ class Perdita_Core_Admin {
 			$by_group[ $group ][ $id ] = $module;
 		}
 
+		// Module switches change what runs on the whole site, so only an
+		// administrator can use them.
+		$locked = ! current_user_can( 'manage_options' );
+
 		foreach ( $group_order as $group => $group_label ) {
 			if ( empty( $by_group[ $group ] ) ) {
 				continue;
@@ -159,13 +152,18 @@ class Perdita_Core_Admin {
 			echo '<h3 style="margin:14px 0 4px;">' . esc_html( $group_label ) . '</h3>';
 			foreach ( $by_group[ $group ] as $id => $module ) {
 				printf(
-					'<p style="margin:2px 0;"><label><input type="checkbox" name="module_%1$s" value="1" %2$s /> <strong>%3$s</strong>%4$s</label></p>',
+					'<p style="margin:2px 0;"><label><input type="checkbox" name="module_%1$s" value="1" %2$s %5$s /> <strong>%3$s</strong>%4$s</label></p>',
 					esc_attr( $id ),
-					checked( $this->core->modules->is_enabled( $id ), true, false ) . ( self::can_toggle( $id ) ? '' : ' disabled="disabled"' ),
+					checked( $this->core->modules->is_enabled( $id ), true, false ),
 					esc_html( $module['label'] ),
-					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : ''
+					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : '',
+					disabled( $locked, true, false )
 				);
-				if ( ! empty( $module['disclosure']['text'] ) && Perdita_Core::is_directory_build() ) {
+				$disclose = ! empty( $module['disclosure']['text'] );
+				// wporg-strip:start
+				$disclose = $disclose && Perdita_Core::is_directory_build();
+				// wporg-strip:end
+				if ( $disclose ) {
 					printf(
 						'<p class="description" style="margin:0 0 6px 24px;">%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
 						esc_html( $module['disclosure']['text'] ),
@@ -183,20 +181,13 @@ class Perdita_Core_Admin {
 	 * so a freshly enabled module is ready to use on the next page load.
 	 */
 	public function save_modules() {
-		if ( ! current_user_can( 'edit_theme_options' ) || ! check_admin_referer( self::ACTION ) ) {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( self::ACTION ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 
-		// The modules that change who can sign in, what an outside client
-		// can do, or what is written to disk need manage_options. Many sites
-		// give Editors edit_theme_options, which opens this screen.
 		$modules = $this->core->modules;
 		foreach ( array_keys( $modules->all() ) as $id ) {
-			if ( ! self::can_toggle( $id ) ) {
-				continue; // Left as it is.
-			}
 			$was = $modules->is_enabled( $id );
-			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_admin_referer() above.
 			$now = ! empty( $_POST[ 'module_' . $id ] );
 			$modules->set_module_state( $id, $now );
 			if ( $now && ! $was ) {

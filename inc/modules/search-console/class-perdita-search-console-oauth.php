@@ -124,7 +124,14 @@ class Perdita_Search_Console_OAuth {
 			self::AUTH_URL
 		);
 
-		wp_redirect( $url ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- external OAuth endpoint.
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ( $hosts ) {
+				$hosts[] = (string) wp_parse_url( self::AUTH_URL, PHP_URL_HOST );
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( $url );
 		exit;
 	}
 
@@ -142,15 +149,36 @@ class Perdita_Search_Console_OAuth {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- OAuth redirect carries no nonce; the stored state is the CSRF proof, verified with hash_equals() below.
-		$error       = isset( $_GET['error'] ) ? sanitize_text_field( wp_unslash( $_GET['error'] ) ) : '';
-		$code        = isset( $_GET['code'] ) ? sanitize_text_field( wp_unslash( $_GET['code'] ) ) : '';
-		$state_param = isset( $_GET['state'] ) ? sanitize_text_field( wp_unslash( $_GET['state'] ) ) : '';
-		// phpcs:enable
+		// Google's redirect carries no nonce. The stored state is the CSRF
+		// proof, checked in complete().
+		$this->complete(
+			Perdita_Core::query_text( 'error' ),
+			Perdita_Core::query_text( 'code' ),
+			Perdita_Core::query_text( 'state' )
+		);
+	}
 
+	/**
+	 * Check the state, trade the code for tokens, and redirect with the
+	 * result. callback() checked the capability before calling.
+	 *
+	 * @param string $error       Google's error code, or ''.
+	 * @param string $code        Authorization code, or ''.
+	 * @param string $state_param State Google echoed back.
+	 */
+	private function complete( $error, $code, $state_param ) {
 		$stored_state = get_transient( self::STATE_PREFIX . get_current_user_id() );
 		delete_transient( self::STATE_PREFIX . get_current_user_id() );
 		$stored_state = is_string( $stored_state ) ? $stored_state : '';
+
+		// CSRF check: the state Google echoes back must match the one this
+		// site generated and stored before redirecting, verified in constant
+		// time. This is the same defense-in-depth pattern as
+		// Perdita_OpenRouter_OAuth::callback(), required here because this
+		// flow has no PKCE verifier to fall back on.
+		if ( '' === $stored_state || '' === $state_param || ! hash_equals( $stored_state, $state_param ) ) {
+			$this->finish( 'state_mismatch', __( 'Perdita couldn\'t verify the Search Console connection. Please try connecting again.', 'perdita-core' ) );
+		}
 
 		// The user declined consent on Google's screen. Google redirects here
 		// with error=access_denied and no code, this is an expected outcome,
@@ -160,15 +188,6 @@ class Perdita_Search_Console_OAuth {
 		}
 		if ( '' !== $error ) {
 			$this->finish( 'oauth_error', __( 'Google returned an error while connecting Search Console. Please try again.', 'perdita-core' ) );
-		}
-
-		// CSRF check: the state Google echoes back must match the one this
-		// site generated and stored before redirecting, verified in constant
-		// time. This is the same defense-in-depth pattern as
-		// Perdita_OpenRouter_OAuth::callback(), required here because this
-		// flow has no PKCE verifier to fall back on.
-		if ( '' === $stored_state || '' === $state_param || ! hash_equals( $stored_state, $state_param ) ) {
-			$this->finish( 'state_mismatch', __( 'Perdita couldn\'t verify the Search Console connection. Please try connecting again.', 'perdita-core' ) );
 		}
 
 		if ( '' === $code ) {

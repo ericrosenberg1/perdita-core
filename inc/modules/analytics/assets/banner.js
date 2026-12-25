@@ -8,10 +8,10 @@
  *
  * Accept stores the choice for a year and grants analytics (plus the ad
  * signals when the site turned them on). When Google's tag hasn't loaded on
- * this page yet (opt-in before Accept, or a stored opt out), the first Accept
+ * this page yet (no choice yet, or a stored Decline), the first Accept
  * loads it and runs config, which sends the page_view granted, once per page
  * however often the visitor switches (the bootstrap's perditaAnalytics.grant()).
- * Decline (or Opt out) stores a denied choice and turns every signal off.
+ * Decline stores a denied choice and turns every signal off.
  *
  * Once a choice is stored, a small Cookie Preferences button reopens the
  * banner, and so does any link to #perdita-cookie-preferences or any element

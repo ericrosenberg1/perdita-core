@@ -3,8 +3,7 @@
  * Perdita Core smoke tests: the edge caching pass. Covers the Cache-Control
  * a stored page carries for a CDN (s-maxage), the rule that personal
  * responses always go out private, the Cloudflare Cache Rule expression, the
- * managed host and LiteSpeed switches, the drop-in version, and the WP_CACHE
- * line button.
+ * managed host and LiteSpeed switches, and the cache folder probe.
  *
  * Loaded by tests/smoke.php, so $ok() and the counters are the ones it
  * defines. Pure logic runs against a pre_option filter. The real HTTP checks
@@ -247,20 +246,16 @@ if ( ! $cse_reachable ) {
 	$cse_val = (string) $cse_cc( $cse_off );
 	$ok( false !== strpos( $cse_val, 'public' ) && false === strpos( $cse_val, 's-maxage' ), 'edge http: with the edge setting at 0, an anonymous HIT carries no s-maxage (got "' . $cse_val . '")' );
 
-	// Early serve needs WP_CACHE and a written drop-in.
-	if ( Perdita_Caching::wp_cache_on() ) {
-		update_option( Perdita_Caching::OPTION, array_merge( Perdita_Caching::settings(), array( 'edge_max_age' => 3600, 'early_serve' => true ) ) );
-		Perdita_Caching::purge_everything();
-		$cse_get( $cse_home );
-		$cse_early = $cse_get( $cse_home );
-		$cse_val   = (string) $cse_cc( $cse_early );
-		$ok( false !== strpos( $cse_val, 's-maxage=3600' ), 'edge http: with early serve on, an anonymous HIT still carries s-maxage=3600 (got "' . $cse_val . '")' );
-		$cse_res = $cse_get( $cse_home, 'wordpress_logged_in_x=1' );
-		$cse_val = (string) $cse_cc( $cse_res );
-		$ok( false !== strpos( $cse_val, 'private' ) && false === strpos( $cse_val, 's-maxage' ), 'edge http: with early serve on, a logged-in cookie still gets private and no s-maxage (got "' . $cse_val . '")' );
-	} else {
-		echo "SKIP  edge http early serve (WP_CACHE is not defined on this site)\n";
-	}
+	// Early serve answers on wp_loaded and sends the same headers.
+	update_option( Perdita_Caching::OPTION, array_merge( Perdita_Caching::settings(), array( 'edge_max_age' => 3600, 'early_serve' => true ) ) );
+	Perdita_Caching::purge_everything();
+	$cse_get( $cse_home );
+	$cse_early = $cse_get( $cse_home );
+	$cse_val   = (string) $cse_cc( $cse_early );
+	$ok( 'early' === (string) wp_remote_retrieve_header( $cse_early, 'x-perdita-cache' ) && false !== strpos( $cse_val, 's-maxage=3600' ), 'edge http: with early serve on, an anonymous HIT still carries s-maxage=3600 (got "' . $cse_val . '")' );
+	$cse_res = $cse_get( $cse_home, 'wordpress_logged_in_x=1' );
+	$cse_val = (string) $cse_cc( $cse_res );
+	$ok( false !== strpos( $cse_val, 'private' ) && false === strpos( $cse_val, 's-maxage' ), 'edge http: with early serve on, a logged-in cookie still gets private and no s-maxage (got "' . $cse_val . '")' );
 }
 Perdita_Caching::purge_everything();
 $cse_restore_options( Perdita_Caching::OPTION, $cse_opt_was );
@@ -280,7 +275,7 @@ if ( is_string( $cse_expr ) ) {
 	foreach ( array( '/wp-admin', '/wp-login.php', '/wp-json', '/xmlrpc.php', '/wp-cron.php' ) as $cse_path ) {
 		$ok( false !== strpos( $cse_expr, 'not starts_with(http.request.uri.path, "' . $cse_path . '")' ), 'edge rule: it skips ' . $cse_path );
 	}
-	foreach ( array( 'wordpress_logged_in', 'wp-postpass_', 'comment_author', 'woocommerce_', 'wp_woocommerce_session', 'perdita_cart', 'my_owner_cookie' ) as $cse_cookie ) {
+	foreach ( array( 'wordpress_', 'wp-postpass_', 'comment_author', 'woocommerce_', 'wp_woocommerce_session', 'perdita_cart', 'my_owner_cookie' ) as $cse_cookie ) {
 		$ok( false !== strpos( $cse_expr, 'not lower(http.cookie) contains "' . $cse_cookie . '"' ), 'edge rule: it skips a visitor with the "' . $cse_cookie . '" cookie' );
 	}
 	$ok( strlen( $cse_expr ) <= Perdita_Caching_Edge::MAX_EXPRESSION, 'edge rule: the expression is within 4096 characters' );
@@ -419,7 +414,7 @@ $ok( 'public, tag=' . $cse_site . '_abc123' === $cse_hdr2, 'litespeed: a purge f
 
 $cse_rules = implode( "\n", Perdita_Caching_LiteSpeed::htaccess_rules() );
 $ok( false !== strpos( $cse_rules, 'CacheLookup on' ), 'litespeed: the .htaccess block turns CacheLookup on' );
-$ok( 1 === preg_match( '/RewriteCond %\{HTTP_COOKIE\} \([^)]*wordpress_logged_in[^)]*\)/', $cse_rules ), 'litespeed: the .htaccess block has a cookie condition that includes wordpress_logged_in' );
+$ok( 1 === preg_match( '/RewriteCond %\{HTTP_COOKIE\} \([^)]*\|wordpress_\|[^)]*\)/', $cse_rules ), 'litespeed: the .htaccess block has a cookie condition that includes wordpress_' );
 $ok( false !== strpos( $cse_rules, 'QUERY_STRING' ), 'litespeed: the .htaccess block also skips requests with a query string' );
 
 // WP-CLI and cron carry no server software string, and their purges still
@@ -434,109 +429,96 @@ $ok( true === Perdita_Caching::litespeed_active( Perdita_Caching::settings() ), 
 remove_filter( 'wp_doing_cron', $cse_cron );
 $ok( ( defined( 'WP_CLI' ) && WP_CLI ) === Perdita_Caching::litespeed_active( Perdita_Caching::settings() ), 'litespeed: a web request with no LiteSpeed server string stays inactive' );
 
-// The block goes above WordPress's rules, whose [L] flag would otherwise
-// end rewriting before the cookie checks for every permalink.
-$cse_wp_rule = "# BEGIN WordPress\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule . /index.php [L]\n</IfModule>\n# END WordPress\n";
-$cse_ht_text = "# BEGIN Other\nHeader set X-Other 1\n# END Other\n\n" . $cse_wp_rule;
-$ok( $cse_ht_text === Perdita_Caching_LiteSpeed::without_block( $cse_ht_text ), 'litespeed: cutting a missing block changes nothing' );
-$cse_ht_file = trailingslashit( ABSPATH ) . '.htaccess';
-$cse_ht_was  = is_file( $cse_ht_file ) ? (string) file_get_contents( $cse_ht_file ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-if ( ( null === $cse_ht_was && wp_is_writable( ABSPATH ) ) || ( null !== $cse_ht_was && wp_is_writable( $cse_ht_file ) ) ) {
+// The block goes inside WordPress's own block, above its rules, whose [L]
+// flag would otherwise end rewriting before the cookie checks. A site with
+// plain permalinks has no WordPress rules, so the block stands alone.
+require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/misc.php';
+global $wp_rewrite;
+$cse_wp_rule  = "# BEGIN WordPress\n# END WordPress\n";
+$cse_ht_text  = "# BEGIN Other\nHeader set X-Other 1\n# END Other\n\n" . $cse_wp_rule;
+$cse_ht_file  = Perdita_Caching::htaccess_path();
+$cse_ht_was   = is_file( $cse_ht_file ) ? (string) file_get_contents( $cse_ht_file ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+$cse_filtered = has_filter( 'mod_rewrite_rules', array( 'Perdita_Caching', 'add_litespeed_rules' ) );
+if ( false === $cse_filtered ) {
+	add_filter( 'mod_rewrite_rules', array( 'Perdita_Caching', 'add_litespeed_rules' ) );
+}
+$cse_structure = $wp_rewrite->permalink_structure;
+$cse_pretty    = static function () {
+	return '/%postname%/';
+};
+// The command line loads no Apache module list, so WordPress assumes none.
+add_filter( 'got_rewrite', '__return_true' );
+if ( ! is_multisite() && Perdita_Core_Htaccess::writable( $cse_ht_file ) ) {
 	file_put_contents( $cse_ht_file, $cse_ht_text ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	$ok( Perdita_Core_Htaccess::remove( $cse_ht_file, Perdita_Caching_LiteSpeed::MARKER ) && $cse_ht_text === (string) file_get_contents( $cse_ht_file ), 'litespeed: cutting a missing block changes nothing' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	add_filter( 'pre_option_permalink_structure', $cse_pretty );
+	$wp_rewrite->permalink_structure = '/%postname%/';
 	$ok( Perdita_Caching_LiteSpeed::sync_htaccess( true ), 'litespeed: the block writes' );
 	$cse_ht_now = (string) file_get_contents( $cse_ht_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$cse_at_ls  = strpos( $cse_ht_now, '# BEGIN ' . Perdita_Caching_LiteSpeed::MARKER );
 	$cse_at_wp  = strpos( $cse_ht_now, '# BEGIN WordPress' );
-	$ok( false !== $cse_at_ls && false !== $cse_at_wp && $cse_at_ls < $cse_at_wp && strpos( $cse_ht_now, '# BEGIN Other' ) < $cse_at_ls, 'litespeed: the block lands after the blocks above it and before # BEGIN WordPress' );
+	$cse_at_ls  = strpos( $cse_ht_now, '# BEGIN ' . Perdita_Caching_LiteSpeed::MARKER );
+	$cse_at_idx = strpos( $cse_ht_now, 'RewriteRule . ' );
+	$ok( false !== $cse_at_ls && false !== $cse_at_idx && strpos( $cse_ht_now, '# BEGIN Other' ) < $cse_at_wp && $cse_at_wp < $cse_at_ls && $cse_at_ls < $cse_at_idx, 'litespeed: the block lands inside WordPress\'s block, above its rules' );
+	// The live check, with a server that caches for everyone but a signed-in
+	// visitor. After a pass, a later permalink save must keep the block.
+	$cse_live = static function ( $pre, $args ) {
+		return array( 'headers' => array( 'x-litespeed-cache' => empty( $args['headers']['Cookie'] ) ? 'hit' : 'miss' ), 'body' => '', 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+	};
+	$cse_ls_opts = static function ( $value ) {
+		return array_merge( is_array( $value ) ? $value : array(), array( 'enabled' => 1, 'litespeed' => 1, 'mobile_cache' => 0 ) );
+	};
+	$_SERVER['SERVER_SOFTWARE'] = 'LiteSpeed';
+	add_filter( 'pre_http_request', $cse_live, 10, 2 );
+	add_filter( 'option_perdita_caching_settings', $cse_ls_opts );
+	add_filter( 'default_option_perdita_caching_settings', $cse_ls_opts );
+	$ok( true === Perdita_Caching_LiteSpeed::verify()['ok'], 'litespeed: the live check passes when only a signed-out visitor gets a hit' );
+	save_mod_rewrite_rules();
+	$ok( Perdita_Caching_LiteSpeed::htaccess_has_block(), 'litespeed: the block stays when WordPress writes its rules again after the check' );
+	remove_filter( 'pre_http_request', $cse_live, 10 );
+	remove_filter( 'option_perdita_caching_settings', $cse_ls_opts );
+	remove_filter( 'default_option_perdita_caching_settings', $cse_ls_opts );
 	Perdita_Caching_LiteSpeed::sync_htaccess( true );
 	$ok( 1 === substr_count( (string) file_get_contents( $cse_ht_file ), '# BEGIN ' . Perdita_Caching_LiteSpeed::MARKER ), 'litespeed: writing again keeps one block' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	Perdita_Caching_LiteSpeed::sync_htaccess( false );
-	$ok( $cse_ht_text === (string) file_get_contents( $cse_ht_file ), 'litespeed: removing the block gives back the file byte for byte' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	$cse_ht_now = (string) file_get_contents( $cse_ht_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	$ok( false === strpos( $cse_ht_now, Perdita_Caching_LiteSpeed::MARKER ) && false !== strpos( $cse_ht_now, 'RewriteRule . ' ) && false !== strpos( $cse_ht_now, "# BEGIN Other\nHeader set X-Other 1\n# END Other\n" ), 'litespeed: removing the block leaves every other line' );
+	remove_filter( 'pre_option_permalink_structure', $cse_pretty );
+
+	// Plain permalinks.
+	add_filter( 'pre_option_permalink_structure', '__return_empty_string' );
+	$wp_rewrite->permalink_structure = '';
+	file_put_contents( $cse_ht_file, $cse_ht_text ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+	$ok( Perdita_Caching_LiteSpeed::sync_htaccess( true ) && Perdita_Caching_LiteSpeed::htaccess_has_block(), 'litespeed: with plain permalinks the block writes on its own' );
+	Perdita_Caching_LiteSpeed::sync_htaccess( false );
+	$ok( rtrim( $cse_ht_text ) === rtrim( (string) file_get_contents( $cse_ht_file ) ), 'litespeed: with plain permalinks, removing the block gives the file back' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	remove_filter( 'pre_option_permalink_structure', '__return_empty_string' );
+	$wp_rewrite->permalink_structure = $cse_structure;
 	if ( null === $cse_ht_was ) {
 		wp_delete_file( $cse_ht_file );
 	} else {
 		file_put_contents( $cse_ht_file, $cse_ht_was ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
 } else {
-	echo "SKIP  litespeed .htaccess placement (the site's .htaccess isn't writable)\n";
+	echo "SKIP  litespeed .htaccess placement (a network, or an .htaccess this can't write)\n";
+}
+remove_filter( 'got_rewrite', '__return_true' );
+if ( false === $cse_filtered ) {
+	remove_filter( 'mod_rewrite_rules', array( 'Perdita_Caching', 'add_litespeed_rules' ) );
 }
 
 $_SERVER = $cse_state_was;
 $cse_restore_options( 'perdita_cache_litespeed', $cse_ls_state_was );
 
 /* ------------------------------------------------------------------ */
-/* 8. The drop-in.                                                      */
-/* ------------------------------------------------------------------ */
-
-$cse_set( array( 'enabled' => true ) );
-$ok( '5' === Perdita_Caching::DROPIN_VERSION, 'drop-in: the version is 5' );
-$ok( false !== strpos( Perdita_Caching::dropin_source(), 's-maxage' ), 'drop-in: its source can send s-maxage' );
-
-/* ------------------------------------------------------------------ */
-/* 9. The WP_CACHE line button.                                         */
-/* ------------------------------------------------------------------ */
-
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
-require_once ABSPATH . 'wp-admin/includes/plugin.php';
-require_once ABSPATH . 'wp-admin/includes/file.php';
-
-$cse_live_cfg    = Perdita_Switch_Leftovers::config_path();
-$cse_live_before = '' !== $cse_live_cfg && is_file( $cse_live_cfg ) ? md5_file( $cse_live_cfg ) : '';
-$cse_tmp         = trailingslashit( get_temp_dir() ) . 'perdita-edge-' . wp_generate_password( 6, false ) . '/';
-wp_mkdir_p( $cse_tmp );
-$cse_cfg         = $cse_tmp . 'wp-config.php';
-$cse_stock       = "<?php\ndefine( 'DB_NAME', 'x' );\n\n/* That's all, stop editing! Happy publishing. */\nrequire_once ABSPATH . 'wp-settings.php';\n";
-file_put_contents( $cse_cfg, $cse_stock ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-chmod( $cse_cfg, 0640 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
-$cse_cfg_filter  = static function () use ( $cse_cfg ) {
-	return $cse_cfg;
-};
-$cse_added_was   = get_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, null );
-$cse_bk_before   = wp_list_pluck( Perdita_Switch_Backups::all(), 'name' );
-
-$cse_set( array( 'enabled' => true, 'early_serve' => false ) );
-add_filter( 'perdita_switch_wp_config_path', $cse_cfg_filter );
-$cse_add  = Perdita_Caching_Tools::wp_cache_add();
-$cse_body = (string) file_get_contents( $cse_cfg ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-$ok( ! empty( $cse_add['ok'] ) && 1 === substr_count( $cse_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ), 'tools: adding WP_CACHE writes the Perdita line once to the config copy' );
-$ok( true === Perdita_Switch_Leftovers::php_defines_wp_cache( $cse_body ), 'tools: the edited config copy defines WP_CACHE' );
-try {
-	token_get_all( $cse_body, TOKEN_PARSE );
-	$cse_parses = true;
-} catch ( Throwable $cse_e ) {
-	$cse_parses = false;
-}
-$ok( $cse_parses, 'tools: the edited config copy is still valid PHP' );
-
-$cse_rem  = Perdita_Caching_Tools::wp_cache_remove();
-$cse_body = (string) file_get_contents( $cse_cfg ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-$ok( ! empty( $cse_rem['ok'] ) && false === strpos( $cse_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ), 'tools: removing WP_CACHE takes the line out again with early serve off' );
-$ok( $cse_stock === $cse_body, 'tools: after the add and the remove the config copy is byte for byte what it was' );
-remove_filter( 'perdita_switch_wp_config_path', $cse_cfg_filter );
-
-foreach ( array_diff( wp_list_pluck( Perdita_Switch_Backups::all(), 'name' ), $cse_bk_before ) as $cse_note ) {
-	wp_delete_file( Perdita_Switch_Backups::dir() . $cse_note );
-}
-$cse_restore_options( Perdita_Switch_Leftovers::WP_CACHE_ADDED, $cse_added_was );
-wp_delete_file( $cse_cfg );
-@rmdir( $cse_tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-$cse_live_after = '' !== $cse_live_cfg && is_file( $cse_live_cfg ) ? md5_file( $cse_live_cfg ) : '';
-$ok( $cse_live_before === $cse_live_after, 'tools: the live wp-config.php is unchanged by these tests' );
-
-/* ------------------------------------------------------------------ */
-/* 10. The cache folder probe.                                          */
+/* 8. The cache folder probe.                                          */
 /* ------------------------------------------------------------------ */
 
 Perdita_Caching::load( 'tools' );
 $cse_probe_was  = get_option( Perdita_Caching_Tools::PROBE_OPTION, null );
 $cse_probe_code = 200;
 $cse_probe_mock = static function ( $pre, $args, $url ) use ( &$cse_probe_code ) {
-	if ( false === strpos( $url, '/perdita-cache/perdita-probe-' ) ) {
+	if ( false === strpos( $url, '/perdita-core/cache/perdita-probe-' ) ) {
 		return $pre;
 	}
 	$file = Perdita_Caching::cache_dir() . basename( (string) wp_parse_url( $url, PHP_URL_PATH ) );

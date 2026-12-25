@@ -25,7 +25,6 @@ echo "\n--- sales product file gate (tests/smoke-sales-file-gate.php) ---\n";
 require_once PERDITA_CORE_DIR . 'inc/modules/sales/class-perdita-sales.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/sales/class-perdita-sales-admin.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
 require_once ABSPATH . 'wp-admin/includes/user.php';
 
@@ -66,30 +65,19 @@ $ok( realpath( $sfg_base . $sfg_zip ) === $sfg_path( $sfg_zip ), 'sales file gat
 $ok( realpath( $sfg_base . $sfg_epub ) === $sfg_path( $sfg_epub ), 'sales file gate: an epub still resolves' );
 $ok( realpath( $sfg_base . $sfg_dated ) === $sfg_path( $sfg_dated ), 'sales file gate: an mp3 in the dated uploads folder still resolves' );
 
-// The private folders come from the modules' own names, so a rename can't
-// drift out of the list.
-$sfg_private = array(
-	Perdita_Backups::DIR_NAME,
-	Perdita_Switch_Backups::DIR,
-	basename( untrailingslashit( Perdita_Caching::cache_dir() ) ),
-	'perdita-forms-pro-uploads', // Perdita Pro's form uploads (Perdita_Forms_Pro_Uploads::DIR_NAME).
-);
-$sfg_listed = method_exists( 'Perdita_Sales', 'private_upload_dirs' ) ? array_map( 'wp_normalize_path', Perdita_Sales::private_upload_dirs() ) : array();
-$sfg_consts = defined( 'Perdita_Sales::PRIVATE_UPLOAD_DIRS' ) ? Perdita_Sales::PRIVATE_UPLOAD_DIRS : array();
+// The private folders: the names in PRIVATE_UPLOAD_DIRS (this version's and
+// those earlier versions used) and wherever the backups sit now.
+$sfg_backups = ltrim( substr( wp_normalize_path( Perdita_Backups::dir() ), strlen( wp_normalize_path( $sfg_base ) ) ), '/' );
+$sfg_private = array_unique( array_merge( array( 'perdita-core', 'perdita-backups', 'perdita-cache', 'perdita-switch-backups' ), array( untrailingslashit( $sfg_backups ) ) ) );
+$ok( array( 'perdita-core', 'perdita-backups', 'perdita-cache', 'perdita-switch-backups' ) === Perdita_Sales::PRIVATE_UPLOAD_DIRS, 'sales file gate: PRIVATE_UPLOAD_DIRS names the folder in use and the three earlier ones' );
+$sfg_listed = array_map( 'wp_normalize_path', Perdita_Sales::private_upload_dirs() );
 foreach ( $sfg_private as $sfg_dir ) {
 	$ok( in_array( wp_normalize_path( $sfg_base . $sfg_dir . '/' ), $sfg_listed, true ), 'sales file gate: private_upload_dirs() lists uploads/' . $sfg_dir );
 	$sfg_rel = $sfg_write( $sfg_dir . '/perdita-smoke-secret.zip' );
 	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: a zip inside uploads/' . $sfg_dir . ' is refused' );
 }
-// Perdita_Sales keeps a fallback name beside each constant, for a request
-// where that module's class isn't loaded. A rename has to change both.
-foreach ( $sfg_consts as $sfg_const => $sfg_fallback ) {
-	if ( '' === $sfg_const || ( 0 === strpos( $sfg_const, 'Perdita_Forms_Pro_' ) && ! defined( $sfg_const ) ) ) {
-		continue; // Perdita Pro isn't loaded in this suite.
-	}
-	$ok( defined( $sfg_const ) && constant( $sfg_const ) === $sfg_fallback, 'sales file gate: the fallback name for ' . $sfg_const . ' matches the constant' );
-}
-$ok( 'perdita-cache' === basename( untrailingslashit( Perdita_Caching::cache_dir() ) ) && in_array( 'perdita-cache', $sfg_consts, true ), 'sales file gate: the page cache folder name matches Perdita_Caching::cache_dir()' );
+$sfg_rel = $sfg_write( 'perdita-core/cache/perdita-smoke-secret.zip' );
+$ok( 0 === strpos( wp_normalize_path( Perdita_Caching::cache_dir() ), wp_normalize_path( $sfg_base ) . 'perdita-core/' ) && '' === $sfg_path( $sfg_rel ), 'sales file gate: the page cache folder sits inside a private folder' );
 
 $ok( '' === $sfg_path( strtoupper( Perdita_Backups::DIR_NAME ) . '/perdita-smoke-secret.zip' ), 'sales file gate: a backup named in other letter case is refused' );
 $ok( '' === $sfg_path( $sfg_base . Perdita_Backups::DIR_NAME . '/perdita-smoke-secret.zip' ), 'sales file gate: an absolute path into the backups folder is refused' );
@@ -115,7 +103,7 @@ $ok( '' !== $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file 
 
 // A private folder at any depth below uploads. On a network's main site,
 // uploads/sites/<id>/ holds each sub-site's uploads, backups included.
-foreach ( array( 'perdita-smoke-nest/sites/2/' . Perdita_Backups::DIR_NAME . '/x.zip', 'perdita-smoke-nest/some/deep/perdita-cache/page.html', 'perdita-smoke-nest/sites/3/' . Perdita_Switch_Backups::DIR . '/htaccess.bak', 'perdita-smoke-nest/sites/4/perdita-forms-pro-uploads/cv.pdf', 'perdita-smoke-nest/sites/2/' . strtoupper( Perdita_Backups::DIR_NAME ) . '/y.zip' ) as $sfg_rel ) {
+foreach ( array( 'perdita-smoke-nest/sites/2/' . Perdita_Backups::DIR_NAME . '/x.zip', 'perdita-smoke-nest/some/deep/perdita-cache/page.html', 'perdita-smoke-nest/sites/3/' . 'perdita-switch-backups/htaccess.bak', 'perdita-smoke-nest/sites/2/' . strtoupper( Perdita_Backups::DIR_NAME ) . '/y.zip' ) as $sfg_rel ) {
 	$sfg_write( $sfg_rel );
 	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses ' . $sfg_rel . ', a private folder below the top of uploads' );
 }
@@ -228,7 +216,7 @@ update_post_meta( $sfg_prod, '_perdita_sales_file_path', $sfg_pdf );
 $ok( 'stream' === $sfg_download() && 1 === $sfg_links(), 'sales file gate: the download handler streams a paid PDF product and the receipt lists its link' );
 update_post_meta( $sfg_prod, '_perdita_sales_file_path', Perdita_Backups::DIR_NAME . '/perdita-smoke-secret.zip' );
 $ok( 'denied' === $sfg_download() && 0 === $sfg_links(), 'sales file gate: the download handler refuses a product pointed at a database backup, and the receipt lists no link' );
-update_post_meta( $sfg_prod, '_perdita_sales_file_path', Perdita_Switch_Backups::DIR . '/perdita-smoke-secret.zip' );
+update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-switch-backups/perdita-smoke-secret.zip' );
 $ok( 'denied' === $sfg_download(), 'sales file gate: the download handler refuses a product pointed at the Switch backups folder' );
 update_post_meta( $sfg_prod, '_perdita_sales_file_path', 'perdita-smoke-dl/dump.sql' );
 $ok( 'denied' === $sfg_download(), 'sales file gate: the download handler refuses a product pointed at a .sql file' );

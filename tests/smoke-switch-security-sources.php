@@ -22,7 +22,6 @@ echo "\n--- Switch to Perdita: security sources (tests/smoke-switch-security-sou
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-catalog.php';
@@ -89,9 +88,15 @@ $pss_names   = array(
 foreach ( array( 'pluginedit', 'userenum', 'hidewpversion', 'xmlrpc_is_disabled', 'json_is_disabled', 'application_passwords_disabled', 'activity_log_is_enabled', 'captcha_type', 'captcha_login_form', 'add_security_headers', 'ip_block_list', 'whitelist', 'login_whitelist', 'block_bruteforce_ips', 'anti_bruteforce_attempts', 'anti_bruteforce_minutes', 'anti_bruteforce_blocktime', 'login_2fa', 'mv_wp_login', 'rename_wp_login', 'basic_firewall', 'license_free', 'license_activated', 'license_expiry' ) as $pss_k ) {
 	$pss_names[] = 'patchstack_' . $pss_k;
 }
+// Solid and Shield keep their settings for the whole network, so these are
+// site options. On a single site that is the same row.
+$pss_net   = array( 'itsec-storage', 'itsec_active_modules', 'icwp_wpsf_opts_all' );
+$pss_opt   = static function ( $name ) use ( $pss_net, $pss_missing ) {
+	return in_array( $name, $pss_net, true ) ? get_site_option( $name, $pss_missing ) : get_option( $name, $pss_missing );
+};
 $pss_saved = array();
 foreach ( $pss_names as $pss_n ) {
-	$pss_saved[ $pss_n ] = get_option( $pss_n, $pss_missing );
+	$pss_saved[ $pss_n ] = $pss_opt( $pss_n );
 }
 
 // Files and folders: what existed, so the end puts it back.
@@ -129,11 +134,14 @@ $pss_make    = static function ( $name, $cols ) use ( &$pss_created, &$pss_have,
 };
 
 $pss_filters = array(
-	'perdita_firewall_dir'            => static function () use ( $pss_base ) {
+	'perdita_firewall_base_dir'       => static function () use ( $pss_base ) {
 		return trailingslashit( get_temp_dir() ) . 'pss-fw-' . md5( $pss_base ) . '/';
 	},
-	'perdita_firewall_bootstrap_path' => static function () {
-		return trailingslashit( get_temp_dir() ) . 'pss-fw-bootstrap.php';
+	'perdita_firewall_old_dir'        => static function () {
+		return trailingslashit( get_temp_dir() ) . 'pss-fw-old/';
+	},
+	'perdita_firewall_old_bootstrap_path' => static function () {
+		return trailingslashit( get_temp_dir() ) . 'pss-fw-old-bootstrap.php';
 	},
 	'perdita_firewall_mu_dir'         => static function () {
 		return trailingslashit( get_temp_dir() ) . 'pss-fw-mu';
@@ -163,7 +171,7 @@ $pss_rrmdir = static function ( $dir ) use ( &$pss_rrmdir ) {
 };
 
 $GLOBALS['pss_done'] = false;
-$pss_cleanup         = static function () use ( &$pss_created, $pss_saved, $pss_missing, $pss_files, $pss_file_was, $pss_dirs, $pss_dir_was, $pss_filters, $pss_rrmdir, $wpdb ) {
+$pss_cleanup         = static function () use ( &$pss_created, $pss_saved, $pss_missing, $pss_net, $pss_files, $pss_file_was, $pss_dirs, $pss_dir_was, $pss_filters, $pss_rrmdir, $wpdb ) {
 	if ( $GLOBALS['pss_done'] ) {
 		return;
 	}
@@ -173,7 +181,9 @@ $pss_cleanup         = static function () use ( &$pss_created, $pss_saved, $pss_
 	}
 	foreach ( $pss_saved as $name => $value ) {
 		if ( $pss_missing === $value ) {
-			delete_option( $name );
+			in_array( $name, $pss_net, true ) ? delete_site_option( $name ) : delete_option( $name );
+		} elseif ( in_array( $name, $pss_net, true ) ) {
+			update_site_option( $name, $value );
 		} else {
 			update_option( $name, $value );
 		}
@@ -252,13 +262,13 @@ $pss_cycle = static function ( $id ) use ( $pss_missing ) {
 		'restored' => serialize( get_option( 'perdita_security_settings', $pss_missing ) ) === serialize( $before ),
 	);
 };
-$pss_state = static function () use ( $pss_names, $pss_missing ) {
+$pss_state = static function () use ( $pss_names, $pss_missing, $pss_opt ) {
 	$h = array();
 	foreach ( $pss_names as $n ) {
 		if ( 0 === strpos( $n, 'perdita_' ) ) {
 			continue;
 		}
-		$h[ $n ] = get_option( $n, $pss_missing );
+		$h[ $n ] = $pss_opt( $n );
 	}
 	return md5( serialize( $h ) );
 };
@@ -354,7 +364,7 @@ if ( '' !== $pss_wf && '' !== $pss_wb && '' !== $pss_wl ) {
 	$ok( $pss_r['import']['ok'] && true === $pss_s['login_limit'] && 5 === $pss_s['login_max'] && array( '203.0.113.10', '198.51.100.0/24', '192.0.2.64/26' ) === $pss_s['ip_allowlist'], 'wordfence: the import lands in perdita_security_settings' );
 	$ok( true === $pss_s['disable_app_passwords'] && true === $pss_s['hide_wp_version'] && true === $pss_s['block_uploads_php'] && true === $pss_s['core_check'], 'wordfence: application passwords, version, uploads PHP, and the core check come over' );
 	$ok( false === $pss_s['login_generic_errors'] && false === $pss_s['block_author_enum'] && 'off' === $pss_s['restrict_rest'], 'wordfence: a switch that was off never turns on in Perdita' );
-	$ok( true === $pss_s['firewall'] && 'monitor' === $pss_s['firewall_mode'] && 'plugin' === $pss_s['firewall_load'], 'wordfence: the firewall comes over in monitor mode' );
+	$ok( true === $pss_s['firewall'] && 'monitor' === $pss_s['firewall_mode'], 'wordfence: the firewall comes over in monitor mode' );
 	$ok( 'monitor' === $pss_p['patch']['firewall_mode'] && true === $pss_p['patch']['fw_rules']['sqli'] && true === $pss_p['patch']['fw_rules']['php_upload'] && isset( $pss_p['patch']['fw_rules']['bad_bots'] ), 'wordfence: the plan names the matching firewall categories, and bad POST blocking maps to bad bots' );
 	$ok( $pss_p['patch']['fw_rules'] === array_intersect_key( $pss_p['patch']['fw_rules'], array_flip( array( 'sqli', 'xss', 'traversal', 'php_upload', 'bad_bots' ) ) ), 'wordfence: no category without a Wordfence match is offered' );
 	$ok( null !== $pss_row( $pss_p, 'Rate limiting' ) && null !== $pss_row( $pss_p, 'Blocked IP addresses' ) && null !== $pss_row( $pss_p, 'Country blocking' ) && null !== $pss_row( $pss_p, 'Advanced blocking (IP range, hostname, user agent, referrer)' ), 'wordfence: rate limits, blocked IPs, countries, and pattern blocks show as Perdita Pro' );
@@ -439,7 +449,7 @@ $pss_ib = $pss_make( 'itsec_bans', 'id int unsigned NOT NULL AUTO_INCREMENT, hos
 if ( '' !== $pss_ib ) {
 	$wpdb->insert( $pss_ib, array( 'host' => '203.0.113.99', 'type' => 'ip' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	$wpdb->insert( $pss_ib, array( 'host' => '198.51.100.0/24', 'type' => 'range' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-	update_option(
+	update_site_option(
 		'itsec-storage',
 		array(
 			'global'           => array( 'lockout_period' => 30, 'blacklist' => true, 'blacklist_count' => 5, 'lockout_white_list' => array( '203.0.113.5', '198.51.100.0/24', '192.0.2.*', '1.2.3.4-1.2.3.9' ), 'write_files' => true, 'proxy' => 'manual' ),
@@ -451,7 +461,7 @@ if ( '' !== $pss_ib ) {
 			'password-requirements' => array( 'enabled_requirements' => array( 'strength' => true, 'hibp' => true ) ),
 		)
 	);
-	update_option( 'itsec_active_modules', array( 'ban-users' => true, 'brute-force' => true, 'firewall' => true, 'two-factor' => true, 'file-change' => false ) );
+	update_site_option( 'itsec_active_modules', array( 'ban-users' => true, 'brute-force' => true, 'firewall' => true, 'two-factor' => true, 'file-change' => false ) );
 	$pss_put( $pss_base . '/.htaccess', "# keep me\n" );
 	Perdita_Switch::sources( true );
 	$pss_src = Perdita_Switch::get( 'solid-core' );
@@ -471,12 +481,12 @@ if ( '' !== $pss_ib ) {
 	$ok( "# keep me\n" === file_get_contents( $pss_base . '/.htaccess' ), 'solid: Undo takes out the uploads block' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	$ok( $pss_s0 === $pss_state(), 'solid: its options are untouched' );
 	// A default-on module with no row, and a limit of 0.
-	update_option( 'itsec-storage', array( 'brute-force' => array( 'max_attempts_host' => 0 ) ) );
-	delete_option( 'itsec_active_modules' );
+	update_site_option( 'itsec-storage', array( 'brute-force' => array( 'max_attempts_host' => 0 ) ) );
+	delete_site_option( 'itsec_active_modules' );
 	Perdita_Switch::sources( true );
 	$pss_p = Perdita_Switch::get( 'solid-core' )->plan();
 	$ok( false === $pss_p['patch']['login_limit'], 'solid: a host limit of 0 means Solid locked nobody out' );
-	update_option( 'itsec-storage', array( 'global' => array() ) );
+	update_site_option( 'itsec-storage', array( 'global' => array() ) );
 	Perdita_Switch::sources( true );
 	$pss_p = Perdita_Switch::get( 'solid-core' )->plan();
 	$ok( true === $pss_p['patch']['login_limit'] && 5 === $pss_p['patch']['login_max'] && 5 === $pss_p['patch']['login_window'] && 15 === $pss_p['patch']['login_lockout'], 'solid: Solid\'s own defaults (5 attempts, 5 minutes, 15 minutes) fill what it never saved' );
@@ -612,7 +622,7 @@ if ( '' !== $pss_si && '' !== $pss_sr ) {
 	$pss_ip( '192.0.2.200', 'MW', 0, 0, 1700000000 );
 	$pss_ip( '203.0.113.7', 'MB' );
 	$pss_ip( '2001:db8::', 'MB', 32, 1 );
-	update_option(
+	update_site_option(
 		'icwp_wpsf_opts_all',
 		array(
 			'version' => '22.3.4',
@@ -663,15 +673,15 @@ if ( '' !== $pss_si && '' !== $pss_sr ) {
 	$ok( $pss_r['undo']['ok'] && $pss_r['restored'], 'shield: Undo puts perdita_security_settings back byte for byte' );
 	$ok( $pss_s0 === $pss_state(), 'shield: its option is untouched' );
 	// A week-long block is longer than Perdita allows.
-	$pss_o = get_option( 'icwp_wpsf_opts_all' );
+	$pss_o = get_site_option( 'icwp_wpsf_opts_all' );
 	$pss_o['values']['free']['auto_expire'] = 'week';
-	update_option( 'icwp_wpsf_opts_all', $pss_o );
+	update_site_option( 'icwp_wpsf_opts_all', $pss_o );
 	Perdita_Switch::sources( true );
 	$pss_p = Perdita_Switch::get( 'shield-core' )->plan();
 	$ok( ! isset( $pss_p['patch']['login_lockout'] ) && (bool) $pss_rows( $pss_p, 'Lockout length (minutes)', 'skip' ), 'shield: a week-long block is refused with a reason' );
 	// A master switch that was off.
 	$pss_o['values']['free']['global_enable_plugin_features'] = 'N';
-	update_option( 'icwp_wpsf_opts_all', $pss_o );
+	update_site_option( 'icwp_wpsf_opts_all', $pss_o );
 	Perdita_Switch::sources( true );
 	$pss_p = Perdita_Switch::get( 'shield-core' )->plan();
 	$ok( empty( $pss_p['patch'] ) && (bool) $pss_p['notes'], 'shield: with the master switch off nothing was running, and nothing moves' );
@@ -867,7 +877,7 @@ $ok( ! isset( $pss_p['patch']['login_long_hours'] ) && (bool) $pss_rows( $pss_p,
 $pss_cleanup();
 $pss_same = true;
 foreach ( $pss_saved as $pss_n => $pss_was ) {
-	if ( get_option( $pss_n, $pss_missing ) !== $pss_was ) {
+	if ( $pss_opt( $pss_n ) !== $pss_was ) {
 		$pss_same = false;
 		echo "      changed: $pss_n\n";
 	}

@@ -70,7 +70,7 @@ class Perdita_Caching_Tools {
 		if ( ! $handle ) {
 			return 0;
 		}
-		// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- the standard readdir() loop.
+		// The standard readdir() loop.
 		while ( false !== ( $name = readdir( $handle ) ) ) {
 			if ( microtime( true ) > $deadline ) {
 				$complete = false;
@@ -78,7 +78,7 @@ class Perdita_Caching_Tools {
 			}
 			$file = $dir . $name;
 			if ( preg_match( '/^' . self::PAGE_ID . '\.html$/', $name ) ) {
-				$mtime = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				$mtime = (int) @filemtime( $file ); // The file can vanish mid-sweep.
 				if ( $mtime <= 0 ) {
 					continue;
 				}
@@ -91,17 +91,17 @@ class Perdita_Caching_Tools {
 					$total         += $bytes;
 				}
 			} elseif ( preg_match( '/^(' . self::PAGE_ID . '\.html)\.(json|gz|stale|lock)$/', $name, $m ) ) {
-				$age = $now - (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				$age = $now - (int) @filemtime( $file ); // The file can vanish mid-sweep.
 				// A leftover whose page is gone. The page is always written
 				// first, so a minute's grace covers a write in progress.
 				if ( ( ! is_file( $dir . $m[1] ) && $age > MINUTE_IN_SECONDS ) || ( 'lock' === $m[2] && $age > Perdita_Caching::LOCK_TTL ) ) {
 					wp_delete_file( $file );
 				}
 			} elseif ( preg_match( '/^[a-f0-9]{40}\.purged$/', $name ) ) {
-				if ( $now - (int) @filemtime( $file ) > Perdita_Caching::PURGE_MARK_TTL ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+				if ( $now - (int) @filemtime( $file ) > Perdita_Caching::PURGE_MARK_TTL ) { // The file can vanish mid-sweep.
 					wp_delete_file( $file );
 				}
-			} elseif ( '.tmp' === substr( $name, -4 ) && is_file( $file ) && $now - (int) @filemtime( $file ) > 5 * MINUTE_IN_SECONDS ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish mid-sweep.
+			} elseif ( '.tmp' === substr( $name, -4 ) && is_file( $file ) && $now - (int) @filemtime( $file ) > 5 * MINUTE_IN_SECONDS ) { // The file can vanish mid-sweep.
 				wp_delete_file( $file );
 			}
 		}
@@ -149,7 +149,7 @@ class Perdita_Caching_Tools {
 			'variant' => '',
 			'type'    => 'page',
 		);
-		$raw  = is_file( $file . '.json' ) ? @file_get_contents( $file . '.json' ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a small local sidecar.
+		$raw  = is_file( $file . '.json' ) ? @file_get_contents( $file . '.json' ) : false; // A small local sidecar.
 		$data = false !== $raw ? json_decode( (string) $raw, true ) : null;
 		$last = is_array( $data ) ? end( $data ) : null;
 		if ( is_array( $last ) ) {
@@ -171,7 +171,7 @@ class Perdita_Caching_Tools {
 	 */
 	private static function row( $dir, $name ) {
 		$file  = $dir . $name;
-		$mtime = (int) @filemtime( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the file can vanish between the listing and here.
+		$mtime = (int) @filemtime( $file ); // The file can vanish between the listing and here.
 		if ( $mtime <= 0 ) {
 			return null;
 		}
@@ -183,7 +183,7 @@ class Perdita_Caching_Tools {
 			'type'    => $meta['type'],
 			'mtime'   => $mtime,
 			'age'     => max( 0, time() - $mtime ),
-			'bytes'   => (int) @filesize( $file ), // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- same.
+			'bytes'   => (int) @filesize( $file ), // The same race.
 			'stale'   => is_file( $file . '.stale' ),
 		);
 	}
@@ -220,7 +220,7 @@ class Perdita_Caching_Tools {
 
 		$handle = opendir( $dir );
 		if ( $handle ) {
-			// phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- the standard readdir() loop.
+			// The standard readdir() loop.
 			while ( false !== ( $name = readdir( $handle ) ) ) {
 				if ( ! preg_match( '/^' . self::PAGE_ID . '\.html$/', $name ) ) {
 					continue;
@@ -305,12 +305,6 @@ class Perdita_Caching_Tools {
 	/* ---------- debug log ---------- */
 
 	/**
-	 * The first line of the log file. The file ends in .php, so a direct
-	 * request runs this line and shows nothing.
-	 */
-	const LOG_GUARD = "<?php exit; ?>\n";
-
-	/**
 	 * Append one line to the debug log, rotating it when it has grown past
 	 * LOG_MAX_BYTES. One older generation is kept.
 	 *
@@ -327,28 +321,17 @@ class Perdita_Caching_Tools {
 			}
 		}
 		if ( is_file( $path ) && (int) filesize( $path ) > self::LOG_MAX_BYTES ) {
-			@rename( $path, self::old_log_path() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- rotating our own log inside the cache dir.
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+			( new WP_Filesystem_Direct( null ) )->move( $path, Perdita_Caching::old_log_path(), true );
 			clearstatcache( true, $path );
 		}
-		// Printable ASCII only, so nothing a visitor sends can break a line or
-		// open a PHP tag in a file that ends in .php.
+		// Printable ASCII only, so nothing a visitor sends can break a line.
 		$line = '[' . gmdate( 'Y-m-d H:i:s' ) . '] ' . $event . ' ' . $detail;
-		$line = str_replace( array( '<?', '?>' ), '', (string) preg_replace( '/[^\x20-\x7E]/', '', $line ) );
+		$line = (string) preg_replace( '/[^\x20-\x7E]/', '', $line );
 		$line = substr( $line, 0, 500 ) . "\n";
-		if ( ! is_file( $path ) ) {
-			$line = self::LOG_GUARD . $line;
-		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.WP.AlternativeFunctions.file_put_contents_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- appending to our own log inside the cache dir.
+		// Appending to our own log inside the cache dir.
 		@file_put_contents( $path, $line, FILE_APPEND | LOCK_EX );
-	}
-
-	/**
-	 * Where the previous generation of the log lives.
-	 *
-	 * @return string
-	 */
-	private static function old_log_path() {
-		return substr( Perdita_Caching::log_path(), 0, -8 ) . '.old.log.php';
 	}
 
 	/**
@@ -364,7 +347,7 @@ class Perdita_Caching_Tools {
 		}
 		$size = (int) filesize( $path );
 		$read = min( $size, 65536 );
-		$text = (string) file_get_contents( $path, false, null, max( 0, $size - $read ), $read ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the tail of our own local log.
+		$text = (string) file_get_contents( $path, false, null, max( 0, $size - $read ), $read ); // The tail of our own local log.
 		$rows = array_values(
 			array_filter(
 				explode( "\n", $text ),
@@ -380,59 +363,11 @@ class Perdita_Caching_Tools {
 	 * Delete the debug log and its older generation.
 	 */
 	public static function log_clear() {
-		foreach ( array( Perdita_Caching::log_path(), self::old_log_path() ) as $path ) {
+		foreach ( array( Perdita_Caching::log_path(), Perdita_Caching::old_log_path() ) as $path ) {
 			if ( is_file( $path ) ) {
 				wp_delete_file( $path );
 			}
 		}
-	}
-
-	/* ---------- WP_CACHE ---------- */
-
-	/** Who added the line, in Switch's record. */
-	const WP_CACHE_OWNER = 'caching-screen';
-
-	/**
-	 * Add `define( 'WP_CACHE', true );` to wp-config.php, the way Switch to
-	 * Perdita does: never a copy of the file, an undo note in the Switch
-	 * backup folder, an atomic write, and the exact line to paste when the
-	 * file can't be written safely.
-	 *
-	 * @return array array{ok: bool, message: string, line: string}
-	 */
-	public static function wp_cache_add() {
-		if ( ! class_exists( 'Perdita_Switch_Leftovers' ) ) {
-			return array(
-				'ok'      => false,
-				'message' => __( 'Add this line to wp-config.php, above the "That\'s all, stop editing" line.', 'perdita-core' ),
-				'line'    => "define( 'WP_CACHE', true );",
-			);
-		}
-		$out         = Perdita_Switch_Leftovers::add_wp_cache_line( self::WP_CACHE_OWNER );
-		$out['line'] = $out['ok'] ? '' : Perdita_Switch_Leftovers::WP_CACHE_LINE;
-		return $out;
-	}
-
-	/**
-	 * Take out the line this button added. It stays while early serving is
-	 * on, and when another tool or a person added it.
-	 *
-	 * @return array array{ok: bool, message: string}
-	 */
-	public static function wp_cache_remove() {
-		if ( ! class_exists( 'Perdita_Switch_Leftovers' ) ) {
-			return array(
-				'ok'      => false,
-				'message' => '',
-			);
-		}
-		$message = Perdita_Switch_Leftovers::undo_wp_cache( self::WP_CACHE_OWNER );
-		$path    = Perdita_Switch_Leftovers::config_path();
-		$body    = '' !== $path && is_readable( $path ) ? (string) file_get_contents( $path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-		return array(
-			'ok'      => '' !== $message && '' !== $body && false === strpos( $body, Perdita_Switch_Leftovers::WP_CACHE_LINE ),
-			'message' => '' !== $message ? $message : __( 'Perdita didn\'t add the WP_CACHE line from this screen, so it stays.', 'perdita-core' ),
-		);
 	}
 
 	/* ---------- cache folder exposure ---------- */
@@ -443,8 +378,7 @@ class Perdita_Caching_Tools {
 	/**
 	 * Whether a visitor can download files from the cache folder. The
 	 * .htaccess guards cover Apache and LiteSpeed. nginx ignores them, and
-	 * a signed-in visitor's page (Perdita Pro's logged-in cache) sits in
-	 * that folder. This writes a small file there, asks for it over HTTP,
+	 * cached pages sit in that folder. This writes a small file there, asks for it over HTTP,
 	 * and deletes it.
 	 *
 	 * @return array array{state: string, time: int} state is safe, exposed or unknown.
@@ -454,15 +388,14 @@ class Perdita_Caching_Tools {
 		$token = wp_generate_password( 24, false );
 		$name  = 'perdita-probe-' . strtolower( wp_generate_password( 12, false ) ) . '.html';
 		$state = 'unknown';
-		if ( wp_mkdir_p( $dir ) && false !== file_put_contents( $dir . $name, $token ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- a probe file in our own cache dir, deleted below.
-			$uploads = wp_upload_dir( null, false );
-			$url     = trailingslashit( (string) $uploads['baseurl'] ) . 'perdita-cache/' . $name;
-			$res     = wp_remote_get(
+		if ( wp_mkdir_p( $dir ) && false !== file_put_contents( $dir . $name, $token ) ) { // A probe file in our own cache dir, deleted below.
+			$url = Perdita_Core::data_url( 'cache' ) . $name;
+			$res = wp_remote_get(
 				$url,
 				array(
 					'timeout'     => 8,
 					'redirection' => 0,
-					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter for loopback requests.
+					'sslverify'   => Perdita_Core::loopback_ssl_verify(),
 				)
 			);
 			wp_delete_file( $dir . $name );

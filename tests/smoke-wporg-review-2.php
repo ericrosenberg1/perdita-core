@@ -27,12 +27,20 @@ if ( null === $__r2_uri ) {
 $ok( '' !== Perdita_Core::site_root() && '/' === substr( Perdita_Core::site_root(), -1 ), 'review 2: site_root() names a folder with a trailing slash' );
 
 /* Firewall log fields --------------------------------------------------- */
-Perdita_Firewall_Config::load_engine();
-$ok( 'scriptalert(1)/script' === Perdita_Firewall::log_text( "<script>alert(1)</script>\x00", 120 ), 'review 2: a firewall log field loses angle brackets and control characters' );
-$ok( 'json:user.nameimgsrcx' === Perdita_Firewall::log_field( "json:user.name<img src=x>\n" ), 'review 2: a firewall log field name keeps only safe characters' );
-$ok( 5 === strlen( Perdita_Firewall::log_text( 'abcdefgh', 5 ) ), 'review 2: a firewall log field is cut to its cap' );
-$__r2_fw = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( false !== strpos( $__r2_fw, "'cookie' === \$field ? '(cookie value withheld)' : \$hit" ), 'review 2: a custom cookie rule never writes the cookie value to the log' );
+$ok( 'scriptalert(1)/script' === Perdita_Core_Firewall::log_text( "<script>alert(1)</script>\x00", 120 ), 'review 2: a firewall log field loses angle brackets and control characters' );
+$__r2_had_log = Perdita_Core_Firewall::DB_VERSION === get_option( Perdita_Core_Firewall::DB_OPTION );
+$__r2_ref     = Perdita_Core_Firewall::log(
+	array( 'action' => 'block', 'rule' => 'xss-001', 'category' => 'xss', 'field' => "json:user.name<img src=x>\n", 'match' => 'x', 'ip' => '203.0.113.9' ),
+	array( 'method' => 'POST', 'uri' => '/', 'ua' => 'ua' )
+);
+$__r2_entry   = Perdita_Core_Firewall::recent( 1 );
+$ok( 'json:user.nameimgsrcx' === ( $__r2_entry[0]['field'] ?? '' ), 'review 2: a firewall log field name keeps only safe characters' );
+if ( $__r2_had_log ) {
+	$GLOBALS['wpdb']->delete( Perdita_Core_Firewall::table(), array( 'ref' => $__r2_ref ) );
+} else {
+	Perdita_Core_Firewall::uninstall();
+}
+$ok( 5 === strlen( Perdita_Core_Firewall::log_text( 'abcdefgh', 5 ) ), 'review 2: a firewall log field is cut to its cap' );
 
 /* The CDN rewrite in the directory build ------------------------------- */
 Perdita_Caching::load( 'cdn' );
@@ -48,7 +56,7 @@ $ok( false === strpos( $__r2_cdn, 'ob_start' ) && false !== strpos( $__r2_cdn, "
 
 /* Backups put the time limit back -------------------------------------- */
 $__r2_bk = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/backups/class-perdita-backups.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( 2 === substr_count( $__r2_bk, 'set_time_limit(' ) && false !== strpos( $__r2_bk, '@set_time_limit( $limit );' ), 'review 2: backups lift the time limit in one helper and put it back' );
+$ok( 2 === substr_count( $__r2_bk, 'set_time_limit(' ) && false !== strpos( $__r2_bk, 'set_time_limit( $limit );' ), 'review 2: backups lift the time limit in one helper and put it back' );
 $__r2_wt = new ReflectionMethod( 'Perdita_Backups', 'without_time_limit' );
 if ( PHP_VERSION_ID < 80100 ) {
 	$__r2_wt->setAccessible( true );
@@ -68,4 +76,4 @@ $ok( false === strpos( $__r2_oauth, 'urlencode_deep( wp_unslash( $_GET ) )' ) &&
 
 /* Lost password redirect ----------------------------------------------- */
 $__r2_sec = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( false !== strpos( $__r2_sec, "esc_url_raw( wp_unslash( \$_REQUEST['redirect_to'] ) )" ), 'review 2: redirect_to is sanitized before lostpassword_redirect sees it' );
+$ok( false !== strpos( $__r2_sec, "'options' => 'esc_url_raw'," ), 'review 2: redirect_to is sanitized before lostpassword_redirect sees it' );

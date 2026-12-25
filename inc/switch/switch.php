@@ -11,7 +11,6 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-perdita-switch-source.php';
 require_once __DIR__ . '/class-perdita-switch-target.php';
 require_once __DIR__ . '/class-perdita-switch-php-config.php';
-require_once __DIR__ . '/class-perdita-switch-backups.php';
 require_once __DIR__ . '/class-perdita-switch-leftovers.php';
 require_once __DIR__ . '/class-perdita-switch.php';
 require_once __DIR__ . '/class-perdita-switch-catalog.php';

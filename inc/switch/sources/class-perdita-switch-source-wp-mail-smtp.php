@@ -56,7 +56,7 @@ class Perdita_Switch_Source_WP_Mail_SMTP extends Perdita_Switch_SMTP_Source {
 		if ( '' === $stored ) {
 			return '';
 		}
-		$raw = base64_decode( $stored, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- WP Mail SMTP's stored format.
+		$raw = base64_decode( $stored, true ); // WP Mail SMTP's stored format.
 		$min = defined( 'SODIUM_CRYPTO_SECRETBOX_NONCEBYTES' ) ? SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES : 40;
 		if ( false === $raw || strlen( $raw ) < $min ) {
 			// WP Mail SMTP kept passwords saved before it encrypted them as
@@ -71,7 +71,7 @@ class Perdita_Switch_Source_WP_Mail_SMTP extends Perdita_Switch_SMTP_Source {
 			$key = (string) constant( 'WPMS_CRYPTO_KEY' );
 		} else {
 			$opt = get_option( 'wp_mail_smtp_mail_key', '' );
-			$key = is_string( $opt ) ? (string) base64_decode( $opt, true ) : ''; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- WP Mail SMTP's stored key format.
+			$key = is_string( $opt ) ? (string) base64_decode( $opt, true ) : ''; // WP Mail SMTP's stored key format.
 		}
 		if ( SODIUM_CRYPTO_SECRETBOX_KEYBYTES !== strlen( $key ) ) {
 			return null;

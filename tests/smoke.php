@@ -110,7 +110,7 @@ $__vd = array( 'theme' => '0.18.0-alpha', 'core' => '0.17.1-alpha', 'pro' => '0.
 $ok( $__vd === Perdita_Core::version_drift( $__vd ), 'lock step: version_drift() returns every piece when any one differs' );
 $ok( array() === Perdita_Core::version_drift( array( 'theme' => '1.0.0', 'core' => '1.0.0', 'pro' => '1.0.0' ) ), 'lock step: matching versions are no drift' );
 $ok( array() === Perdita_Core::version_drift( array( 'core' => '0.18.0-alpha' ) ), 'lock step: a lone piece can never be out of step' );
-$ok( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) === Perdita_Core::version_drift( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) ), 'lock step: an -alpha suffix is a different build, not the same version' );
+$ok( array() === Perdita_Core::version_drift( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) ), 'lock step: a pre-release label alone is no drift' );
 // A221: a piece the perdita_version_drift_exempt filter names stays out of
 // the comparison. Perdita Pro names itself when its license expired and it
 // fell behind, since such a site takes no Pro updates.
@@ -162,6 +162,16 @@ if ( $__vd_admin ) {
 	};
 	add_filter( 'pre_site_transient_update_plugins', $__vd_offers );
 	add_filter( 'pre_site_transient_update_themes', $__vd_no_offers );
+	$ok( defined( 'PERDITA_PRO_VERSION' ) === isset( Perdita_Core::companions()['pro'] ) && isset( Perdita_Core::versions()['pro'] ) === defined( 'PERDITA_PRO_VERSION' ), 'lock step: Perdita Pro is a companion while it runs, and only then' );
+	$__vd_comp = function ( $all ) use ( $__vd_pro ) {
+		return array(
+			'pro'  => array( 'version' => '0.17.1-alpha', 'name' => 'Perdita Pro', 'file' => $__vd_pro ),
+			'core' => array( 'version' => '9', 'name' => 'x', 'file' => 'x' ),
+			'junk' => 'x',
+		);
+	};
+	add_filter( 'perdita_companion_plugins', $__vd_comp, 99 );
+	$ok( array( 'pro' ) === array_keys( Perdita_Core::companions() ) && PERDITA_CORE_VERSION === Perdita_Core::versions()['core'], 'lock step: a companion can\'t stand in for the theme or Core, and junk is dropped' );
 	$__vd2        = array( 'theme' => '0.17.1-alpha', 'core' => '0.18.0-alpha', 'pro' => '0.17.1-alpha' );
 	$__vd_actions = perdita_core_version_actions( $__vd2 );
 	$ok( array( 'theme', 'pro' ) === wp_list_pluck( $__vd_actions, 'slug' ), 'lock step: every piece behind the newest gets an action, the newest gets none' );
@@ -189,6 +199,7 @@ if ( $__vd_admin ) {
 	remove_filter( 'pre_site_transient_update_plugins', $__vd_no_offers );
 	wp_set_current_user( 0 );
 	$ok( '' === perdita_core_version_update_url( 'pro' ), 'lock step: no update link for a visitor who cannot update plugins' );
+	remove_filter( 'perdita_companion_plugins', $__vd_comp, 99 );
 	wp_set_current_user( $__vd_user );
 }
 
@@ -820,7 +831,7 @@ $ok( false === apply_filters( 'perdita_mcp_validate_oauth_token', false, 'some-o
 // Capability enforcement: the core safety property this whole feature rests
 // on. A Contributor-bound key must never be able to publish, only draft,
 // even when it explicitly asks to.
-$mcp_contrib_id = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_contrib', 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
+$mcp_contrib_id = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_contrib_' . strtolower( wp_generate_password( 8, false ) ), 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
 Perdita_MCP::generate_api_key( $mcp_contrib_id );
 wp_set_current_user( $mcp_contrib_id );
 
@@ -958,6 +969,8 @@ require_once PERDITA_CORE_DIR . 'inc/modules/mcp/class-perdita-mcp-oauth.php';
 $__orig_oauth_clients     = get_option( Perdita_MCP_OAuth::OPTION_CLIENTS );
 $__orig_oauth_grants      = get_option( Perdita_MCP_OAuth::OPTION_GRANTS );
 $__orig_oauth_connections = get_option( 'perdita_mcp_oauth_connections' );
+$__orig_oauth_registration = get_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, '' );
+Perdita_MCP_OAuth::set_registration( true );
 update_option( Perdita_MCP_OAuth::OPTION_CLIENTS, array() );
 update_option( Perdita_MCP_OAuth::OPTION_GRANTS, array() );
 update_option( 'perdita_mcp_oauth_connections', array() );
@@ -1060,7 +1073,7 @@ $delete_grant->invoke( $oauth_smoke, $wrong_audience_token );
 
 // Connections list: what the admin screen (and my profile.php self-service
 // fix) render and revoke by.
-$oauth_smoke_contrib = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_oauth_contrib', 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
+$oauth_smoke_contrib = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_oauth_contrib_' . strtolower( wp_generate_password( 8, false ) ), 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
 $record_connection = $oauth_ref->getMethod( 'record_connection' );
 if ( PHP_VERSION_ID < 80100 ) { $record_connection->setAccessible( true ); }
 $record_connection->invoke( $oauth_smoke, $oauth_smoke_contrib, $oauth_smoke_client_id );
@@ -1122,6 +1135,11 @@ if ( false === $__orig_oauth_connections ) {
 } else {
 	update_option( 'perdita_mcp_oauth_connections', $__orig_oauth_connections );
 }
+if ( '' === $__orig_oauth_registration ) {
+	delete_option( Perdita_MCP_OAuth::OPTION_REGISTRATION );
+} else {
+	update_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, $__orig_oauth_registration, false );
+}
 
 
 // --- cleanup ---
@@ -1150,7 +1168,11 @@ perdita()->settings->flush();
 // focused suite (a regression for one fix) can live in its own file without
 // two people editing this one at once.
 foreach ( (array) glob( __DIR__ . '/smoke-*.php' ) as $perdita_fragment ) {
-	require $perdita_fragment;
+	try {
+		require $perdita_fragment;
+	} catch ( Throwable $perdita_stop ) {
+		$ok( false, basename( $perdita_fragment ) . ' stopped: ' . $perdita_stop->getMessage() . ' at line ' . $perdita_stop->getLine() );
+	}
 }
 
 echo "\n$pass passed, $fail failed\n";

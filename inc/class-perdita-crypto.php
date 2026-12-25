@@ -3,16 +3,14 @@
  * Secret encryption at rest.
  *
  * Some modules (SMTP, payment gateways) need a secret a beginner can just
- * type into the admin, but the user-wide rule is that a secret must never sit
- * in the database as plaintext. This encrypts those values with a key derived
- * from the site's wp-config salts, which live in wp-config.php, not the
- * database. So a stolen DB dump alone does not reveal the secret: an attacker
- * would also need the wp-config file.
+ * type into the admin. This encrypts those values with a random key Perdita
+ * creates for the site and saves in an option of its own, so a settings export,
+ * a log, or a screen that prints a setting never shows the secret itself.
  *
- * This is a pragmatic middle ground, not a hardware secret store. A site that
- * wants stronger separation can define PERDITA_SECRET_KEY (32+ random bytes,
- * base64) in wp-config.php or a chmod-600 env file loaded into it, and that is
- * used instead of the salt-derived key.
+ * The key sits in the same database as the values. A site that wants the two
+ * apart can define PERDITA_SECRET_KEY (32 or more random bytes, base64) in
+ * wp-config.php, and Perdita uses that key for every value it saves from then
+ * on. It still reads the values it saved before.
  *
  * @package Perdita
  */
@@ -29,8 +27,17 @@ class Perdita_Crypto {
 	const PREFIX = 'psx1:'; // Versioned so the scheme can change later.
 
 	/**
+	 * Option with the site's key, as hex. A network has one, since a user's
+	 * two-factor secret works on every site in it.
+	 */
+	const KEY_OPTION = 'perdita_secret_token';
+
+	/**
 	 * Encrypt a string for storage. Returns '' for an empty input so a blank
 	 * field stays blank rather than storing an encrypted empty string.
+	 *
+	 * WordPress loads sodium_compat on a host without the sodium extension,
+	 * so these functions exist on every site.
 	 *
 	 * @param string $plaintext Secret value.
 	 * @return string Prefixed, base64 ciphertext, or '' on empty input.
@@ -40,33 +47,8 @@ class Perdita_Crypto {
 		if ( '' === $plaintext ) {
 			return '';
 		}
-		$key = self::key();
-		if ( function_exists( 'sodium_crypto_secretbox' ) ) {
-			$nonce  = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
-			$cipher = sodium_crypto_secretbox( $plaintext, $nonce, $key );
-			$out    = self::PREFIX . base64_encode( $nonce . $cipher ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- binary transport.
-			// Only the real extension can wipe memory. On a host without
-			// ext-sodium the function still exists -- WordPress bundles the
-			// pure-PHP sodium_compat, which is why the branch above works at
-			// all -- but its memzero() THROWS SodiumException by design, since
-			// PHP cannot securely wipe a string. Calling it unguarded fataled
-			// every settings save that stores a secret (SMTP password, Stripe
-			// secret key, Turnstile secret, PageSpeed and Search Console keys).
-			// The wipe is best-effort hardening, so skip it where it is
-			// impossible rather than taking the whole save down with it.
-			if ( extension_loaded( 'sodium' ) ) {
-				sodium_memzero( $plaintext );
-			}
-			return $out;
-		}
-		// openssl fallback for hosts without libsodium.
-		$iv     = random_bytes( 16 );
-		$cipher = openssl_encrypt( $plaintext, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv );
-		if ( false === $cipher ) {
-			return '';
-		}
-		$mac = hash_hmac( 'sha256', $iv . $cipher, $key, true );
-		return self::PREFIX . 'ossl:' . base64_encode( $iv . $mac . $cipher ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- binary transport.
+		$nonce = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
+		return self::PREFIX . sodium_bin2base64( $nonce . sodium_crypto_secretbox( $plaintext, $nonce, self::key() ), SODIUM_BASE64_VARIANT_ORIGINAL );
 	}
 
 	/**
@@ -97,7 +79,7 @@ class Perdita_Crypto {
 		if ( false === $plain ) {
 			// A non-empty value we cannot read is always worth naming,
 			// whether it is one of our blobs that no longer authenticates
-			// (the salt-change case) or something that was never ours. An
+			// (the changed-key case) or something that was never ours. An
 			// empty stored value is not a failure, it is an empty setting,
 			// and decrypt_strict() returns '' for that rather than false.
 			self::record_failure( $context );
@@ -109,12 +91,11 @@ class Perdita_Crypto {
 	/**
 	 * Decrypt with an unambiguous failure signal: false when the value
 	 * cannot be read (not one of our blobs, or it fails authentication
-	 * because the wp-config salts or PERDITA_SECRET_KEY changed), and ''
-	 * only when nothing was stored in the first place.
+	 * because the key changed), and '' only when nothing was stored in the
+	 * first place.
 	 *
-	 * A changed salt is the realistic case. wp_salt() feeds the key, so
-	 * rotating salts (a host's "reset security keys" button, a migration,
-	 * a restored wp-config) makes every stored secret unreadable at once.
+	 * A changed PERDITA_SECRET_KEY is the realistic case, and it makes every
+	 * stored secret unreadable at once.
 	 * With decrypt()'s string contract alone, a caller cannot tell that
 	 * from "the owner never filled this in", so anti-spam and payment
 	 * checks silently turn themselves off.
@@ -130,36 +111,48 @@ class Perdita_Crypto {
 		if ( 0 !== strpos( $stored, self::PREFIX ) ) {
 			return false;
 		}
-		$key  = self::key();
-		$body = substr( $stored, strlen( self::PREFIX ) );
+		foreach ( self::keys() as $key ) {
+			$plain = self::open( $stored, $key );
+			if ( false !== $plain ) {
+				return $plain;
+			}
+		}
+		return false;
+	}
 
-		if ( 0 === strpos( $body, 'ossl:' ) ) {
-			$raw = base64_decode( substr( $body, 5 ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- binary transport.
-			if ( false === $raw || strlen( $raw ) < 48 ) {
+	/**
+	 * Open one value with one key.
+	 *
+	 * @param string $stored Prefixed value.
+	 * @param string $key    32 raw bytes.
+	 * @return string|false
+	 */
+	private static function open( $stored, $key ) {
+		try {
+			$raw = sodium_base642bin( substr( $stored, strlen( self::PREFIX ) ), SODIUM_BASE64_VARIANT_ORIGINAL );
+			if ( strlen( $raw ) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES ) {
 				return false;
 			}
-			$iv     = substr( $raw, 0, 16 );
-			$mac    = substr( $raw, 16, 32 );
-			$cipher = substr( $raw, 48 );
-			$calc   = hash_hmac( 'sha256', $iv . $cipher, $key, true );
-			if ( ! hash_equals( $calc, $mac ) ) {
-				return false;
-			}
-			$plain = openssl_decrypt( $cipher, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv );
-			return false === $plain ? false : $plain;
+			return sodium_crypto_secretbox_open( substr( $raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), substr( $raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), $key );
+		} catch ( Exception $e ) {
+			return false; // Not base64.
 		}
+	}
 
-		if ( ! function_exists( 'sodium_crypto_secretbox_open' ) ) {
-			return false;
+	/**
+	 * A stored value encrypted again with the current key, when an older key
+	 * wrote it. Anything else comes back unchanged.
+	 *
+	 * @param string $stored Stored value.
+	 * @return string
+	 */
+	public static function reencrypt( $stored ) {
+		$stored = (string) $stored;
+		if ( ! self::is_encrypted( $stored ) || false !== self::open( $stored, self::key() ) ) {
+			return $stored;
 		}
-		$raw = base64_decode( $body, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- binary transport.
-		if ( false === $raw || strlen( $raw ) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
-			return false;
-		}
-		$nonce  = substr( $raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
-		$cipher = substr( $raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
-		$plain  = sodium_crypto_secretbox_open( $cipher, $nonce, $key );
-		return false === $plain ? false : $plain;
+		$plain = self::decrypt_strict( $stored );
+		return is_string( $plain ) && '' !== $plain ? self::encrypt( $plain ) : $stored;
 	}
 
 	/**
@@ -234,7 +227,7 @@ class Perdita_Crypto {
 			esc_html( implode( ', ', self::$failures ) )
 		);
 		echo ' ';
-		esc_html_e( 'Perdita encrypts stored secrets with a key it derives from your wp-config.php salts. If you change those salts (or PERDITA_SECRET_KEY), Perdita can\'t read the existing values. Re-enter and save each affected secret.', 'perdita-core' );
+		esc_html_e( 'The key Perdita saved these secrets with is gone or changed. Check PERDITA_SECRET_KEY in wp-config.php if you use one. Otherwise, re-enter and save each affected secret.', 'perdita-core' );
 		echo '</p></div>';
 	}
 
@@ -250,21 +243,83 @@ class Perdita_Crypto {
 	}
 
 	/**
-	 * 32-byte key. Prefers an explicit PERDITA_SECRET_KEY constant (base64 of
-	 * 32+ bytes), else derives one from wp-config salts, which are not in the
-	 * database.
+	 * The key for every new value: PERDITA_SECRET_KEY when the site defines
+	 * one, else the site's own random key.
 	 *
 	 * @return string 32 raw bytes.
 	 */
 	private static function key() {
-		if ( defined( 'PERDITA_SECRET_KEY' ) && PERDITA_SECRET_KEY ) {
-			$raw = base64_decode( PERDITA_SECRET_KEY, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- configured key.
-			if ( false !== $raw && strlen( $raw ) >= 32 ) {
-				return substr( $raw, 0, 32 );
-			}
+		$key = self::constant_key();
+		$key = '' !== $key ? $key : self::saved_key();
+		if ( '' !== $key ) {
+			return $key;
 		}
-		// wp_salt() reads from wp-config.php constants (or a WP-managed value
-		// outside typical table backups). hash to a fixed 32 bytes.
-		return substr( hash( 'sha256', 'perdita-crypto|' . wp_salt( 'secure_auth' ), true ), 0, 32 );
+		// One request at a time creates the key. With two keys, whatever the
+		// first request encrypted could never be read again.
+		global $wpdb;
+		$network = get_main_network_id();
+		$lock    = substr( self::KEY_OPTION . $wpdb->base_prefix . DB_NAME, 0, 64 );
+		$wpdb->query( $wpdb->prepare( 'SELECT GET_LOCK( %s, 10 )', $lock ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WordPress has no lock of its own.
+		wp_cache_delete( self::KEY_OPTION, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( $network . ':' . self::KEY_OPTION, 'site-options' );
+		wp_cache_delete( $network . ':notoptions', 'site-options' );
+		if ( '' === self::saved_key() ) {
+			add_network_option( $network, self::KEY_OPTION, bin2hex( random_bytes( 32 ) ) );
+		}
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- the lock above.
+		return self::saved_key();
+	}
+
+	/**
+	 * Every key a stored value may have been written with, the current one
+	 * first.
+	 *
+	 * @return string[] Each 32 raw bytes.
+	 */
+	private static function keys() {
+		/**
+		 * Keys to try on a value the current key can't open, 32 raw bytes
+		 * each. After you change PERDITA_SECRET_KEY, return the old one here
+		 * and Perdita reads the values it wrote.
+		 *
+		 * @param string[] $keys Default none.
+		 */
+		$old  = apply_filters( 'perdita_crypto_old_keys', array() );
+		$keys = array_merge( array( self::constant_key(), self::saved_key() ), is_array( $old ) ? array_values( $old ) : array() );
+		return array_filter(
+			$keys,
+			static function ( $key ) {
+				return is_string( $key ) && SODIUM_CRYPTO_SECRETBOX_KEYBYTES === strlen( $key );
+			}
+		);
+	}
+
+	/**
+	 * PERDITA_SECRET_KEY, or ''.
+	 *
+	 * @return string 32 raw bytes, or ''.
+	 */
+	private static function constant_key() {
+		if ( ! defined( 'PERDITA_SECRET_KEY' ) || ! PERDITA_SECRET_KEY ) {
+			return '';
+		}
+		try {
+			// With or without the = signs at the end, and across lines.
+			$raw = sodium_base642bin( rtrim( (string) preg_replace( '/\s+/', '', (string) PERDITA_SECRET_KEY ), '=' ), SODIUM_BASE64_VARIANT_ORIGINAL_NO_PADDING );
+		} catch ( Exception $e ) {
+			return '';
+		}
+		return strlen( $raw ) >= 32 ? substr( $raw, 0, 32 ) : '';
+	}
+
+	/**
+	 * The random key in the options table, or '' before the first secret.
+	 *
+	 * @return string 32 raw bytes, or ''.
+	 */
+	private static function saved_key() {
+		$hex = get_network_option( get_main_network_id(), self::KEY_OPTION, '' );
+		return is_string( $hex ) && 1 === preg_match( '/^[0-9a-f]{64}$/', $hex ) ? (string) hex2bin( $hex ) : '';
 	}
 }

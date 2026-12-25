@@ -37,7 +37,7 @@ class Perdita_Switch_Source_Post_SMTP extends Perdita_Switch_SMTP_Source {
 		if ( '' === $value ) {
 			return '';
 		}
-		$plain = base64_decode( $value, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Post SMTP's stored format.
+		$plain = base64_decode( $value, true ); // Post SMTP's stored format.
 		return false === $plain ? null : $plain;
 	}
 

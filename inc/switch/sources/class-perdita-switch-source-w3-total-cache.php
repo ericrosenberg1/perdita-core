@@ -52,7 +52,7 @@ class Perdita_Switch_Source_W3_Total_Cache extends Perdita_Switch_Caching_Source
 		if ( ! is_file( $path ) || ! is_readable( $path ) || filesize( $path ) > 2000000 ) {
 			return array();
 		}
-		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local settings file, read as text and never run.
+		$raw = file_get_contents( $path ); // Local settings file, read as text and never run.
 		if ( ! is_string( $raw ) ) {
 			return array();
 		}

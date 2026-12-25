@@ -452,7 +452,7 @@ class Perdita_SEO_Variables {
 	/* ---------- shared helpers ---------- */
 
 	/**
-	 * The primary term for a post. Pro (or anything else) can pick one via
+	 * The primary term for a post. Another plugin can pick one via
 	 * the perdita_seo_primary_term filter, else it is the first term of the
 	 * category taxonomy, else the first term of the first hierarchical public
 	 * taxonomy the post type has.

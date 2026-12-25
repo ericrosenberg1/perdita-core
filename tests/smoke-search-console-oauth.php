@@ -102,9 +102,14 @@ $sco_run    = function ( array $get, $stored_state ) use ( $sco_oauth, $sco_stat
 	} else {
 		set_transient( $sco_state_key, $stored_state, MINUTE_IN_SECONDS );
 	}
-	$_GET = $get;
+	// callback() reads the query with filter_input(), which a test can't
+	// fill, so drive the method it hands the values to.
+	$complete = new ReflectionMethod( $sco_oauth, 'complete' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$complete->setAccessible( true );
+	}
 	try {
-		$sco_oauth->callback();
+		$complete->invoke( $sco_oauth, (string) ( $get['error'] ?? '' ), (string) ( $get['code'] ?? '' ), (string) ( $get['state'] ?? '' ) );
 	} catch ( RuntimeException $e ) {
 		parse_str( (string) wp_parse_url( substr( $e->getMessage(), strlen( 'perdita-smoke-redirect:' ) ), PHP_URL_QUERY ), $q );
 		return array(

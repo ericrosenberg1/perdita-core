@@ -197,7 +197,7 @@ if ( has_filter( 'perdita_seo_get_post_fields' ) ) {
 	// them" is not true on this site. Its own suite covers that path.
 	$ok( is_array( $__ms_read['structuredContent']['seo'] ?? null ), 'mcp seo: get_post returns the seo array a storing module supplies' );
 } else {
-	$ok( array() === ( $__ms_read['structuredContent']['seo'] ?? null ), 'mcp seo: get_post returns an empty seo array when nothing stores SEO fields' );
+	$ok( isset( $__ms_read['structuredContent']['id'] ) && ! array_key_exists( 'seo', $__ms_read['structuredContent'] ), 'mcp seo: get_post sends no seo key when nothing stores SEO fields' );
 }
 
 $__ms_reader = function ( $fields, $post_id ) use ( $__ms_post_id ) {

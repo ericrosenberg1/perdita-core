@@ -163,7 +163,7 @@ $wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $wsq_scratch2 ) ); // p
 // --- Security: an array in ?author raises no warning -----------------------------
 require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php';
 $wsq_prev_struct = get_option( 'permalink_structure' );
-$wsq_prev_get    = $_GET;
+$wsq_prev_vars   = $GLOBALS['wp']->query_vars;
 update_option( 'permalink_structure', '/%postname%/' );
 wp_set_current_user( 0 );
 $wsq_warnings = array();
@@ -173,14 +173,14 @@ set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_pa
 		return true;
 	}
 );
-$_GET = array( 'author' => array( '1' ) );
+$GLOBALS['wp']->query_vars = array( 'author' => array( '1' ) );
 $wsq_ret = $wsq_call( 'Perdita_Security', 'block_author_scan' );
-$_GET    = array( 'author' => array( array( '1' ), '2' ) );
+$GLOBALS['wp']->query_vars = array( 'author' => array( array( '1' ), '2' ) );
 $wsq_call( 'Perdita_Security', 'block_author_scan' );
-$_GET = array();
+$GLOBALS['wp']->query_vars = array();
 $wsq_call( 'Perdita_Security', 'block_author_scan' );
 restore_error_handler();
-$_GET = $wsq_prev_get;
+$GLOBALS['wp']->query_vars = $wsq_prev_vars;
 if ( false === $wsq_prev_struct ) {
 	delete_option( 'permalink_structure' );
 } else {

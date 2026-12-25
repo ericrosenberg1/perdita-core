@@ -19,7 +19,6 @@ echo "\n--- Switch to Perdita: Contact Form 7 and the Pro catalog (tests/smoke-s
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-catalog.php';
@@ -183,22 +182,21 @@ $ok( $pdcf_new === Perdita_Forms::cf7_target( array( 'id' => 'ffffff1', 'title' 
 $ok( 0 === Perdita_Forms::cf7_target( array( 'id' => 'abc' ), $pdcf_map ) && 0 === Perdita_Forms::cf7_target( 'junk', $pdcf_map ), 'cf7 fallback: an unknown id finds nothing' );
 $pdcf_forms = new Perdita_Forms();
 $pdcf_had   = shortcode_exists( 'contact-form-7' ) ? $GLOBALS['shortcode_tags']['contact-form-7'] : null;
+$pdcf_tag   = '[contact-form-7 id="' . $pdcf_h7 . '" title="Fixture quote"]';
 add_shortcode( 'contact-form-7', '__return_empty_string' );
-$pdcf_forms->register_cf7_fallback();
-$ok( '__return_empty_string' === $GLOBALS['shortcode_tags']['contact-form-7'], 'cf7 fallback: while Contact Form 7 owns the shortcode, Perdita leaves it alone' );
+$ok( $pdcf_tag === $pdcf_forms->replace_cf7_tags( $pdcf_tag ), 'cf7 fallback: while Contact Form 7 owns the shortcode, Perdita leaves it alone' );
 remove_shortcode( 'contact-form-7' );
-$pdcf_forms->register_cf7_fallback();
 $pdcf_tags = array();
 $pdcf_spy  = function ( $output, $tag ) use ( &$pdcf_tags ) {
 	$pdcf_tags[] = $tag;
 	return $output;
 };
 add_filter( 'do_shortcode_tag', $pdcf_spy, 10, 2 );
-$pdcf_html = do_shortcode( '<div class="wp-block-contact-form-7-contact-form-selector">[contact-form-7 id="' . $pdcf_h7 . '" title="Fixture quote"]</div>' );
+$pdcf_html = apply_filters( 'the_content', '<div class="wp-block-contact-form-7-contact-form-selector">' . $pdcf_tag . '</div>' );
 remove_filter( 'do_shortcode_tag', $pdcf_spy, 10 );
 $ok( in_array( 'perdita_form', $pdcf_tags, true ), 'cf7 fallback: the old shortcode renders through [perdita_form], so Forms Pro and spam filters see it' );
 $ok( false !== strpos( $pdcf_html, 'data-form="' . $pdcf_new . '"' ) && false !== strpos( $pdcf_html, 'name="fields[service]"' ), 'cf7 fallback: with Contact Form 7 off, its block markup renders the Perdita form' );
-remove_shortcode( 'contact-form-7' );
+$ok( ! shortcode_exists( 'contact-form-7' ), 'cf7 fallback: Perdita registers no contact-form-7 shortcode' );
 if ( $pdcf_had ) {
 	add_shortcode( 'contact-form-7', $pdcf_had );
 }

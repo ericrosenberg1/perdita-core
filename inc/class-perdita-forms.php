@@ -44,9 +44,12 @@ class Perdita_Forms {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 		add_shortcode( 'perdita_form', array( $this, 'shortcode' ) );
 		add_filter( 'perdita_cache_exclude', array( $this, 'exclude_from_cache_if_has_form' ) );
-		// Contact Form 7 registers its shortcodes on plugins_loaded, so by
-		// init we know whether it still owns them.
-		add_action( 'init', array( $this, 'register_cf7_fallback' ), 20 );
+		// Pages built with Contact Form 7 keep a working form after a Switch
+		// import. Priority 9 runs after do_blocks() and before wptexturize()
+		// and do_shortcode().
+		foreach ( array( 'the_content', 'widget_text_content', 'widget_block_content' ) as $hook ) {
+			add_filter( $hook, array( $this, 'replace_cf7_tags' ), 9 );
+		}
 
 		if ( is_admin() ) {
 			add_action( 'admin_notices', array( __CLASS__, 'proxy_ip_notice' ) );
@@ -106,7 +109,7 @@ class Perdita_Forms {
 	 * real submission (siteverify answered invalid-input-secret or
 	 * missing-input-secret). Set from the submit path, read by the admin
 	 * notice, cleared by the next good verdict or by saving the Spam
-	 * Protection screen. Forms Pro sets and clears the same flag.
+	 * Protection screen.
 	 */
 	const TURNSTILE_KEY_ERROR_OPTION = 'perdita_forms_turnstile_key_error';
 
@@ -256,18 +259,6 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * Once Contact Form 7 is off, answer its shortcodes with the Perdita
-	 * forms imported from it, so every page and block that embeds one keeps
-	 * a working form. Its block saves the same shortcode inside its markup.
-	 */
-	public function register_cf7_fallback() {
-		if ( shortcode_exists( 'contact-form-7' ) || ! self::cf7_map() ) {
-			return;
-		}
-		add_shortcode( 'contact-form-7', array( $this, 'cf7_shortcode' ) );
-	}
-
-	/**
 	 * Which imported Perdita form a [contact-form-7] tag means: its id
 	 * attribute is the form's hash (7 or more hex characters) or its post
 	 * id, and its title attribute is the fallback, the same order Contact
@@ -302,19 +293,44 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * The [contact-form-7] fallback. It renders through the [perdita_form]
-	 * shortcode, so every do_shortcode_tag filter on that tag (Forms Pro's
-	 * uploads and steps, a spam widget) runs on the old shortcode too.
+	 * Once Contact Form 7 is off, show the imported Perdita form where a page
+	 * or widget still holds a Contact Form 7 tag. Only tags for a form in
+	 * the import's own map change, only in the printed page, and the stored
+	 * content stays as it is. Perdita registers no shortcode under Contact
+	 * Form 7's name, and does nothing while another plugin owns that name.
 	 *
-	 * @param array|string $atts Attributes.
+	 * Each mapped tag becomes a [perdita_form] tag, so every filter on that
+	 * shortcode (an add-on's uploads and steps, a spam check) runs on it.
+	 *
+	 * @param string $content Content on its way to do_shortcode().
 	 * @return string
 	 */
-	public function cf7_shortcode( $atts ) {
-		$target = self::cf7_target( $atts, self::cf7_map() );
-		if ( ! $target ) {
-			return '';
+	public function replace_cf7_tags( $content ) {
+		if ( ! is_string( $content ) || false === strpos( $content, '[contact-form-7' ) || shortcode_exists( 'contact-form-7' ) ) {
+			return $content;
 		}
-		return shortcode_exists( 'perdita_form' ) ? do_shortcode( '[perdita_form id="' . (int) $target . '"]' ) : $this->shortcode( array( 'id' => $target ) );
+		$map = self::cf7_map();
+		if ( ! $map ) {
+			return $content;
+		}
+		// An excerpt is plain text, so the tag comes out of it.
+		$in_excerpt = doing_filter( 'get_the_excerpt' );
+		$replaced   = preg_replace_callback(
+			'/' . get_shortcode_regex( array( 'contact-form-7' ) ) . '/',
+			static function ( $found ) use ( $map, $in_excerpt ) {
+				// [[tag]] is how an author writes the tag out as text.
+				if ( '[' === $found[1] && ']' === $found[6] ) {
+					return $found[0];
+				}
+				$target = self::cf7_target( shortcode_parse_atts( $found[3] ), $map );
+				if ( ! $target ) {
+					return $found[0];
+				}
+				return $found[1] . ( $in_excerpt ? '' : '[perdita_form id="' . (int) $target . '"]' ) . $found[6];
+			},
+			$content
+		);
+		return null === $replaced ? $content : $replaced;
 	}
 
 	/**
@@ -398,6 +414,7 @@ class Perdita_Forms {
 				KEY form_created (form_id, created)
 			) $charset;"
 		);
+		// wporg-strip:start
 		// The entries viewer filters by form_id and orders by created, so the
 		// composite key above covers it. Drop the old single-column index a
 		// prior version created; dbDelta adds indexes but never removes them.
@@ -405,6 +422,7 @@ class Perdita_Forms {
 		if ( $has_old ) {
 			$wpdb->query( $wpdb->prepare( 'ALTER TABLE %i DROP INDEX form_id', $table ) ); // phpcs:ignore WordPress.DB
 		}
+		// wporg-strip:end
 		update_option( 'perdita_forms_db_version', self::DB_VERSION );
 	}
 
@@ -453,10 +471,7 @@ class Perdita_Forms {
 
 		$turnstile_site = $this->turnstile_site_key();
 		if ( '' !== $turnstile_site ) {
-			// Cloudflare's own script. It finds the .cf-turnstile div, solves
-			// the challenge, and injects a hidden cf-turnstile-response field
-			// that FormData submits with the rest of the form.
-			wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- third-party endpoint, versionless by design.
+			Perdita_Core::enqueue_turnstile();
 		}
 
 		$cfg             = $this->config( $id );
@@ -470,7 +485,7 @@ class Perdita_Forms {
 				<label><?php esc_html_e( 'Leave this field empty', 'perdita-core' ); ?><input type="text" name="perdita_hp" tabindex="-1" autocomplete="off" /></label>
 			</div>
 			<?php foreach ( $cfg['fields'] as $field ) : ?>
-				<?php echo $this->render_field( $field ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped within. ?>
+				<?php $this->render_field( $field ); ?>
 			<?php endforeach; ?>
 			<?php if ( '' !== $turnstile_site ) : ?>
 				<div class="cf-turnstile" data-sitekey="<?php echo esc_attr( $turnstile_site ); ?>"></div>
@@ -486,10 +501,9 @@ class Perdita_Forms {
 	}
 
 	/**
-	 * Render a single field.
+	 * Print a single field.
 	 *
 	 * @param array $f Field.
-	 * @return string
 	 */
 	private function render_field( $f ) {
 		$type  = isset( $f['type'] ) ? $f['type'] : 'text';
@@ -499,18 +513,16 @@ class Perdita_Forms {
 		$ph    = isset( $f['placeholder'] ) ? $f['placeholder'] : '';
 		$opts  = ! empty( $f['options'] ) && is_array( $f['options'] ) ? $f['options'] : array();
 		if ( '' === $name ) {
-			return '';
+			return;
 		}
 		$id    = $this->id_prefix . $name;
-		$rmark = $req ? ' <span class="perdita-form__req">*</span>' : '';
 		$rattr = $req ? ' required' : '';
 
-		ob_start();
 		echo '<p class="perdita-form__field perdita-form__field--' . esc_attr( $type ) . '">';
 		// A radio or checkbox group has no one field to point at, so its
 		// label names the group instead.
 		$group = 'radio' === $type || 'checkbox' === $type;
-		echo '<label ' . ( $group ? 'id="' . esc_attr( $id . '-label' ) . '"' : 'for="' . esc_attr( $id ) . '"' ) . '>' . esc_html( $label ) . $rmark . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped pieces, $rmark static.
+		echo '<label ' . ( $group ? 'id="' . esc_attr( $id . '-label' ) . '"' : 'for="' . esc_attr( $id ) . '"' ) . '>' . esc_html( $label ) . ( $req ? ' <span class="perdita-form__req">*</span>' : '' ) . '</label>';
 
 		if ( in_array( $type, array( 'text', 'email', 'tel', 'url', 'number', 'date' ), true ) ) {
 			printf(
@@ -519,7 +531,7 @@ class Perdita_Forms {
 				esc_attr( $id ),
 				esc_attr( $name ),
 				esc_attr( $ph ),
-				esc_attr( $rattr ) // phpcs:ignore
+				esc_attr( $rattr )
 			);
 		} elseif ( 'textarea' === $type ) {
 			printf( '<textarea id="%s" name="fields[%s]" rows="5" placeholder="%s"%s></textarea>', esc_attr( $id ), esc_attr( $name ), esc_attr( $ph ), esc_attr( $rattr ) );
@@ -540,7 +552,6 @@ class Perdita_Forms {
 			echo '</span>';
 		}
 		echo '</p>';
-		return ob_get_clean();
 	}
 
 	/* ---------- REST submit ---------- */
@@ -578,7 +589,7 @@ class Perdita_Forms {
 		if ( ! empty( $req->get_param( 'perdita_hp' ) ) ) {
 			return new WP_REST_Response( array( 'ok' => true, 'message' => $cfg['messages']['success'] ), 200 ); // Silently accept bots.
 		}
-		$nonce = $req->get_param( 'perdita_nonce' );
+		$nonce = sanitize_text_field( $req->get_param( 'perdita_nonce' ) );
 		if ( ! $nonce || ! wp_verify_nonce( $nonce, 'perdita_form_' . $id ) ) {
 			return new WP_REST_Response( array( 'ok' => false, 'message' => __( 'Your session expired. Reload and try again.', 'perdita-core' ) ), 403 );
 		}
@@ -717,7 +728,7 @@ class Perdita_Forms {
 	 * secret (invalid-input-response, timeout-or-duplicate) still blocks.
 	 *
 	 * It does NOT fail open on an unreadable secret. The secret is encrypted
-	 * with a key derived from the wp-config salts, so rotating those salts
+	 * with the site's own key (see Perdita_Crypto), so losing that key
 	 * makes it undecryptable, and decrypt()'s '' return is indistinguishable
 	 * from "the owner never configured Turnstile". That combination silently
 	 * turned anti-spam off on sites that thought it was on: the widget still
@@ -752,30 +763,11 @@ class Perdita_Forms {
 		if ( '' === $token ) {
 			return __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
-		$resp = wp_remote_post(
-			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
-			array(
-				'timeout' => 10,
-				'body'    => array(
-					'secret'   => $secret,
-					'response' => $token,
-					'remoteip' => $this->client_ip(),
-				),
-			)
-		);
-		if ( is_wp_error( $resp ) ) {
-			return ''; // Fail open on a verify-endpoint outage.
+		$data = Perdita_Core::ask_turnstile( $secret, $token, $this->client_ip() );
+		if ( null === $data ) {
+			return ''; // Fail open on an outage.
 		}
-		// A 5xx or 429 from siteverify is an outage too, and its body is an
-		// HTML error page, not a verdict. Before 2026-10-09 this fell through
-		// to "did not pass" and turned every visitor away while Cloudflare
-		// was down. A verdict always comes back as a 200 with JSON.
-		$code = (int) wp_remote_retrieve_response_code( $resp );
-		if ( 429 === $code || $code >= 500 ) {
-			return '';
-		}
-		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
-		if ( is_array( $data ) && ! empty( $data['success'] ) ) {
+		if ( ! empty( $data['success'] ) ) {
 			self::clear_turnstile_key_error();
 			return '';
 		}
@@ -798,7 +790,7 @@ class Perdita_Forms {
 
 	/**
 	 * Whether a decoded siteverify answer rejects the site's own secret
-	 * rather than the visitor's token. Public so Forms Pro reads the same
+	 * rather than the visitor's token. Public so an add-on reads the same
 	 * list of codes.
 	 *
 	 * @param mixed $data Decoded siteverify JSON.
@@ -883,7 +875,7 @@ class Perdita_Forms {
 		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
-		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.
+		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // Presence check only, the value is never read or trusted.
 	}
 
 	/**
@@ -920,7 +912,7 @@ class Perdita_Forms {
 	 * Handle the notice's dismiss link.
 	 */
 	public static function maybe_dismiss_proxy_ip_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce is verified immediately below, once we know this request is the dismissal.
+		// The nonce is verified immediately below, once we know this request is the dismissal.
 		$which = isset( $_GET['perdita_dismiss_proxy_ip_notice'] ) ? sanitize_key( wp_unslash( $_GET['perdita_dismiss_proxy_ip_notice'] ) ) : '';
 		if ( 'forms' !== $which ) {
 			return;

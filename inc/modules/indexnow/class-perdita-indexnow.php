@@ -43,7 +43,7 @@
  *
  * What it never submits: drafts, pending, private, or scheduled posts (only
  * a publish transition or a change away from publish counts), any post type
- * that is not publicly viewable, a post marked noindex by Perdita Pro, and
+ * that is not publicly viewable, a post marked noindex, and
  * nothing at all while the site discourages search engines. The
  * perdita_indexnow_should_submit filter can veto beyond that but cannot
  * re-enable a post the hard rules excluded.
@@ -86,22 +86,7 @@ class Perdita_IndexNow {
 	const MAX_URLS = 10000;
 
 	/**
-	 * Transient the retired sitemap pings used as a throttle. Kept so the
-	 * uninstaller and any code that named it still resolve.
-	 *
-	 * @deprecated 0.19.2-alpha
-	 */
-	const PING_TRANSIENT = 'perdita_indexnow_pinged';
-
-	/**
-	 * Gap the retired sitemap pings kept between calls.
-	 *
-	 * @deprecated 0.19.2-alpha
-	 */
-	const PING_THROTTLE = 10 * MINUTE_IN_SECONDS;
-
-	/**
-	 * Post meta Perdita Pro writes when a post is set to noindex.
+	 * Post meta an add-on writes when a post is set to noindex.
 	 */
 	const NOINDEX_META = '_perdita_seo_pro_noindex';
 
@@ -811,7 +796,7 @@ class Perdita_IndexNow {
 	 * @param bool  $ping Whether to ping the sitemap endpoints too.
 	 */
 	public function run_scheduled( $urls, $ping = false ) {
-		unset( $ping ); // Events queued before 0.19.2-alpha still carry it. The pings are retired.
+		unset( $ping ); // Events queued before 0.19.2 still carry it. The pings are retired.
 		if ( is_array( $urls ) && $urls ) {
 			self::submit( $urls );
 		}
@@ -924,21 +909,6 @@ class Perdita_IndexNow {
 		self::save( array( 'log' => array_merge( array_reverse( array_values( $rows ) ), $s['log'] ) ) );
 	}
 
-	/**
-	 * Retired. Google turned its sitemap ping endpoint off in 2023 (it now
-	 * answers 404 "Sitemaps ping is deprecated") and Bing's answers 410
-	 * Gone, so every call was a wasted request on publish. Search engines
-	 * read the sitemap from robots.txt, and IndexNow covers Bing and the
-	 * rest. Kept as a no-op for any code that calls it.
-	 *
-	 * @deprecated 0.19.2-alpha
-	 * @param bool $force Ignored.
-	 * @return array Always empty.
-	 */
-	public static function ping_sitemaps( $force = false ) {
-		unset( $force );
-		return array();
-	}
 
 	/**
 	 * The site's sitemap URL: core's index when core sitemaps are on, else

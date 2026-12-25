@@ -47,13 +47,21 @@ class Perdita_MCP_Admin {
 	const ACTION_REVOKE   = 'perdita_mcp_revoke_key';
 
 	/**
-	 * admin-post action for revoking one connected OAuth app (Phase 2).
+	 * admin-post action for revoking one connected OAuth app.
 	 * Nonce is per-client_id (see render_connected_apps()), so a stray
 	 * cross-site request forged against one client's revoke button can never
 	 * be replayed to revoke a different client this same admin has open in
 	 * another tab.
 	 */
 	const ACTION_REVOKE_CONNECTION = 'perdita_mcp_revoke_connection';
+
+	/**
+	 * admin-post actions for registration: the setting, and adding and
+	 * removing an app by hand. All need manage_options.
+	 */
+	const ACTION_REGISTRATION  = 'perdita_mcp_registration';
+	const ACTION_ADD_CLIENT    = 'perdita_mcp_add_client';
+	const ACTION_REMOVE_CLIENT = 'perdita_mcp_remove_client';
 
 	/**
 	 * Transient prefix used to hand the plaintext key from the generate
@@ -86,6 +94,9 @@ class Perdita_MCP_Admin {
 		add_action( 'admin_post_' . self::ACTION_GENERATE, array( $this, 'handle_generate' ) );
 		add_action( 'admin_post_' . self::ACTION_REVOKE, array( $this, 'handle_revoke' ) );
 		add_action( 'admin_post_' . self::ACTION_REVOKE_CONNECTION, array( $this, 'handle_revoke_connection' ) );
+		add_action( 'admin_post_' . self::ACTION_REGISTRATION, array( $this, 'handle_registration' ) );
+		add_action( 'admin_post_' . self::ACTION_ADD_CLIENT, array( $this, 'handle_add_client' ) );
+		add_action( 'admin_post_' . self::ACTION_REMOVE_CLIENT, array( $this, 'handle_remove_client' ) );
 		// Any logged-in user's own Profile screen, not just admins: see
 		// profile_connected_apps()'s docblock for why.
 		add_action( 'show_user_profile', array( $this, 'profile_connected_apps' ) );
@@ -138,6 +149,7 @@ class Perdita_MCP_Admin {
 		$this->render_key_status();
 		$this->render_setup_guide();
 		$this->render_connected_apps();
+		$this->render_registered_apps();
 
 		echo '</div>';
 	}
@@ -146,13 +158,11 @@ class Perdita_MCP_Admin {
 	 * Render redirect-carried success notices.
 	 */
 	private function render_notices() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status message on a redirect, no state change.
-		$msg = perdita_notice_text( 'perdita_mcp_msg' );
+		$msg = perdita_core_notice_text( 'perdita_mcp_msg' );
 		if ( '' !== $msg ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msg ) . '</p></div>';
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same as above, the failure variant.
-		$err = perdita_notice_text( 'perdita_mcp_err' );
+		$err = perdita_core_notice_text( 'perdita_mcp_err' );
 		if ( '' !== $err ) {
 			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( $err ) . '</p></div>';
 		}
@@ -382,7 +392,116 @@ class Perdita_MCP_Admin {
 		echo '</div>';
 	}
 
+	/**
+	 * The registration setting, the form that adds an app by hand, and the
+	 * list of registered apps.
+	 */
+	private function render_registered_apps() {
+		$post_to = esc_url( admin_url( 'admin-post.php' ) );
+
+		echo '<div class="card" style="max-width:760px;margin-top:24px;padding:1px 20px 16px;">';
+		echo '<h2>' . esc_html__( 'App registration', 'perdita-core' ) . '</h2>';
+
+		echo '<form method="post" action="' . esc_url( $post_to ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_REGISTRATION ) . '" />';
+		wp_nonce_field( self::ACTION_REGISTRATION );
+		echo '<p><label><input type="checkbox" name="open" value="1" ' . checked( Perdita_MCP_OAuth::registration_open(), true, false ) . ' /> ' . esc_html__( 'Let AI apps register themselves', 'perdita-core' ) . '</label></p>';
+		echo '<p class="description">' . esc_html__( 'Turn this on while you connect an app such as claude.ai or ChatGPT, or add the app by hand below. While it\'s on, anyone on the internet can register an app, and a registered app gets no access until someone signed in to this site approves it.', 'perdita-core' ) . '</p>';
+		submit_button( __( 'Save registration setting', 'perdita-core' ), 'secondary', 'submit', false );
+		echo '</form>';
+
+		echo '<h3>' . esc_html__( 'Add an app by hand', 'perdita-core' ) . '</h3>';
+		echo '<p class="description">' . esc_html__( 'Copy the redirect address from your AI app, then paste the client ID Perdita gives you into the app. The app needs no client secret.', 'perdita-core' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( $post_to ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_ADD_CLIENT ) . '" />';
+		wp_nonce_field( self::ACTION_ADD_CLIENT );
+		echo '<p><label for="perdita-mcp-client-name">' . esc_html__( 'App name', 'perdita-core' ) . '</label><br /><input type="text" id="perdita-mcp-client-name" name="client_name" class="regular-text" maxlength="100" required /></p>';
+		echo '<p><label for="perdita-mcp-redirect-uri">' . esc_html__( 'Redirect address', 'perdita-core' ) . '</label><br /><input type="url" id="perdita-mcp-redirect-uri" name="redirect_uri" class="large-text code" maxlength="2048" required /></p>';
+		submit_button( __( 'Add app', 'perdita-core' ), 'secondary', 'submit', false );
+		echo '</form>';
+
+		$clients = Perdita_MCP_OAuth::all_clients();
+		if ( $clients ) {
+			echo '<h3>' . esc_html__( 'Registered apps', 'perdita-core' ) . '</h3>';
+			echo '<div style="overflow-x:auto;"><table class="widefat striped"><thead><tr>';
+			echo '<th scope="col">' . esc_html__( 'App', 'perdita-core' ) . '</th>';
+			echo '<th scope="col">' . esc_html__( 'Client ID', 'perdita-core' ) . '</th>';
+			echo '<th scope="col"><span class="screen-reader-text">' . esc_html__( 'Actions', 'perdita-core' ) . '</span></th>';
+			echo '</tr></thead><tbody>';
+			foreach ( $clients as $client_id => $client ) {
+				$name = isset( $client['client_name'] ) ? (string) $client['client_name'] : (string) $client_id;
+				echo '<tr><td>' . esc_html( $name ) . '</td><td><code>' . esc_html( $client_id ) . '</code></td><td>';
+				echo '<form method="post" action="' . esc_url( $post_to ) . '">';
+				echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_REMOVE_CLIENT ) . '" />';
+				echo '<input type="hidden" name="client_id" value="' . esc_attr( $client_id ) . '" />';
+				wp_nonce_field( self::ACTION_REMOVE_CLIENT . '_' . $client_id );
+				/* translators: %s: the app's name. */
+				submit_button( __( 'Remove', 'perdita-core' ), 'delete small', 'submit', false, array( 'aria-label' => sprintf( __( 'Remove %s', 'perdita-core' ), $name ) ) );
+				echo '</form></td></tr>';
+			}
+			echo '</tbody></table></div>';
+		}
+		echo '</div>';
+	}
+
 	/* ---------- admin-post handlers ---------- */
+
+	/**
+	 * Go back to the settings screen with a message.
+	 *
+	 * @param string $arg     perdita_mcp_msg or perdita_mcp_err.
+	 * @param string $message Message.
+	 */
+	private function back( $arg, $message ) {
+		wp_safe_redirect( add_query_arg( $arg, rawurlencode( $message ), $this->page_url() ) );
+		exit;
+	}
+
+	/**
+	 * Save "Let AI apps register themselves".
+	 */
+	public function handle_registration() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'perdita-core' ) );
+		}
+		check_admin_referer( self::ACTION_REGISTRATION );
+		Perdita_MCP_OAuth::set_registration( ! empty( $_POST['open'] ) );
+		$this->back( 'perdita_mcp_msg', __( 'Registration setting saved.', 'perdita-core' ) );
+	}
+
+	/**
+	 * Add an app by hand.
+	 */
+	public function handle_add_client() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'perdita-core' ) );
+		}
+		check_admin_referer( self::ACTION_ADD_CLIENT );
+		$added = Perdita_MCP_OAuth::add_client_by_hand(
+			isset( $_POST['client_name'] ) ? sanitize_text_field( wp_unslash( $_POST['client_name'] ) ) : '',
+			isset( $_POST['redirect_uri'] ) ? esc_url_raw( wp_unslash( $_POST['redirect_uri'] ) ) : ''
+		);
+		if ( is_wp_error( $added ) ) {
+			$this->back( 'perdita_mcp_err', $added->get_error_message() );
+		}
+		/* translators: %s: the new OAuth client ID. */
+		$this->back( 'perdita_mcp_msg', sprintf( __( 'App added. Its client ID is %s', 'perdita-core' ), $added ) );
+	}
+
+	/**
+	 * Remove a registered app and every token it holds.
+	 */
+	public function handle_remove_client() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to do this.', 'perdita-core' ) );
+		}
+		$client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : '';
+		check_admin_referer( self::ACTION_REMOVE_CLIENT . '_' . $client_id );
+		if ( ! Perdita_MCP_OAuth::remove_client( $client_id ) ) {
+			$this->back( 'perdita_mcp_err', __( 'The site was busy saving another connection. Please try again.', 'perdita-core' ) );
+		}
+		$this->back( 'perdita_mcp_msg', __( 'App removed.', 'perdita-core' ) );
+	}
 
 	/**
 	 * Generate (or regenerate) the API key, bound to the current admin.
@@ -433,7 +552,7 @@ class Perdita_MCP_Admin {
 	}
 
 	/**
-	 * Revoke one connected OAuth app (Phase 2) for the CURRENT user. Gated on
+	 * Revoke one connected OAuth app for the CURRENT user. Gated on
 	 * being logged in, not on manage_options: a connection is created by
 	 * whichever WP user authorized it through the /authorize consent screen
 	 * (which itself only requires is_user_logged_in(), see
@@ -453,8 +572,12 @@ class Perdita_MCP_Admin {
 		}
 
 		// POST from the MCP settings screen, GET (a nonce link) from the
-		// profile screen, which cannot hold a form of its own.
-		$client_id = isset( $_POST['client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['client_id'] ) ) : ( isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- verified on the next line, the nonce action includes the client id.
+		// profile screen, which cannot hold a form of its own. The nonce
+		// action includes the client id, so it's read first.
+		$client_id = Perdita_Core::query_text( 'client_id', INPUT_POST );
+		if ( '' === $client_id ) {
+			$client_id = Perdita_Core::query_text( 'client_id', INPUT_GET );
+		}
 		check_admin_referer( self::ACTION_REVOKE_CONNECTION . '_' . $client_id );
 
 		$user_id = get_current_user_id();
@@ -543,6 +666,6 @@ class Perdita_MCP_Admin {
 			echo ' <a class="button button-small button-link-delete" style="margin-left:8px;" href="' . esc_url( $revoke_url ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( __( 'Revoke this app\'s access? It will stop working immediately.', 'perdita-core' ) ) ) . ');" aria-label="' . esc_attr( $revoke_label ) . '">' . esc_html__( 'Revoke', 'perdita-core' ) . '</a>';
 			echo '</td></tr>';
 		}
-		echo '</table>';
+		echo '</tbody></table>';
 	}
 }

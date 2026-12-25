@@ -700,8 +700,8 @@ class Perdita_SEO_Store {
 
 		// AIOSEO's global title and description are its Home Page fields.
 		// They only reach a site that lists posts on the front page. With a
-		// static front page AIOSEO uses that page's own fields, which the
-		// per-post importer in Perdita Pro carries.
+		// static front page AIOSEO uses that page's own fields, which are
+		// post meta and not global settings.
 		if ( 'page' !== get_option( 'show_on_front' ) ) {
 			$home_title = $tpl( $global['siteTitle'] ?? '' );
 			if ( null !== $home_title && '' !== $home_title ) {
@@ -855,8 +855,8 @@ class Perdita_SEO_Store {
 	 * option, and that option survives a theme switch, which is what makes
 	 * this importable after the site has moved to Perdita. Per-post Genesis
 	 * titles and descriptions (`_genesis_title`, `_genesis_description`) are
-	 * post meta and belong to the Perdita Pro importer, the same split as the
-	 * Yoast and AIOSEO importers above.
+	 * post meta and not global settings, so they stay where they are, the
+	 * same as in the Yoast and AIOSEO importers above.
 	 *
 	 * @return int Number of fields imported.
 	 */

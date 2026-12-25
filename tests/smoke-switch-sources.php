@@ -17,7 +17,6 @@ echo "\n--- Switch to Perdita: SEO, mail, analytics and security sources (tests/
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
 if ( ! class_exists( 'Perdita_SEO_Terms' ) ) {
@@ -134,7 +133,7 @@ if ( $pdss_php && function_exists( 'shell_exec' ) ) {
 		$src = array(
 			'<?php',
 			$define ? "define( 'SEOPRESS_VERSION', '9.0' );" : '',
-			'$_SERVER["HTTP_HOST"] = "localhost";',
+			'$_SERVER["HTTP_HOST"] = ' . var_export( (string) wp_parse_url( home_url(), PHP_URL_HOST ), true ) . ';', // A network finds its site by host.
 			'require ' . var_export( ABSPATH . 'wp-load.php', true ) . ';',
 			"if ( ! class_exists( 'Perdita_SEO' ) ) { require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo.php'; }",
 			"echo Perdita_SEO::other_seo_active() ? 'YES' : 'NO';",
@@ -432,11 +431,9 @@ update_option( 'wp_mail_smtp', array( 'mail' => array( 'mailer' => 'gmail' ) ) )
 $pdss_p = $pdss_plan( 'wp-mail-smtp' );
 $ok( ! isset( $pdss_p['patch']['host'] ) && (bool) $pdss_rows( $pdss_p, '', 'none' ), 'wp mail smtp: an API mailer with no SMTP twin shows as no match' );
 
-// FluentSMTP, encrypted with LOGGED_IN_KEY and LOGGED_IN_SALT.
-$pdss_fkey  = defined( 'FLUENTMAIL_ENCRYPT_KEY' ) ? FLUENTMAIL_ENCRYPT_KEY : LOGGED_IN_KEY;
-$pdss_fsalt = defined( 'FLUENTMAIL_ENCRYPT_SALT' ) ? FLUENTMAIL_ENCRYPT_SALT : LOGGED_IN_SALT;
-$pdss_iv    = random_bytes( openssl_cipher_iv_length( 'aes-256-ctr' ) );
-$pdss_fenc  = base64_encode( $pdss_iv . openssl_encrypt( 'Flu3nt-Pass-ABCD' . $pdss_fsalt, 'aes-256-ctr', $pdss_fkey, 0, $pdss_iv ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+// FluentSMTP. Its encrypted passwords stay unread: Perdita never decrypts
+// another plugin's secret.
+$pdss_fenc = base64_encode( random_bytes( 48 ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 update_option(
 	'fluentmail-settings',
 	array(
@@ -461,13 +458,14 @@ update_option(
 	)
 );
 $pdss_p = $pdss_plan( 'fluent-smtp' );
-$ok( 'Flu3nt-Pass-ABCD' === $pdss_p['patch']['password_plain'] && 'smtp.fluent.example' === $pdss_p['patch']['host'] && 'tls' === $pdss_p['patch']['encryption'], 'fluentsmtp: the default connection imports with its AES-encrypted password' );
-$ok( '••••ABCD' === $pdss_rows( $pdss_p, 'Password' )[0]['found'] && (bool) $pdss_p['notes'], 'fluentsmtp: masked, and the card mentions the other connection' );
+$ok( ! isset( $pdss_p['patch']['password_plain'] ) && (bool) $pdss_rows( $pdss_p, 'Password', 'skip' ) && 'smtp.fluent.example' === $pdss_p['patch']['host'] && 'tls' === $pdss_p['patch']['encryption'], 'fluentsmtp: the default connection imports, and an encrypted password is left for the owner to type' );
+$ok( (bool) $pdss_p['notes'], 'fluentsmtp: the card mentions the other connection' );
 $pdss_f = get_option( 'fluentmail-settings' );
-$pdss_f['connections']['second']['provider_settings']['password'] = base64_encode( str_repeat( 'z', 40 ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+$pdss_f['misc']['use_encrypt'] = 'no';
+$pdss_f['connections']['second']['provider_settings']['password'] = 'Flu3nt-Pass-ABCD';
 update_option( 'fluentmail-settings', $pdss_f );
 $pdss_p = $pdss_plan( 'fluent-smtp' );
-$ok( ! isset( $pdss_p['patch']['password_plain'] ) && (bool) $pdss_rows( $pdss_p, 'Password', 'skip' ), 'fluentsmtp: a tampered password is refused' );
+$ok( 'Flu3nt-Pass-ABCD' === $pdss_p['patch']['password_plain'] && '••••ABCD' === $pdss_rows( $pdss_p, 'Password' )[0]['found'], 'fluentsmtp: with encryption off, the password imports, masked in the preview' );
 
 // Post SMTP keeps its password base64 encoded.
 update_option(
@@ -578,7 +576,7 @@ update_option(
 	)
 );
 $pdss_p = $pdss_plan( 'fluent-smtp' );
-$ok( 'Flu3nt-Pass-ABCD' === ( $pdss_p['patch']['password_plain'] ?? '' ), 'fluentsmtp: a top-level use_encrypt decrypts the password' );
+$ok( ! isset( $pdss_p['patch']['password_plain'] ) && (bool) $pdss_rows( $pdss_p, 'Password', 'skip' ), 'fluentsmtp: a top-level use_encrypt also leaves the password for the owner' );
 $pdss_f = get_option( 'fluentmail-settings' );
 $pdss_f['connections']['only']['provider_settings']['disable_encryption'] = 'yes';
 $pdss_f['connections']['only']['provider_settings']['password']           = 'Plain-Pass-WXYZ';

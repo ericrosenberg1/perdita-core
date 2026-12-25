@@ -5,8 +5,8 @@
  * Perdita SEO store. Steps aside if a dedicated SEO plugin is active or if
  * the user turned Perdita SEO off.
  *
- * Extension contract (Perdita Pro and anything else hook these, so the names
- * and shapes are stable):
+ * Extension contract (other plugins hook these, so the names and shapes are
+ * stable):
  *
  *   perdita_seo_description( string $description, array $ctx )
  *   perdita_seo_canonical( string $url, array $ctx )
@@ -570,11 +570,10 @@ class Perdita_SEO {
 	 */
 	public static function default_robots_txt() {
 		$public   = (bool) get_option( 'blog_public' );
-		$site_url = wp_parse_url( site_url() );
-		$path     = ( ! empty( $site_url['path'] ) ) ? $site_url['path'] : '';
 		$output   = "User-agent: *\n";
-		$output  .= "Disallow: $path/wp-admin/\n";
-		$output  .= "Allow: $path/wp-admin/admin-ajax.php\n";
+		$admin    = (string) wp_parse_url( admin_url(), PHP_URL_PATH );
+		$output  .= "Disallow: $admin\n";
+		$output  .= "Allow: {$admin}admin-ajax.php\n";
 		$self     = self::instance();
 		if ( $self ) {
 			remove_filter( 'robots_txt', array( $self, 'robots_txt' ), 5 );
@@ -749,7 +748,7 @@ class Perdita_SEO {
 				}
 				printf(
 					'<meta %s="%s" content="%s" />' . "\n",
-					$attr, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- one of two literals chosen above.
+					esc_attr( $attr ),
 					esc_attr( $key ),
 					$is_url ? esc_url( $value ) : esc_attr( $value )
 				);
@@ -957,13 +956,16 @@ class Perdita_SEO {
 			return;
 		}
 
-		echo '<script type="application/ld+json">' . wp_json_encode(
-			array(
-				'@context' => 'https://schema.org',
-				'@graph'   => $graph,
+		wp_print_inline_script_tag(
+			(string) wp_json_encode(
+				array(
+					'@context' => 'https://schema.org',
+					'@graph'   => $graph,
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
 			),
-			JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-		) . "</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG neutralizes </script>.
+			array( 'type' => 'application/ld+json' )
+		);
 	}
 
 	/**

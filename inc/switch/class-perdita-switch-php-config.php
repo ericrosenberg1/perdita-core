@@ -55,7 +55,7 @@ class Perdita_Switch_PHP_Config {
 		if ( ! is_string( $path ) || ! is_file( $path ) || ! is_readable( $path ) || filesize( $path ) > self::MAX_BYTES ) {
 			return array();
 		}
-		$src = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local settings file, read as text and never run.
+		$src = file_get_contents( $path ); // Local settings file, read as text and never run.
 		return is_string( $src ) ? self::parse( $src ) : array();
 	}
 

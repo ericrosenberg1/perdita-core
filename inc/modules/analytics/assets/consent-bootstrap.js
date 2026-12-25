@@ -5,17 +5,15 @@
  * after window.perditaAnalytics = { id, model, adSignals, respectDnt }
  * (print_consent_bootstrap()).
  *
- * Opt-in (model 'opt_in'): every storage type starts denied unless the
- * visitor accepted on an earlier page. Opt-out (model 'opt_out'): analytics
- * starts granted unless the visitor opted out. In both, Google's tag
- * (gtag.js) loads, and gtag('config') runs, only while analytics is granted:
- * at page load when the state starts granted, else when the visitor accepts
- * (cfg.grant(), called by the banner, or any consent update that grants
- * analytics_storage, which covers Simple Consent Manager's banner). Until
- * then nothing goes to Google: no opt-in visitor before Accept, no stored opt
- * out, and nobody under a privacy signal. An opt out clicked after the tag
- * loaded sends a consent update to denied. In both, the visitor's state goes into
- * the consent default itself, the first command in the queue and ahead of
+ * Every storage type starts denied unless the visitor accepted on an earlier
+ * page. Google's tag (gtag.js) loads, and gtag('config') runs, only while
+ * analytics is granted: at page load with a stored Accept, else when the
+ * visitor accepts (cfg.grant(), called by the banner, or any consent update
+ * that grants analytics_storage, which covers Simple Consent Manager's
+ * banner). Until then nothing goes to Google, and nothing ever does under a
+ * privacy signal. A Decline clicked after the tag loaded sends a consent
+ * update to denied. The visitor's state goes into the consent default
+ * itself, the first command in the queue and ahead of
  * gtag('config'). config sends the page_view, and a page_view sent while
  * denied is one GA4 never reports, so no later update can fix it.
  * Global Privacy Control always keeps analytics off, and so does Do Not
@@ -43,7 +41,6 @@
 
 	var cfg = window.perditaAnalytics || {};
 	var id = cfg.id || '';
-	var optOut = 'opt_out' === cfg.model;
 	var ads = true === cfg.adSignals;
 
 	window.dataLayer = window.dataLayer || [];
@@ -90,14 +87,19 @@
 		}
 	}
 
-	var state = ! signal && ( 'granted' === choice || ( '' === choice && optOut ) ) ? 'granted' : 'denied';
+	var allowed = 'granted' === choice;
+	/* wporg-strip:start */
+	// The self-hosted build's opt-out model: no choice yet counts as yes.
+	allowed = allowed || ( '' === choice && 'opt_out' === cfg.model );
+	/* wporg-strip:end */
+	var state = ! signal && allowed ? 'granted' : 'denied';
 
 	function signals( s ) {
 		var a = ads ? s : 'denied';
 		return { analytics_storage: s, ad_storage: a, ad_user_data: a, ad_personalization: a };
 	}
 
-	// The default carries the visitor's state in both models, a stored choice
+	// The default carries the visitor's state, a stored choice
 	// included, so config below runs under it with no update in between.
 	var initial = signals( state );
 	if ( ! id ) {

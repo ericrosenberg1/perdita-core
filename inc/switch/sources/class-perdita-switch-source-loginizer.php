@@ -84,7 +84,7 @@ class Perdita_Switch_Source_Loginizer extends Perdita_Switch_Security_Source {
 		}
 		$black = self::list_rows( 'loginizer_blacklist' );
 		if ( $black ) {
-			$this->pro_row( 'blocklist', __( 'Blacklist IP', 'perdita-core' ), count( $black ) );
+			$this->unmatched_row( 'blocklist', __( 'Blacklist IP', 'perdita-core' ), count( $black ) );
 		}
 
 		$enum = self::array_option( 'loginizer_user_enum' );
@@ -97,11 +97,11 @@ class Perdita_Switch_Source_Loginizer extends Perdita_Switch_Security_Source {
 			$this->unsupported( __( 'Disable pingbacks', 'perdita-core' ), true, __( 'Perdita turns XML-RPC off completely or leaves it on.', 'perdita-core' ) );
 		}
 		if ( ! empty( $sec['login_slug'] ) ) {
-			$this->pro_row( 'login_url', __( 'Rename login page', 'perdita-core' ), $sec['login_slug'] );
+			$this->unmatched_row( 'login_url', __( 'Rename login page', 'perdita-core' ), $sec['login_slug'] );
 		}
 		$names = self::array_option( 'loginizer_username_blacklist' );
 		if ( $names ) {
-			$this->pro_row( 'usernames', __( 'Username blacklist', 'perdita-core' ), $names );
+			$this->unmatched_row( 'usernames', __( 'Username blacklist', 'perdita-core' ), $names );
 		}
 		$cap = self::array_option( 'loginizer_captcha' );
 		if ( ! empty( $cap['captcha_status'] ) && ! empty( $cap['captcha_login'] ) ) {
@@ -113,7 +113,7 @@ class Perdita_Switch_Source_Loginizer extends Perdita_Switch_Security_Source {
 		}
 		$tfa = self::array_option( 'loginizer_2fa' );
 		if ( ! empty( $tfa['2fa_app'] ) || ! empty( $tfa['2fa_email'] ) ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), true );
 		}
 		if ( (int) get_option( 'loginizer_ip_method', 0 ) > 0 ) {
 			$this->unsupported( __( 'Get the IP address from', 'perdita-core' ), (int) get_option( 'loginizer_ip_method', 0 ), __( 'Perdita reads the visitor address itself, and trusts Cloudflare\'s header only from Cloudflare\'s own addresses.', 'perdita-core' ) );

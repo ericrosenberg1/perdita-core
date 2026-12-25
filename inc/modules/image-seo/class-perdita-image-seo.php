@@ -473,35 +473,30 @@ class Perdita_Image_SEO {
 			header( 'Content-Type: application/xml; charset=UTF-8' );
 			header( 'X-Robots-Tag: noindex, follow' );
 		}
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sitemap_xml() escapes every url and title with esc_url() and esc_xml() as it builds the document.
-		echo self::sitemap_xml();
+		self::print_sitemap( self::sitemap_pages() );
 		exit;
 	}
 
 	/**
-	 * The image sitemap, from the transient when it is warm.
+	 * The pages in the image sitemap, from the transient when it is warm.
 	 *
-	 * @param bool $fresh Skip the cache.
-	 * @return string
+	 * @return array[] Each with 'url' and 'images' (url, title, caption).
 	 */
-	public static function sitemap_xml( $fresh = false ) {
-		if ( ! $fresh ) {
-			$cached = get_transient( self::SITEMAP_TRANSIENT );
-			if ( is_string( $cached ) && '' !== $cached ) {
-				return $cached;
-			}
+	public static function sitemap_pages() {
+		$pages = get_transient( self::SITEMAP_TRANSIENT );
+		if ( ! is_array( $pages ) ) {
+			$pages = self::build_sitemap();
+			set_transient( self::SITEMAP_TRANSIENT, $pages, self::SITEMAP_TTL );
 		}
-		$xml = self::build_sitemap_xml();
-		set_transient( self::SITEMAP_TRANSIENT, $xml, self::SITEMAP_TTL );
-		return $xml;
+		return $pages;
 	}
 
 	/**
-	 * Build the sitemap document.
+	 * Find the pages for the image sitemap.
 	 *
-	 * @return string
+	 * @return array[] See sitemap_pages().
 	 */
-	public static function build_sitemap_xml() {
+	public static function build_sitemap() {
 		$types = array_values( array_diff( array_keys( (array) get_post_types( array( 'public' => true ), 'names' ) ), array( 'attachment' ) ) );
 
 		$query = new WP_Query(
@@ -518,45 +513,42 @@ class Perdita_Image_SEO {
 			)
 		);
 
-		$out  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
-		$out .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
-
+		$pages = array();
 		foreach ( $query->posts as $post ) {
-			if ( 'attachment' === $post->post_type ) {
-				continue;
+			$images = 'attachment' === $post->post_type ? array() : self::images_for_post( $post );
+			if ( $images ) {
+				$pages[] = array(
+					'url'    => (string) get_permalink( $post ),
+					'images' => $images,
+				);
 			}
-			$images = self::images_for_post( $post );
-			if ( empty( $images ) ) {
-				continue;
-			}
-			$out .= "\t<url>\n\t\t<loc>" . esc_url( (string) get_permalink( $post ) ) . "</loc>\n";
-			foreach ( $images as $image ) {
-				$out .= "\t\t<image:image>\n\t\t\t<image:loc>" . esc_url( $image['url'] ) . "</image:loc>\n";
-				if ( '' !== $image['title'] ) {
-					$out .= "\t\t\t<image:title>" . self::xml( $image['title'] ) . "</image:title>\n";
-				}
-				if ( '' !== $image['caption'] ) {
-					$out .= "\t\t\t<image:caption>" . self::xml( $image['caption'] ) . "</image:caption>\n";
-				}
-				$out .= "\t\t</image:image>\n";
-			}
-			$out .= "\t</url>\n";
 		}
-
-		$out .= '</urlset>';
-		return $out;
+		return $pages;
 	}
 
 	/**
-	 * Escape a string for an XML text node. esc_xml() landed in WP 5.5 and
-	 * the floor here is 6.4, so it is always there. The wrapper exists so
-	 * every text node in the document goes through one place.
+	 * Print the sitemap document. Every address and text is escaped here.
 	 *
-	 * @param string $text Text.
-	 * @return string
+	 * @param array[] $pages See sitemap_pages().
 	 */
-	private static function xml( $text ) {
-		return esc_xml( (string) $text );
+	public static function print_sitemap( array $pages ) {
+		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+		echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
+		foreach ( $pages as $page ) {
+			echo "\t<url>\n\t\t<loc>" . esc_url( $page['url'] ) . "</loc>\n";
+			foreach ( $page['images'] as $image ) {
+				echo "\t\t<image:image>\n\t\t\t<image:loc>" . esc_url( $image['url'] ) . "</image:loc>\n";
+				if ( '' !== $image['title'] ) {
+					echo "\t\t\t<image:title>" . esc_xml( $image['title'] ) . "</image:title>\n";
+				}
+				if ( '' !== $image['caption'] ) {
+					echo "\t\t\t<image:caption>" . esc_xml( $image['caption'] ) . "</image:caption>\n";
+				}
+				echo "\t\t</image:image>\n";
+			}
+			echo "\t</url>\n";
+		}
+		echo '</urlset>';
 	}
 
 	/**

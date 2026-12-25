@@ -1,6 +1,6 @@
 <?php
 /**
- * Subscriptions module: a slim, real double opt-in email subscription system.
+ * Subscriptions module: a small double opt-in email subscription system.
  *
  * A visitor submits an email through the [perdita_subscribe] shortcode, gets a
  * confirmation email with a one-click link, and once confirmed is notified by
@@ -368,7 +368,7 @@ class Perdita_Subscriptions {
 			return $generic_ok;
 		}
 
-		$nonce = $req->get_param( 'perdita_subscribe_nonce' );
+		$nonce = sanitize_text_field( $req->get_param( 'perdita_subscribe_nonce' ) );
 		if ( ! $nonce || ! wp_verify_nonce( $nonce, self::NONCE_ACTION ) ) {
 			return new WP_REST_Response(
 				array(
@@ -414,8 +414,7 @@ class Perdita_Subscriptions {
 	 */
 	private function process_signup( $email ) {
 		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE email = %s', $table, $email ) ); // phpcs:ignore WordPress.DB
+		$row = self::subscriber_by( 'email', $email );
 
 		if ( $row && 'confirmed' === $row->status ) {
 			// Already subscribed. No email, and the caller can't tell this
@@ -437,20 +436,17 @@ class Perdita_Subscriptions {
 			// Resend for a still-pending row, or re-subscribe after
 			// unsubscribing. Either way: fresh token, fresh timestamp, back
 			// to pending.
-			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$table,
+			self::update_subscriber(
+				$row->id,
 				array(
 					'status'        => 'pending',
 					'confirm_token' => $token,
 					'last_sent'     => $now,
-				),
-				array( 'id' => $row->id ),
-				array( '%s', '%s', '%s' ),
-				array( '%d' )
+				)
 			);
 		} else {
-			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$table,
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- this module's own table.
+				self::table(),
 				array(
 					'email'         => $email,
 					'status'        => 'pending',
@@ -587,7 +583,7 @@ class Perdita_Subscriptions {
 		if ( '' !== Perdita_Client_IP::from_cloudflare() || '' !== Perdita_Client_IP::from_proxy() ) {
 			return false;
 		}
-		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only, the value is never read or trusted.
+		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // Presence check only, the value is never read or trusted.
 	}
 
 	/**
@@ -623,7 +619,7 @@ class Perdita_Subscriptions {
 	 * Handle the notice's dismiss link.
 	 */
 	public static function maybe_dismiss_proxy_ip_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce is verified immediately below, once we know this request is the dismissal.
+		// The nonce is verified immediately below, once we know this request is the dismissal.
 		$which = isset( $_GET['perdita_dismiss_proxy_ip_notice'] ) ? sanitize_key( wp_unslash( $_GET['perdita_dismiss_proxy_ip_notice'] ) ) : '';
 		if ( 'subscriptions' !== $which ) {
 			return;
@@ -691,11 +687,20 @@ class Perdita_Subscriptions {
 	 * the secret itself, delivered only to the subscriber's inbox.
 	 */
 	public function maybe_handle_confirm() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the token itself is the authenticator, see class docblock.
-		if ( empty( $_GET['perdita_subscribe_confirm'] ) ) {
-			return;
+		// A link from the confirmation email, where the random token is the check.
+		$token = Perdita_Core::query_text( 'perdita_subscribe_confirm' );
+		if ( '' !== $token ) {
+			$this->confirm( $token );
 		}
-		$token = sanitize_text_field( wp_unslash( $_GET['perdita_subscribe_confirm'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link from the confirmation email, where the random token is the check.
+	}
+
+	/**
+	 * Confirm the subscriber who holds this token, or stop with a 404.
+	 *
+	 * @param string $token Token from the link.
+	 */
+	private function confirm( $token ) {
+		$token = sanitize_text_field( $token );
 
 		// An empty token must never reach the lookup. The column defaults to
 		// '' and every already-confirmed row is left holding '' (see the
@@ -709,10 +714,7 @@ class Perdita_Subscriptions {
 			);
 		}
 
-		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE confirm_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
-
+		$row = self::subscriber_by( 'confirm_token', $token );
 		if ( ! $row ) {
 			wp_die(
 				esc_html__( 'This confirmation link is invalid, or someone already used the link.', 'perdita-core' ),
@@ -722,8 +724,8 @@ class Perdita_Subscriptions {
 		}
 
 		$unsub_token = ! empty( $row->unsubscribe_token ) ? $row->unsubscribe_token : $this->generate_token();
-		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$table,
+		self::update_subscriber(
+			$row->id,
 			array(
 				'status'            => 'confirmed',
 				'confirmed_at'      => current_time( 'mysql' ),
@@ -734,10 +736,7 @@ class Perdita_Subscriptions {
 				// life of the subscription and could flip an unsubscribed
 				// address back to confirmed.
 				'confirm_token'     => '',
-			),
-			array( 'id' => $row->id ),
-			array( '%s', '%s', '%s', '%s' ),
-			array( '%d' )
+			)
 		);
 
 		$home = esc_url( home_url( '/' ) );
@@ -750,6 +749,30 @@ class Perdita_Subscriptions {
 			esc_html__( 'Subscription confirmed', 'perdita-core' ),
 			array( 'response' => 200 )
 		);
+	}
+
+	/**
+	 * Look up one subscriber. Read from the table every time, since a sign-up
+	 * or a spent token a moment ago changes the answer.
+	 *
+	 * @param string $column email, confirm_token, or unsubscribe_token.
+	 * @param string $value  Value to match.
+	 * @return object|null Row, or null when nothing matches.
+	 */
+	private static function subscriber_by( $column, $value ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE %i = %s', self::table(), $column, $value ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- this module's own table.
+	}
+
+	/**
+	 * Change one subscriber.
+	 *
+	 * @param int      $id   Subscriber id.
+	 * @param string[] $data Column => text.
+	 */
+	private static function update_subscriber( $id, array $data ) {
+		global $wpdb;
+		$wpdb->update( self::table(), $data, array( 'id' => (int) $id ), '%s', '%d' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- this module's own table.
 	}
 
 	/**
@@ -766,13 +789,7 @@ class Perdita_Subscriptions {
 	 */
 	private function subscriber_by_unsubscribe_token( $token ) {
 		$token = (string) $token;
-		if ( '' === $token ) {
-			return null;
-		}
-		global $wpdb;
-		$table = self::table();
-		$row   = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE unsubscribe_token = %s', $table, $token ) ); // phpcs:ignore WordPress.DB
-		return $row ? $row : null;
+		return '' === $token ? null : self::subscriber_by( 'unsubscribe_token', $token );
 	}
 
 	/**
@@ -784,22 +801,14 @@ class Perdita_Subscriptions {
 		if ( 'unsubscribed' === $row->status ) {
 			return;
 		}
-		global $wpdb;
-		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			self::table(),
-			array( 'status' => 'unsubscribed' ),
-			array( 'id' => $row->id ),
-			array( '%s' ),
-			array( '%d' )
-		);
+		self::update_subscriber( $row->id, array( 'status' => 'unsubscribed' ) );
 	}
 
 	/**
 	 * Handle ?perdita_unsubscribe=TOKEN.
 	 *
-	 * Deliberately requires NO login and NO nonce: the unsubscribe token is
-	 * itself the authenticator, and it only ever exists inside mail sent to
-	 * that address. It does, however, require a POST. A bare GET that
+	 * Needs no login: the unsubscribe token only ever exists inside mail sent
+	 * to that address. A change takes a POST with the token and a nonce. A bare GET that
 	 * changes state gets triggered by everything that touches a link without
 	 * a human deciding to: mail-security link scanners, inbox previews,
 	 * prefetchers, corporate proxies. Those quietly unsubscribed people who
@@ -812,10 +821,14 @@ class Perdita_Subscriptions {
 	 * confirmation instead of an error.
 	 */
 	public function maybe_handle_unsubscribe() {
-		// phpcs:disable WordPress.Security.NonceVerification -- token-authenticated unsubscribe, see docblock.
+		$nonce  = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
 		$posted = isset( $_POST['perdita_unsubscribe'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unsubscribe'] ) ) : '';
 		$asked  = isset( $_GET['perdita_unsubscribe'] ) ? sanitize_text_field( wp_unslash( $_GET['perdita_unsubscribe'] ) ) : '';
-		// phpcs:enable
+		if ( '' !== $posted && ! wp_verify_nonce( $nonce, 'perdita_unsubscribe' ) ) {
+			// An old or missing nonce gets the confirm page again.
+			$asked  = $posted;
+			$posted = '';
+		}
 
 		$token = '' !== $posted ? $posted : $asked;
 		if ( '' === $token ) {
@@ -854,13 +867,30 @@ class Perdita_Subscriptions {
 		nocache_headers();
 
 		$form = '<form method="post" action="' . esc_url( home_url( '/' ) ) . '">'
+			. '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( 'perdita_unsubscribe' ) ) . '" />'
 			. '<input type="hidden" name="perdita_unsubscribe" value="' . esc_attr( $token ) . '" />'
 			. '<p><button type="submit">' . esc_html__( 'Yes, unsubscribe me', 'perdita-core' ) . '</button></p>'
 			. '</form>'
 			. '<p><a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'No, keep my subscription', 'perdita-core' ) . '</a></p>';
 
 		wp_die(
-			'<p>' . esc_html__( 'Confirm that you want to stop receiving emails from this list.', 'perdita-core' ) . '</p>' . $form, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- assembled from escaped parts just above.
+			wp_kses(
+				'<p>' . esc_html__( 'Confirm that you want to stop receiving emails from this list.', 'perdita-core' ) . '</p>' . $form,
+				array(
+					'p'      => array(),
+					'a'      => array( 'href' => true ),
+					'button' => array( 'type' => true ),
+					'form'   => array(
+						'method' => true,
+						'action' => true,
+					),
+					'input'  => array(
+						'type'  => true,
+						'name'  => true,
+						'value' => true,
+					),
+				)
+			),
 			esc_html__( 'Unsubscribe', 'perdita-core' ),
 			array( 'response' => 200 )
 		);
@@ -980,14 +1010,8 @@ class Perdita_Subscriptions {
 			return array();
 		}
 
-		if ( $exclude_ids ) {
-			$placeholders = implode( ',', array_fill( 0, count( $exclude_ids ), '%d' ) );
-			$sql          = "SELECT * FROM %i WHERE status = 'confirmed' AND id NOT IN ($placeholders) ORDER BY id ASC LIMIT %d";
-			$args         = array_merge( array( $table ), $exclude_ids, array( $limit ) );
-			return $wpdb->get_results( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB
-		}
-
-		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'confirmed' ORDER BY id ASC LIMIT %d", $table, $limit ) ); // phpcs:ignore WordPress.DB
+		// An empty list matches no row, so one literal query covers both cases.
+		return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'confirmed' AND NOT FIND_IN_SET( id, %s ) ORDER BY id ASC LIMIT %d", $table, implode( ',', array_map( 'intval', $exclude_ids ) ), $limit ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**

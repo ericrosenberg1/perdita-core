@@ -55,6 +55,7 @@ final class Perdita_Core {
 	const CRON_HOOKS = array(
 		'perdita_backups_run',            // Perdita_Backups::CRON_HOOK.
 		'perdita_subscriptions_send_batch', // Perdita_Subscriptions::CRON_HOOK.
+		'perdita_indexnow_submit',        // Perdita_IndexNow::CRON_HOOK, booked with arguments.
 		'perdita_switch_batch',           // Perdita_Switch::CRON.
 	);
 
@@ -77,7 +78,7 @@ final class Perdita_Core {
 	 *
 	 * This is the STORE, not the front-end renderer, matching what the
 	 * theme's perdita()->seo was: the seo module's boot closure builds
-	 * Perdita_SEO from it, and both this plugin's modules and Perdita Pro
+	 * Perdita_SEO from it, and both this plugin's modules and its add-on
 	 * call $core->seo->get() / ->image_url(), which are store methods.
 	 *
 	 * @var Perdita_SEO_Store
@@ -118,8 +119,8 @@ final class Perdita_Core {
 
 	/**
 	 * The theme's AI provider router (perdita()->ai). Read by the MCP module
-	 * for its status tool and by Perdita_Section. Null when the theme is its
-	 * wordpress.org build, which carries no AI.
+	 * for its status tool and by Perdita_Section. Null when the theme has
+	 * no AI router.
 	 *
 	 * @var Perdita_AI|null
 	 */
@@ -199,6 +200,7 @@ final class Perdita_Core {
 		return (bool) did_action( 'perdita_core_booted' );
 	}
 
+	// wporg-strip:start
 	/**
 	 * A test's override for is_directory_build(), or null for none.
 	 *
@@ -207,28 +209,17 @@ final class Perdita_Core {
 	private static $directory_build_override = null;
 
 	/**
-	 * Whether this is the wordpress.org directory build. The build decides
-	 * it: the self-hosted source sets the answer to false between strip
-	 * markers, and bin/build-release.sh --wporg deletes that region, which
-	 * leaves true. No file on disk changes the answer, so an owner who
-	 * deletes the self-hosted updater to stop the update check keeps the
-	 * self-hosted behavior.
-	 *
-	 * Code that behaves differently in the directory build branches on this,
-	 * and only the self-hosted branch sits between strip markers, so the
-	 * source suite can run the directory branch too.
+	 * Whether to behave as the wordpress.org directory build: always false
+	 * here, unless a test forces the answer. bin/build-release.sh --wporg
+	 * deletes this method and every call to it, so the directory zip holds
+	 * one behavior and no build check. Write a self-hosted branch as an
+	 * early return (or an override) between strip markers, with the
+	 * directory code after the markers, so the source suite can run both.
 	 *
 	 * @return bool
 	 */
 	public static function is_directory_build() {
-		if ( null !== self::$directory_build_override ) {
-			return self::$directory_build_override;
-		}
-		$directory = true;
-		// wporg-strip:start
-		$directory = false;
-		// wporg-strip:end
-		return $directory;
+		return null !== self::$directory_build_override && self::$directory_build_override;
 	}
 
 	/**
@@ -239,6 +230,39 @@ final class Perdita_Core {
 	 */
 	public static function force_directory_build( $flag ) {
 		self::$directory_build_override = null === $flag ? null : (bool) $flag;
+	}
+	// wporg-strip:end
+
+	/**
+	 * Option with this site's own random secret. The _token suffix keeps
+	 * the page cache from purging when it's written.
+	 */
+	const SECRET_OPTION = 'perdita_core_secret_token';
+
+	/**
+	 * A random secret of this site's own, made on first use. For file names
+	 * nobody should guess and for short-lived links, so none of them needs
+	 * one of WordPress's own secrets.
+	 *
+	 * @return string 64 hex characters.
+	 */
+	public static function secret() {
+		$secret = get_option( self::SECRET_OPTION, '' );
+		if ( is_string( $secret ) && preg_match( '/^[0-9a-f]{64}\z/', $secret ) ) {
+			return $secret;
+		}
+		$secret = bin2hex( random_bytes( 32 ) );
+		if ( ! add_option( self::SECRET_OPTION, $secret, '', true ) ) {
+			// Another request made one first, or a damaged value is in the way.
+			wp_cache_delete( self::SECRET_OPTION, 'options' );
+			wp_cache_delete( 'alloptions', 'options' );
+			$stored = get_option( self::SECRET_OPTION, '' );
+			if ( is_string( $stored ) && preg_match( '/^[0-9a-f]{64}\z/', $stored ) ) {
+				return $stored;
+			}
+			update_option( self::SECRET_OPTION, $secret, true );
+		}
+		return $secret;
 	}
 
 	/**
@@ -277,15 +301,22 @@ final class Perdita_Core {
 		if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
 			return '';
 		}
-		$uri = esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
-		return wp_unslash( $_SERVER['REQUEST_URI'] ) === $uri ? $uri : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with the sanitized copy, never used.
+		return (string) filter_var(
+			wp_unslash( $_SERVER['REQUEST_URI'] ),
+			FILTER_CALLBACK,
+			array(
+				'options' => static function ( $uri ) {
+					$clean = esc_url_raw( $uri );
+					return $clean === $uri ? $clean : '';
+				},
+			)
+		);
 	}
 
 	/**
-	 * Whether a notice limited to a few screens may print on this one. The
-	 * self-hosted build prints its notices everywhere it always has. The
-	 * directory build keeps them to the Dashboard, the Plugins screen, and
-	 * the screens whose id holds one of $ours.
+	 * Whether a notice limited to a few screens may print on this one: the
+	 * Dashboard, the Plugins screen, and the screens whose id holds one of
+	 * $ours.
 	 *
 	 * @param string[] $ours Screen id fragments where the notice matters.
 	 * @return bool
@@ -313,14 +344,14 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * The theme has to be 0.17.0-alpha or newer, the first version that no
+	 * The theme has to be 0.17.0 or newer, the first version that no
 	 * longer declares Perdita_Modules, Perdita_SEO_Store, Perdita_Shortcodes
 	 * and Perdita_Section itself. Booting this plugin against an older theme
 	 * would redeclare those classes and fatal on every request, so a site
 	 * that activates the plugin first (the safe upgrade order) stays inert
 	 * until the theme is updated, and then boots on the next request.
 	 */
-	const MIN_THEME = '0.17.0-alpha';
+	const MIN_THEME = '0.17.0';
 
 	/**
 	 * Why the plugin cannot boot right now, or 'ok'.
@@ -331,14 +362,15 @@ final class Perdita_Core {
 		if ( ! function_exists( 'perdita' ) || ! class_exists( 'Perdita_Settings' ) || 'perdita' !== wp_get_theme()->get_template() ) {
 			return 'missing';
 		}
-		if ( ! defined( 'PERDITA_VERSION' ) || version_compare( PERDITA_VERSION, self::MIN_THEME, '<' ) ) {
+		if ( ! defined( 'PERDITA_VERSION' ) || version_compare( self::release_number( PERDITA_VERSION ), self::MIN_THEME, '<' ) ) {
 			return 'old';
 		}
 		return 'ok';
 	}
 
 	/**
-	 * Every installed Perdita piece and its version, keyed theme|core|pro.
+	 * Every installed Perdita piece and its version: theme, core, and one per
+	 * companion plugin.
 	 * A piece that is not installed is simply absent.
 	 *
 	 * @return array slug => version
@@ -349,10 +381,176 @@ final class Perdita_Core {
 			$v['theme'] = (string) PERDITA_VERSION;
 		}
 		$v['core'] = (string) PERDITA_CORE_VERSION;
-		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
-			$v['pro'] = (string) PERDITA_PRO_VERSION;
+		return $v + wp_list_pluck( self::companions(), 'version' );
+	}
+
+	/**
+	 * Plugins that work beside this one and share its version number. Each
+	 * one names itself through the filter.
+	 *
+	 * @return array[] slug => array( 'version', 'name', 'file' ), all text.
+	 */
+	public static function companions() {
+		/**
+		 * Add a plugin that shares Perdita Core's version number.
+		 *
+		 * @param array[] $companions slug => array( 'version' => '1.2.3',
+		 *                            'name' => plugin name, 'file' => plugin
+		 *                            basename ).
+		 */
+		$all = apply_filters( 'perdita_companion_plugins', array() );
+		// wporg-strip:start
+		// A Perdita Pro from before the filter names itself with constants.
+		if ( defined( 'PERDITA_PRO_VERSION' ) && defined( 'PERDITA_PRO_FILE' ) && is_array( $all ) && ! isset( $all['pro'] ) ) {
+			$all['pro'] = array(
+				'version' => (string) PERDITA_PRO_VERSION,
+				'name'    => 'Perdita Pro',
+				'file'    => plugin_basename( PERDITA_PRO_FILE ),
+			);
 		}
-		return $v;
+		// wporg-strip:end
+		$out = array();
+		foreach ( is_array( $all ) ? $all : array() as $slug => $one ) {
+			if ( is_string( $slug ) && ! in_array( $slug, array( 'theme', 'core' ), true ) && isset( $one['version'], $one['name'], $one['file'] ) ) {
+				$out[ $slug ] = array_map( 'strval', $one );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * One value from the address, or from a posted form, as plain text. For
+	 * links and callbacks where a signed token or a stored state is the check.
+	 *
+	 * @param string $name   Field name.
+	 * @param int    $source INPUT_GET or INPUT_POST.
+	 * @return string Sanitized, or '' when it's missing or an array.
+	 */
+	public static function query_text( $name, $source = INPUT_GET ) {
+		return (string) filter_input(
+			$source,
+			$name,
+			FILTER_CALLBACK,
+			array(
+				'options' => 'sanitize_text_field',
+				'flags'   => FILTER_REQUIRE_SCALAR,
+			)
+		);
+	}
+
+	/**
+	 * Load Cloudflare Turnstile's script, for the contact forms and the login
+	 * screens. The script finds the .cf-turnstile element and adds the visitor's
+	 * token to the form. Cloudflare asks sites to load the file from this
+	 * address and keep no copy, so there is no version to name.
+	 */
+	public static function enqueue_turnstile() {
+		wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- a service the owner turns on with their own keys, named in readme.txt.
+	}
+
+	/**
+	 * Ask Cloudflare about one visitor's Turnstile token.
+	 *
+	 * @param string $secret The site's secret key.
+	 * @param string $token  Token from the form.
+	 * @param string $ip     Visitor's address.
+	 * @return array|null Cloudflare's answer, or null on an outage. A 429 or a
+	 *                    5xx is an outage. A verdict always comes back as a
+	 *                    200 with JSON.
+	 */
+	public static function ask_turnstile( $secret, $token, $ip ) {
+		$resp = wp_remote_post(
+			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side token check. No file loads from here.
+			array(
+				'timeout' => 10,
+				'body'    => array(
+					'secret'   => $secret,
+					'response' => $token,
+					'remoteip' => $ip,
+				),
+			)
+		);
+		$code = (int) wp_remote_retrieve_response_code( $resp );
+		if ( is_wp_error( $resp ) || 429 === $code || $code >= 500 ) {
+			return null;
+		}
+		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
+		return is_array( $data ) ? $data : array();
+	}
+
+	/**
+	 * Take a lock, a row in the options table. One INSERT IGNORE against the
+	 * table's unique name key picks the winner in the database, the way
+	 * WP_Upgrader::create_lock() does. add_option() checks first and writes
+	 * second, so two requests could both pass, and no cache may answer here.
+	 *
+	 * @param string $name  Option name of the lock.
+	 * @param int    $stale Seconds after which a lock a dead request left
+	 *                      behind is taken over.
+	 * @return bool Whether this request has the lock.
+	 */
+	public static function take_lock( $name, $stale ) {
+		global $wpdb;
+		for ( $try = 0; $try < 2; $try++ ) {
+			$now = time();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the insert is the lock.
+			if ( $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)', $wpdb->options, $name, (string) $now, 'off' ) ) ) {
+				return true;
+			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a cached age could be another request's old lock.
+			$since = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $name ) );
+			if ( $since <= 0 || $now - $since <= $stale ) {
+				return false;
+			}
+			// Only that exact old row goes, so a lock another request took
+			// between the two queries stays.
+			self::drop_lock( $name, $since );
+		}
+		return false;
+	}
+
+	/**
+	 * Delete a lock row. delete_option() would run the "option deleted"
+	 * hooks other code watches, and a lock changes no setting.
+	 *
+	 * @param string $name  Option name of the lock.
+	 * @param int    $since Delete the row only when it was taken at this
+	 *                      time. 0 deletes the row whatever its age.
+	 */
+	public static function drop_lock( $name, $since = 0 ) {
+		global $wpdb;
+		$row = array( 'option_name' => $name );
+		if ( $since > 0 ) {
+			$row['option_value'] = (string) $since;
+		}
+		$wpdb->delete( $wpdb->options, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- see above.
+		wp_cache_delete( $name, 'options' );
+	}
+
+	/**
+	 * Whether a request to this site's own address checks the TLS certificate.
+	 * WordPress asks the same filter for its own loopback requests. The
+	 * default is false, since many hosts can't verify their own certificate
+	 * from the server itself. A site that can sets the filter to true.
+	 *
+	 * @return bool
+	 */
+	public static function loopback_ssl_verify() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter for loopback requests.
+		return (bool) apply_filters( 'https_local_ssl_verify', false );
+	}
+
+	/**
+	 * A version without its pre-release label, for comparisons between the
+	 * theme, this plugin, and Perdita Pro. We drop the label because in
+	 * version_compare() a labelled version is below the plain one, though
+	 * both are the same release.
+	 *
+	 * @param string $version Such as "1.2.3" with or without a label.
+	 * @return string X.Y.Z.
+	 */
+	public static function release_number( $version ) {
+		return (string) preg_replace( '/-(?:alpha|beta|rc)(?:[.-]?\d+)*$/i', '', trim( (string) $version ) );
 	}
 
 	/**
@@ -363,8 +561,9 @@ final class Perdita_Core {
 	 * do not all agree, and an empty array when they do, or when only one
 	 * piece is installed, which cannot disagree with anything.
 	 *
-	 * Agreement is version_compare() equality: "0.18.0-alpha" and
-	 * "0.18.0" are different builds, not the same version.
+	 * Agreement is version_compare() equality of the release numbers, so a
+	 * pre-release label alone is no drift: we ship the wordpress.org
+	 * copy of one piece as X.Y.Z beside a labelled sibling.
 	 *
 	 * A piece named by the perdita_version_drift_exempt filter stays out of
 	 * the comparison. A piece that stopped taking updates names itself here when it
@@ -378,7 +577,7 @@ final class Perdita_Core {
 		/**
 		 * Pieces to leave out of the lock-step comparison.
 		 *
-		 * @param string[] $exempt Slugs to skip: theme, core, or pro.
+		 * @param string[] $exempt Slugs to skip: theme, core, or a companion's.
 		 * @param array    $v      slug => version for every installed piece.
 		 */
 		foreach ( (array) apply_filters( 'perdita_version_drift_exempt', array(), $v ) as $slug ) {
@@ -389,9 +588,9 @@ final class Perdita_Core {
 		if ( count( $v ) < 2 ) {
 			return array();
 		}
-		$first = (string) reset( $v );
+		$first = self::release_number( reset( $v ) );
 		foreach ( $v as $version ) {
-			if ( 0 !== version_compare( (string) $version, $first ) ) {
+			if ( 0 !== version_compare( self::release_number( $version ), $first ) ) {
 				return $v;
 			}
 		}
@@ -404,6 +603,33 @@ final class Perdita_Core {
 	private function __construct() {
 		$this->includes();
 		$this->init();
+	}
+
+	/**
+	 * A folder for this plugin's own files: uploads/perdita-core/<name>/.
+	 * Every file the plugin writes goes under that one folder, wherever the
+	 * site keeps its uploads. On multisite each site has its own.
+	 *
+	 * @param string $name Subfolder, such as 'backups'. '' for the folder itself.
+	 * @return string Absolute path with a trailing slash. Nothing is created.
+	 */
+	public static function data_dir( $name = '' ) {
+		$uploads = wp_upload_dir( null, false );
+		$dir     = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) . 'perdita-core/';
+		return '' === $name ? $dir : $dir . trim( (string) $name, '/' ) . '/';
+	}
+
+	/**
+	 * The public address of data_dir(), to check whether a server hands out
+	 * the files in it.
+	 *
+	 * @param string $name Subfolder.
+	 * @return string URL with a trailing slash.
+	 */
+	public static function data_url( $name = '' ) {
+		$uploads = wp_upload_dir( null, false );
+		$url     = trailingslashit( (string) $uploads['baseurl'] ) . 'perdita-core/';
+		return '' === $name ? $url : $url . trim( (string) $name, '/' ) . '/';
 	}
 
 	/* ---------------------------------------------------------------------
@@ -468,24 +694,74 @@ final class Perdita_Core {
 		}
 		$state['modules'][ $id ] = (bool) $enabled;
 		$saved                   = self::save_state( $state );
-		if ( 'caching' === $id && ! $enabled ) {
-			self::remove_cache_dropin();
-		}
+		$enabled ? self::restore_server_rules( $id ) : self::shut_down_module( $id );
+		/**
+		 * Fires after a module goes on or off.
+		 *
+		 * @param string $id      Module id.
+		 * @param bool   $enabled Whether the module is on now.
+		 */
+		do_action( 'perdita_core_module_state', $id, (bool) $enabled );
 		return $saved;
 	}
 
 	/**
-	 * Take out the page cache's early-serve drop-in, if it's Perdita's. Runs
-	 * when the caching module or this plugin goes off, because a drop-in
-	 * left behind keeps serving pages that nothing purges any more.
+	 * The two modules that write server rules, loaded on demand: this runs
+	 * from a module toggle and from the plugin's own (de)activation, where
+	 * the module may not be loaded.
+	 *
+	 * @param string $id Module id.
+	 * @return bool Whether the module's class is there.
 	 */
-	public static function remove_cache_dropin() {
-		$file = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $file ) ) {
-			require_once $file;
+	private static function load_server_module( $id ) {
+		if ( 'caching' === $id ) {
+			require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
+		} elseif ( 'security' === $id ) {
+			require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php';
+		} else {
+			return false;
 		}
-		if ( class_exists( 'Perdita_Caching' ) ) {
-			Perdita_Caching::remove_dropin();
+		return true;
+	}
+
+	/**
+	 * A module goes off, or the whole plugin does: take back its .htaccess
+	 * rules and its scheduled events. When PHP can't change a file, the
+	 * Plugins screen shows the lines to delete
+	 * (Perdita_Core_Htaccess::plugins_notice()).
+	 *
+	 * @param string $id Module id.
+	 */
+	public static function shut_down_module( $id ) {
+		if ( ! self::load_server_module( $id ) ) {
+			return;
+		}
+		if ( 'caching' === $id ) {
+			Perdita_Caching::shut_down();
+		} else {
+			Perdita_Security::teardown();
+		}
+	}
+
+	/**
+	 * A module comes back on, or the plugin does: put back the .htaccess
+	 * rules its settings ask for.
+	 *
+	 * @param string $id Module id.
+	 */
+	public static function restore_server_rules( $id ) {
+		if ( ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) || ! self::load_server_module( $id ) ) {
+			return;
+		}
+		if ( 'caching' === $id ) {
+			if ( ! empty( Perdita_Caching::settings()['browser_cache'] ) ) {
+				Perdita_Caching::write_htaccess_rules();
+			}
+			return;
+		}
+		$settings = get_option( 'perdita_security_settings', array() );
+		if ( is_array( $settings ) && ! empty( $settings['block_uploads_php'] ) && Perdita_Security::server_reads_htaccess() ) {
+			Perdita_Security::sync_uploads_block( true );
 		}
 	}
 
@@ -500,7 +776,7 @@ final class Perdita_Core {
 	 * perdita_settings['modules'][id] wins, and the older
 	 * perdita_settings['features']['seo'|'forms'] flags fill in for the two
 	 * built-ins on sites old enough to predate the module registry. The
-	 * theme's option is only read, never written or removed: another agent's
+	 * theme's option is only read, never written or removed: the
 	 * theme still owns it, and a site that rolls this plugin back has to find
 	 * its toggles where it left them.
 	 *
@@ -562,217 +838,51 @@ final class Perdita_Core {
 				self::on_activate( false );
 				restore_current_blog();
 			}
-			// The root .htaccess serves every site, so a network
-			// activation puts the browser cache block back once, from the
-			// main site's settings, and no per-site pass writes it.
-			if ( self::is_directory_build() ) {
-				self::restore_network_browser_cache_block();
-			}
 			return;
 		}
 		self::migrate_module_state();
 		self::install_modules();
-		if ( self::is_directory_build() && ! is_multisite() ) {
-			self::restore_browser_cache_block();
+		foreach ( array( 'caching', 'security' ) as $id ) {
+			if ( self::module_state( $id ) ) {
+				self::restore_server_rules( $id );
+			}
 		}
 	}
 
 	/**
-	 * Deactivation hook. Clear scheduled events and the update manifest.
+	 * Deactivation hook. Clear scheduled events, saved pages, and every
+	 * .htaccess rule.
 	 *
 	 * Nothing else: a deactivate/reactivate cycle has to be lossless, so no
-	 * option, table, or stored entry is touched here. Removal is uninstall.php.
+	 * setting, table, or stored entry is touched here. Removal is
+	 * uninstall.php.
 	 *
-	 * A network deactivation runs each site of this network, with the
-	 * firewall's per-site teardown, then the firewall files every site
-	 * shares, last. WordPress records the plugin as off only after this
-	 * hook, so a stop partway through leaves the firewall whole. A large
-	 * network gets this site's pass alone, since a pass over every site
-	 * can't finish in one request.
+	 * A large network gets this site's pass alone, since a pass over every
+	 * site can't finish in one request.
+	 *
+	 * @param bool $network_wide Whether the plugin goes off for a whole network.
 	 */
 	public static function on_deactivate( $network_wide = false ) {
 		if ( $network_wide && is_multisite() ) {
-			$firewall = class_exists( 'Perdita_Firewall_Config' ) && method_exists( 'Perdita_Firewall_Config', 'deactivate_network' );
-			$sites    = wp_is_large_network() ? array( get_current_blog_id() ) : get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) );
+			$sites = wp_is_large_network() ? array( get_current_blog_id() ) : get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) );
 			foreach ( $sites as $site_id ) {
 				switch_to_blog( (int) $site_id );
 				self::on_deactivate( false );
-				if ( $firewall ) {
-					Perdita_Firewall_Config::teardown_security();
-				}
 				restore_current_blog();
-			}
-			if ( $firewall ) {
-				Perdita_Firewall_Config::deactivate_network();
-			}
-			if ( self::is_directory_build() ) {
-				self::undo_config_writes();
 			}
 			return;
 		}
 		foreach ( self::CRON_HOOKS as $hook ) {
-			wp_clear_scheduled_hook( $hook );
+			wp_unschedule_hook( $hook );
 		}
-		self::remove_cache_dropin();
-		if ( class_exists( 'Perdita_Caching' ) && is_callable( array( 'Perdita_Caching', 'remove_litespeed' ) ) ) {
-			Perdita_Caching::remove_litespeed();
-		}
+		self::shut_down_module( 'caching' );
+		self::shut_down_module( 'security' );
+		// WordPress still knows this plugin's rewrite rules on this request.
+		// With the option gone, it builds the list again on the next one.
+		delete_option( 'rewrite_rules' );
 		// wporg-strip:start
 		delete_transient( 'perdita_core_update_manifest' );
 		// wporg-strip:end
-		// wp-config.php and the root .htaccess serve every site on a
-		// network, so only a single site or a network deactivation (above)
-		// takes back what Perdita wrote there.
-		if ( self::is_directory_build() && ! is_multisite() ) {
-			self::undo_config_writes();
-		}
-	}
-
-	/**
-	 * Take back the lines Perdita wrote into wp-config.php and the site's
-	 * .htaccess, on deactivation in the directory build. Each goes only when
-	 * Perdita can prove it wrote it:
-	 *
-	 * - The WP_CACHE line goes when it is Perdita's exact line (it ends
-	 *   "Added by Perdita, Switch to Perdita."), it sits in the file once,
-	 *   and no advanced-cache.php is left (Perdita's own drop-in is already
-	 *   gone by now, so a file there is another plugin's and still needs the
-	 *   line).
-	 * - The browser cache block goes when it sits between Perdita's own
-	 *   "# BEGIN Perdita Cache" and "# END Perdita Cache" markers.
-	 *
-	 * Neither goes on a site with plugin file changes turned off, through a
-	 * symlink, or into a file this PHP user doesn't own or can't write. A
-	 * write happens through a temp file and a rename, and only while the
-	 * file still holds what Perdita read.
-	 *
-	 * @return array{wp_cache: bool, htaccess: bool} What came out.
-	 */
-	public static function undo_config_writes() {
-		$out = array(
-			'wp_cache' => false,
-			'htaccess' => false,
-		);
-		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
-			return $out;
-		}
-		foreach ( array( 'class-perdita-switch-backups.php', 'class-perdita-switch-leftovers.php' ) as $file ) {
-			require_once PERDITA_CORE_DIR . 'inc/switch/' . $file;
-		}
-		$writable = static function ( $path ) {
-			if ( '' === $path || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) || ! wp_is_writable( $path ) || ! wp_is_writable( dirname( $path ) ) ) {
-				return false;
-			}
-			if ( function_exists( 'posix_geteuid' ) && function_exists( 'fileowner' ) ) {
-				$owner = fileowner( $path );
-				if ( false !== $owner && (int) $owner !== (int) posix_geteuid() ) {
-					return false;
-				}
-			}
-			return true;
-		};
-
-		$config = Perdita_Switch_Leftovers::config_path();
-		if ( ! is_file( trailingslashit( WP_CONTENT_DIR ) . 'advanced-cache.php' ) && $writable( $config ) ) {
-			$body = (string) file_get_contents( $config ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php.
-			$new  = Perdita_Switch_Leftovers::config_without_wp_cache( $body );
-			if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $config, $new, $body ) ) {
-				delete_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED );
-				$out['wp_cache'] = true;
-			}
-		}
-
-		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
-			require_once $caching;
-		}
-		if ( class_exists( 'Perdita_Caching' ) ) {
-			if ( ! function_exists( 'get_home_path' ) ) {
-				require_once ABSPATH . 'wp-admin/includes/file.php';
-			}
-			$htaccess = self::browser_cache_htaccess_path();
-			if ( $writable( $htaccess ) ) {
-				$body = (string) file_get_contents( $htaccess ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local .htaccess.
-				if ( false !== strpos( $body, '# BEGIN ' . Perdita_Caching::HTACCESS_MARKER ) ) {
-					$new = Perdita_Switch_Leftovers::strip_block( $body, Perdita_Caching::HTACCESS_MARKER );
-					if ( null !== $new && Perdita_Switch_Leftovers::write_atomic( $htaccess, $new, $body ) ) {
-						$out['htaccess'] = true;
-					}
-				}
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * The .htaccess that holds the browser cache block.
-	 *
-	 * @return string
-	 */
-	private static function browser_cache_htaccess_path() {
-		/**
-		 * Filters the .htaccess Perdita takes its browser cache block out of
-		 * on deactivation, and puts it back into on activation. The tests
-		 * point it at a copy.
-		 *
-		 * @param string $path Path.
-		 */
-		return (string) apply_filters( 'perdita_core_browser_cache_htaccess_path', Perdita_Caching::htaccess_path() );
-	}
-
-	/**
-	 * Put the browser cache block back on activation in the directory
-	 * build, when the caching module and its browser cache setting are on,
-	 * since deactivation took the block out. The WP_CACHE line stays out:
-	 * the Caching screen offers its button again while early serving waits
-	 * for the line.
-	 *
-	 * @return bool Whether Perdita wrote the block.
-	 */
-	public static function restore_browser_cache_block() {
-		if ( ! self::module_state( 'caching' ) ) {
-			return false;
-		}
-		$caching = PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-		if ( ! class_exists( 'Perdita_Caching' ) && is_readable( $caching ) ) {
-			require_once $caching;
-		}
-		if ( ! class_exists( 'Perdita_Caching' ) ) {
-			return false;
-		}
-		$settings = Perdita_Caching::settings();
-		if ( empty( $settings['browser_cache'] ) || ! Perdita_Caching::server_is_apache() || ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) ) {
-			return false;
-		}
-		if ( ! function_exists( 'get_home_path' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-		return Perdita_Caching::put_htaccess_rules( self::browser_cache_htaccess_path() );
-	}
-
-	/**
-	 * Put the browser cache block back after a network activation in the
-	 * directory build. The root .htaccess serves every site on the network,
-	 * so the main site's caching settings decide, and the block goes in once
-	 * through restore_browser_cache_block(), the same writer a settings
-	 * save uses. A single site goes straight to restore_browser_cache_block().
-	 *
-	 * @return bool Whether Perdita wrote the block.
-	 */
-	public static function restore_network_browser_cache_block() {
-		if ( ! is_multisite() ) {
-			return self::restore_browser_cache_block();
-		}
-		$main   = (int) get_main_site_id();
-		$switch = get_current_blog_id() !== $main;
-		if ( $switch ) {
-			switch_to_blog( $main );
-		}
-		$out = self::restore_browser_cache_block();
-		if ( $switch ) {
-			restore_current_blog();
-		}
-		return $out;
 	}
 
 	/**
@@ -823,15 +933,10 @@ final class Perdita_Core {
 	 * module that loads on demand.
 	 */
 	private function includes() {
-		$files = array(
-			'inc/class-perdita-modules.php',
-			'inc/class-perdita-seo-store.php',
-			'inc/class-perdita-shortcodes.php',
-			'inc/class-perdita-section.php',
-		);
-		foreach ( $files as $file ) {
-			require_once PERDITA_CORE_DIR . $file;
-		}
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-modules.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo-store.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-shortcodes.php';
+		require_once PERDITA_CORE_DIR . 'inc/class-perdita-section.php';
 	}
 
 	/**
@@ -932,8 +1037,7 @@ final class Perdita_Core {
 			return;
 		}
 		$this->rest_subsystems_booted = true;
-		// The AI section builder needs the theme's AI router, which the
-		// wordpress.org build of the theme does not carry.
+		// The AI section builder needs the theme's AI router.
 		if ( $this->ai ) {
 			$this->section = new Perdita_Section( $this->ai );
 		}
@@ -965,17 +1069,15 @@ final class Perdita_Core {
 		$this->modules->discover();
 
 		/**
-		 * Fires once per request, after this plugin's own free modules are
+		 * Fires once per request, after this plugin's own modules are
 		 * registered and discovered but before anything boots. A companion
-		 * plugin (Perdita Pro) hooks this to register its own additional
+		 * plugin hooks this to register its own additional
 		 * modules into this SAME registry via
-		 * $modules->register( $descriptor ), with 'path' pointing into the
-		 * plugin's own directory rather than inc/modules/. From here on a Pro
-		 * module behaves exactly like a free folder module (Modules screen
-		 * listing, enable/disable toggle, activate() lifecycle, lazy
-		 * require/instantiate), with no changes needed to Perdita_Modules
-		 * itself: register()/boot()/activate() only ever use $d['path'] to
-		 * build a require path, they never assume it lives here.
+		 * $modules->register( $descriptor ), with a 'boot' closure (and an
+		 * 'activate' one, when it has tables) that loads the companion's own
+		 * files, since this plugin never includes a file outside its own
+		 * folder. From here on such a module behaves like a folder module:
+		 * listing, toggle, activate(), and lazy loading.
 		 *
 		 * @param Perdita_Modules $modules The module registry.
 		 */

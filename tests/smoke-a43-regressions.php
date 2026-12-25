@@ -8,10 +8,10 @@
  *    writes a price or stock without firing save_post.
  *
  * Loaded by tests/smoke.php, so $ok() and the counters are the ones it
- * defines. Settings go through a pre_option filter. The cron array, the page
- * cache drop-in, every post and cache file this fragment makes, and every
- * hook its Perdita_Caching instance adds are put back at the end, and again
- * from a shutdown function if a fatal cuts the run short.
+ * defines. Settings go through a pre_option filter. The cron array, every post
+ * and cache file this fragment makes, and every hook its Perdita_Caching
+ * instance adds are put back at the end, and again from a shutdown function if
+ * a fatal cuts the run short.
  *
  * @package Perdita_Core
  */
@@ -44,8 +44,6 @@ add_filter( 'default_option_perdita_core', $a43_core_on );
 
 Perdita_Caching::install();
 $a43_cron       = _get_cron_array();
-$a43_dropin     = Perdita_Caching::dropin_path();
-$a43_dropin_was = is_file( $a43_dropin ) ? (string) file_get_contents( $a43_dropin ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions
 $a43_before     = array_map( 'basename', (array) glob( Perdita_Caching::cache_dir() . '{,.}[!.]*', GLOB_BRACE ) );
 $a43_hook_ids   = static function () {
 	$ids = array();
@@ -61,7 +59,7 @@ $a43_hook_ids   = static function () {
 $a43_ids_before = $a43_hook_ids();
 $GLOBALS['a43_posts']        = array();
 $GLOBALS['a43_cleanup_done'] = false;
-$a43_cleanup                 = static function () use ( $a43_pre_option, $a43_core_on, $a43_cron, $a43_dropin, $a43_dropin_was, $a43_before, $a43_ids_before, $a43_hook_ids ) {
+$a43_cleanup                 = static function () use ( $a43_pre_option, $a43_core_on, $a43_cron, $a43_before, $a43_ids_before, $a43_hook_ids ) {
 	if ( $GLOBALS['a43_cleanup_done'] ) {
 		return;
 	}
@@ -83,9 +81,6 @@ $a43_cleanup                 = static function () use ( $a43_pre_option, $a43_co
 		}
 	}
 	_set_cron_array( $a43_cron );
-	if ( null !== $a43_dropin_was && ! is_file( $a43_dropin ) ) {
-		file_put_contents( $a43_dropin, $a43_dropin_was ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-	}
 	foreach ( (array) glob( Perdita_Caching::cache_dir() . '{,.}[!.]*', GLOB_BRACE ) as $f ) {
 		if ( is_file( $f ) && ! in_array( basename( $f ), array_merge( $a43_before, array( '.htaccess', 'index.php' ) ), true ) ) {
 			unlink( $f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
@@ -155,8 +150,8 @@ _set_cron_array( $a43_cron );
 $a43_up   = wp_upload_dir( null, false );
 $a43_path = trim( (string) wp_parse_url( $a43_up['baseurl'], PHP_URL_PATH ), '/' );
 $a43_snip = Perdita_Caching::nginx_snippet();
-$ok( '' !== $a43_path && false !== strpos( $a43_snip, 'location ^~ /' . $a43_path . '/perdita-cache/ {' ), 'nginx: the snippet blocks /' . $a43_path . '/perdita-cache/, the uploads path wp_upload_dir() reports' );
-$ok( 1 === preg_match( '#location \^~ /' . preg_quote( $a43_path, '#' ) . '/perdita-cache/ \{\s*return 404;\s*\}#', $a43_snip ), 'nginx: the cache folder block answers 404' );
+$ok( '' !== $a43_path && false !== strpos( $a43_snip, 'location ^~ /' . $a43_path . '/perdita-core/ {' ), 'nginx: the snippet blocks /' . $a43_path . '/perdita-core/, the uploads path wp_upload_dir() reports' );
+$ok( 1 === preg_match( '#location \^~ /' . preg_quote( $a43_path, '#' ) . '/perdita-core/ \{\s*return 404;\s*\}#', $a43_snip ), 'nginx: the cache folder block answers 404' );
 $a43_custom_up = static function ( $dirs ) {
 	$dirs['baseurl'] = home_url( '/assets/up' );
 	return $dirs;
@@ -164,7 +159,7 @@ $a43_custom_up = static function ( $dirs ) {
 add_filter( 'upload_dir', $a43_custom_up );
 $a43_snip2 = Perdita_Caching::nginx_snippet();
 remove_filter( 'upload_dir', $a43_custom_up );
-$ok( false !== strpos( $a43_snip2, 'location ^~ /assets/up/perdita-cache/ {' ) && false === strpos( $a43_snip2, '/' . $a43_path . '/perdita-cache/' ), 'nginx: a moved uploads folder moves the block with it' );
+$ok( false !== strpos( $a43_snip2, 'location ^~ /assets/up/perdita-core/ {' ) && false === strpos( $a43_snip2, '/' . $a43_path . '/perdita-core/' ), 'nginx: a moved uploads folder moves the block with it' );
 
 /* ------------------------------------------------------------------ */
 /* 3. WooCommerce product writes purge the cached page.                 */

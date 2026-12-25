@@ -1,6 +1,6 @@
 <?php
 /**
- * Sales module: a slim store for digital downloads and simple physical goods.
+ * Sales module: a small store for digital downloads and simple physical goods.
  *
  * This is deliberately small, but the parts that touch money and files are
  * built to be hard to abuse. Three rules drive the whole design:
@@ -25,12 +25,10 @@
  *      nothing on its own.
  *
  * Secrets (the Stripe secret key and webhook signing secret) are stored
- * encrypted with Perdita_Crypto, whose key derives from wp-config salts, so a
- * database dump alone does not reveal them.
+ * encrypted with Perdita_Crypto.
  *
  * Scope: one gateway (Stripe hosted Checkout, which keeps card data off-site so
- * there is no PCI card handling here), no subscriptions, coupons, or variable
- * products. Those are Pro.
+ * there is no PCI card handling here), for one-time purchases.
  *
  * @package Perdita_Core
  */
@@ -146,7 +144,6 @@ class Perdita_Sales {
 	public static function defaults() {
 		return array(
 			'currency'         => 'USD',
-			'publishable_key'  => '',      // Stripe publishable key (plain, it is public).
 			'secret_key'       => '',      // Encrypted blob at rest.
 			'webhook_secret'   => '',      // Encrypted blob at rest.
 			'tax_rate'         => 0.0,     // Flat percent, e.g. 8.5 means 8.5%.
@@ -225,7 +222,7 @@ class Perdita_Sales {
 
 	/**
 	 * Enqueue the front-end store stylesheet, but only on a page that actually
-	 * renders store markup. Registered handle keeps it slim and cache-busted by
+	 * renders store markup. Registered handle keeps it cache-busted by
 	 * the theme version.
 	 *
 	 * Enabling the module used to add store.css to every front-end page on the
@@ -404,28 +401,14 @@ class Perdita_Sales {
 	}
 
 	/**
-	 * Folders under uploads where Perdita and Perdita Pro keep private files,
-	 * keyed by the constant that names each one. The value is the folder name
-	 * to use when that module's class isn't loaded on this request (Switch
-	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
-	 * its old files stay). The suite fails when a constant and its fallback
-	 * drift apart. An empty key has no constant: perdita-cache comes from
-	 * Perdita_Caching::cache_dir().
+	 * Folders under uploads where Perdita keeps private files. perdita-core
+	 * has the page cache and the backups. The other three are the folders
+	 * earlier versions used, so what a site still has there stays private.
 	 *
-	 * - perdita-backups: database dumps and file archives from Backups.
-	 * - perdita-switch-backups: copies of .htaccess and other plugins' config
-	 *   files that Switch to Perdita edited.
-	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
-	 *   and the cache debug log.
-	 * - perdita-forms-pro-uploads: files visitors sent through Perdita Pro's
-	 *   forms.
+	 * An add-on names its own folders through the
+	 * perdita_sales_private_upload_dirs filter.
 	 */
-	const PRIVATE_UPLOAD_DIRS = array(
-		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
-		'Perdita_Switch_Backups::DIR'         => 'perdita-switch-backups',
-		''                                    => 'perdita-cache',
-		'Perdita_Forms_Pro_Uploads::DIR_NAME' => 'perdita-forms-pro-uploads',
-	);
+	const PRIVATE_UPLOAD_DIRS = array( 'perdita-core', 'perdita-backups', 'perdita-cache', 'perdita-switch-backups' );
 
 	/**
 	 * File name parts a product may never deliver from any place after the
@@ -452,20 +435,19 @@ class Perdita_Sales {
 		$uploads = wp_get_upload_dir();
 		$base    = trailingslashit( (string) $uploads['basedir'] );
 		$dirs    = array();
-		foreach ( self::PRIVATE_UPLOAD_DIRS as $const => $fallback ) {
-			$name = $fallback;
-			if ( '' !== $const && defined( $const ) ) {
-				$name = (string) constant( $const );
-			} elseif ( '' === $const && class_exists( 'Perdita_Caching' ) ) {
-				$dirs[] = trailingslashit( Perdita_Caching::cache_dir() );
-				continue;
-			}
+		foreach ( self::PRIVATE_UPLOAD_DIRS as $name ) {
 			$dirs[] = $base . $name . '/';
+		}
+		if ( class_exists( 'Perdita_Backups' ) ) {
+			// A site can move its backups with the perdita_backups_dir filter.
+			$dirs[] = Perdita_Backups::dir();
 		}
 
 		/**
 		 * Filter the folders a product's file may never come from. Add a folder
-		 * where your site keeps private files under uploads.
+		 * where your site, or an add-on, keeps private files under uploads.
+		 * Register the callback whenever the add-on is active, so its old
+		 * files stay protected while its module is off.
 		 *
 		 * @param string[] $dirs Absolute paths, or folder names relative to the uploads folder.
 		 */
@@ -487,7 +469,7 @@ class Perdita_Sales {
 
 	/**
 	 * Whether a file's name marks it as something no product may deliver: a
-	 * dotfile (.htaccess, .user.ini, .env), a PHP or SQL part anywhere after
+	 * dotfile (.htaccess, .env), a PHP or SQL part anywhere after
 	 * the first dot (REFUSED_FILE_EXTENSIONS), or a log or server config
 	 * final extension (REFUSED_FINAL_EXTENSIONS). Script types such as .pl,
 	 * .py, and .sh deliver, since sellers ship tools and manuals with those
@@ -991,9 +973,17 @@ class Perdita_Sales {
 			update_post_meta( $order_id, '_perdita_sales_stock_reserved', '1' );
 		}
 
-		// Off to Stripe's hosted page. wp_redirect (not wp_safe_redirect) because
-		// the destination is an external Stripe URL by design.
-		wp_redirect( esc_url_raw( $session['url'] ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- external gateway URL from Stripe API.
+		// Off to Stripe's hosted page. The host comes from Stripe's own API
+		// answer, a custom checkout domain included, so allow that one host.
+		$checkout_host = (string) wp_parse_url( $session['url'], PHP_URL_HOST );
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ( $hosts ) use ( $checkout_host ) {
+				$hosts[] = $checkout_host;
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( esc_url_raw( $session['url'] ) );
 		exit;
 	}
 
@@ -1003,18 +993,12 @@ class Perdita_Sales {
 	 * @return array
 	 */
 	private function read_shipping_address() {
-		$field = function ( $key ) {
-			return isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked by caller.
-		};
-		return array(
-			'name'     => $field( 'ship_name' ),
-			'line1'    => $field( 'ship_line1' ),
-			'line2'    => $field( 'ship_line2' ),
-			'city'     => $field( 'ship_city' ),
-			'state'    => $field( 'ship_state' ),
-			'postcode' => $field( 'ship_postcode' ),
-			'country'  => $field( 'ship_country' ),
-		);
+		check_admin_referer( 'perdita_sales_checkout' );
+		$address = array();
+		foreach ( array( 'name', 'line1', 'line2', 'city', 'state', 'postcode', 'country' ) as $part ) {
+			$address[ $part ] = isset( $_POST[ 'ship_' . $part ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'ship_' . $part ] ) ) : '';
+		}
+		return $address;
 	}
 
 	/**
@@ -1536,10 +1520,10 @@ class Perdita_Sales {
 		if ( ! update_post_meta( $order_id, '_perdita_sales_status', $status, 'pending' ) ) {
 			return; // Already paid, expired or failed.
 		}
-		// Only this module's checkout reserves stock. A Sales Pro order
+		// Only this module's checkout reserves stock. An add-on's order
 		// (it carries _perdita_sales_pro_user_id) never did, so releasing
 		// for it would invent stock. Orders placed before the marker
-		// existed are this module's own when they are not Pro orders.
+		// existed are this module's own when they lack that key.
 		$reserved = '1' === get_post_meta( $order_id, '_perdita_sales_stock_reserved', true )
 			|| ! metadata_exists( 'post', $order_id, '_perdita_sales_pro_user_id' );
 		delete_post_meta( $order_id, '_perdita_sales_stock_reserved' );
@@ -1681,19 +1665,17 @@ class Perdita_Sales {
 	 * route uses.
 	 */
 	public function maybe_stream_download() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- signed token is the authenticator, not a nonce.
-		if ( empty( $_GET['perdita_sales_dl'] ) ) {
+		if ( '' === Perdita_Core::query_text( 'perdita_sales_dl' ) ) {
 			return;
 		}
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- signed token authenticates this request.
+		// The signed token is the check here, so the link carries no nonce.
 		$args = array(
-			'order'   => isset( $_GET['order'] ) ? (int) $_GET['order'] : 0,
-			'product' => isset( $_GET['product'] ) ? (int) $_GET['product'] : 0,
-			'file'    => isset( $_GET['file'] ) ? (int) $_GET['file'] : 0,
-			'expires' => isset( $_GET['expires'] ) ? (int) $_GET['expires'] : 0,
-			'token'   => isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( $_GET['token'] ) ) : '',
+			'order'   => (int) filter_input( INPUT_GET, 'order', FILTER_SANITIZE_NUMBER_INT ),
+			'product' => (int) filter_input( INPUT_GET, 'product', FILTER_SANITIZE_NUMBER_INT ),
+			'file'    => (int) filter_input( INPUT_GET, 'file', FILTER_SANITIZE_NUMBER_INT ),
+			'expires' => (int) filter_input( INPUT_GET, 'expires', FILTER_SANITIZE_NUMBER_INT ),
+			'token'   => Perdita_Core::query_text( 'token' ),
 		);
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 		$error = $this->stream_download( $args['order'], $args['product'], $args['file'], $args['expires'], $args['token'] );
 		if ( is_wp_error( $error ) ) {
@@ -1795,7 +1777,7 @@ class Perdita_Sales {
 			return $deny;
 		}
 		if ( 0 !== $file_index ) {
-			// This slim build stores exactly one file per product (index 0).
+			// A product has one file (index 0).
 			return $deny;
 		}
 		$path = self::product_file_path( $product );
@@ -1830,6 +1812,11 @@ class Perdita_Sales {
 			ob_end_clean();
 		}
 
+		try {
+			$file = new SplFileObject( $path, 'rb' );
+		} catch ( RuntimeException $e ) {
+			wp_die( esc_html__( 'Perdita couldn\'t open this file. Please contact the site owner.', 'perdita-core' ), '', array( 'response' => 500 ) );
+		}
 		$filename = basename( $path );
 		$size     = filesize( $path );
 
@@ -1842,14 +1829,7 @@ class Perdita_Sales {
 		}
 		header( 'X-Content-Type-Options: nosniff' );
 
-		$handle = fopen( $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- streaming a large binary, WP_Filesystem would buffer it all in memory.
-		if ( false !== $handle ) {
-			while ( ! feof( $handle ) ) {
-				echo fread( $handle, 8192 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.file_system_operations_fread -- raw binary file body.
-				flush();
-			}
-			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- pairs with fopen above.
-		}
+		$file->fpassthru();
 		exit;
 	}
 
@@ -2100,10 +2080,11 @@ class Perdita_Sales {
 	 */
 	public function shortcode_checkout() {
 		// Returning from Stripe?
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag; the order's real status comes from the verified webhook, not this param.
-		$flag = isset( $_GET['perdita_sales'] ) ? sanitize_key( wp_unslash( $_GET['perdita_sales'] ) ) : '';
+		// A read-only status flag. The order's real status comes from the
+		// verified webhook, never from the address.
+		$flag = sanitize_key( Perdita_Core::query_text( 'perdita_sales' ) );
 		if ( 'success' === $flag ) {
-			return $this->render_success();
+			return $this->render_success( (int) filter_input( INPUT_GET, 'order', FILTER_SANITIZE_NUMBER_INT ), Perdita_Core::query_text( 'session_id' ) );
 		}
 		if ( 'cancel' === $flag ) {
 			return '<p class="perdita-sales-notice">' . esc_html__( 'You cancelled your payment. Your cart is still here whenever you\'re ready.', 'perdita-core' ) . '</p>';
@@ -2168,13 +2149,11 @@ class Perdita_Sales {
 	 * which only becomes "paid" via the verified webhook, so this page cannot be
 	 * spoofed into showing a paid state by URL alone.
 	 *
+	 * @param int    $order_id   Order id from the return address.
+	 * @param string $session_id Stripe session id, the buyer's proof, checked below.
 	 * @return string
 	 */
-	private function render_success() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the Stripe session id is the bearer credential here, checked below.
-		$order_id   = isset( $_GET['order'] ) ? (int) $_GET['order'] : 0;
-		$session_id = isset( $_GET['session_id'] ) ? sanitize_text_field( wp_unslash( $_GET['session_id'] ) ) : '';
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	private function render_success( $order_id, $session_id ) {
 		$order    = $order_id ? get_post( $order_id ) : null;
 		$not_found = '<p class="perdita-sales-notice">' . esc_html__( 'Thank you. We could not find that order.', 'perdita-core' ) . '</p>';
 		if ( ! $order || self::CPT_ORDER !== $order->post_type ) {
@@ -2246,47 +2225,55 @@ class Perdita_Sales {
 		$meta_total  = '_perdita_sales_total';
 		$meta_paid   = '_perdita_sales_paid_at';
 
-		// Join the orders to their status and total meta. Bounded by an optional
-		// paid-at cutoff. Every value bound via prepare.
-		$where_time = '';
-		$params     = array( self::CPT_ORDER, $meta_status, $meta_total );
+		// WordPress marks 'posts' as changed whenever an order or its meta is
+		// written, so a saved total never outlives an order. The hour in the
+		// key moves a window of days along.
+		$days   = max( 0, (int) $days );
+		$key    = 'perdita_revenue_' . $days . '_' . gmdate( 'YmdH' ) . '_' . wp_cache_get_last_changed( 'posts' );
+		$report = wp_cache_get( $key, 'perdita' );
+		if ( is_array( $report ) ) {
+			return $report;
+		}
 
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery -- a total over order meta. No core function adds up a meta value.
 		if ( $days > 0 ) {
-			$cutoff       = gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) );
-			$where_time   = ' AND mp.meta_value >= %s ';
-			$params[]     = $meta_paid;
-			$params[]     = $cutoff;
-			$join_paid    = " LEFT JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s ";
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
+					FROM {$wpdb->posts} p
+					INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
+					INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
+					LEFT JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s
+					WHERE p.post_type = %s AND mp.meta_value >= %s",
+					$meta_status,
+					$meta_total,
+					$meta_paid,
+					self::CPT_ORDER,
+					wp_date( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) // paid_at is in the site's time zone.
+				)
+			);
 		} else {
-			$join_paid = '';
+			$row = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
+					FROM {$wpdb->posts} p
+					INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
+					INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
+					WHERE p.post_type = %s",
+					$meta_status,
+					$meta_total,
+					self::CPT_ORDER
+				)
+			);
 		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table names are core WP tables via $wpdb->, all values bound below.
-		$sql = "SELECT COUNT(*) AS cnt, COALESCE(SUM(CAST(mt.meta_value AS DECIMAL(12,2))),0) AS rev
-			FROM {$wpdb->posts} p
-			INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = %s AND ms.meta_value = 'paid'
-			INNER JOIN {$wpdb->postmeta} mt ON mt.post_id = p.ID AND mt.meta_key = %s
-			{$join_paid}
-			WHERE p.post_type = %s {$where_time}";
-
-		// Reorder params to match the SQL placeholder order:
-		// ms.meta_key(status), mt.meta_key(total), [mp.meta_key(paid)], post_type, [cutoff].
-		$ordered = array( $meta_status, $meta_total );
-		if ( $days > 0 ) {
-			$ordered[] = $meta_paid;      // For the LEFT JOIN mp.meta_key.
-		}
-		$ordered[] = self::CPT_ORDER;     // post_type.
-		if ( $days > 0 ) {
-			$ordered[] = $cutoff;         // where_time.
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- core table names and two fixed join and where fragments, and prepare() binds every value from $ordered.
-		$row = $wpdb->get_row( $wpdb->prepare( $sql, $ordered ) );
-
-		return array(
+		$report = array(
 			'count'   => $row ? (int) $row->cnt : 0,
 			'revenue' => $row ? (float) $row->rev : 0.0,
 		);
+		wp_cache_set( $key, $report, 'perdita', HOUR_IN_SECONDS );
+		return $report;
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -2294,8 +2281,10 @@ class Perdita_Sales {
 	/* ------------------------------------------------------------------ */
 
 	/**
-	 * On activation: register the CPTs (so rewrite rules exist), seed the option
-	 * defaults, and generate the per-site download-signing secret if absent.
+	 * On activation: seed the option defaults, generate the per-site
+	 * download-signing secret if absent, and clear the stored rewrite rules.
+	 * WordPress builds them again on the next page load, once this module has
+	 * registered its product addresses.
 	 */
 	public static function install() {
 		$existing = get_option( self::OPTION, null );
@@ -2306,5 +2295,6 @@ class Perdita_Sales {
 		}
 
 		update_option( self::OPTION, $settings );
+		delete_option( 'rewrite_rules' );
 	}
 }

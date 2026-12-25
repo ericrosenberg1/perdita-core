@@ -1,10 +1,10 @@
 <?php
 /**
- * Firewall engine benchmark. No WordPress loads.
+ * Firewall rules benchmark. No WordPress loads.
  *
  *   php tests/bench-firewall.php [iterations]
  *
- * Runs Perdita_Firewall::run() 10,000 times (by default) on each case with
+ * Runs Perdita_Firewall_Rules::run() 10,000 times (by default) on each case with
  * every rule category on in block mode, the way an untrusted visitor meets
  * it, and prints the median and the 95th percentile in microseconds.
  * The budget: a plain GET under 50 microseconds median, a 20-field POST
@@ -17,23 +17,24 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit;
 }
 define( 'ABSPATH', __DIR__ . '/' );
-require dirname( __DIR__ ) . '/inc/modules/security/firewall/class-perdita-firewall.php';
+// The one WordPress function the rules reach, through clean_text().
+if ( ! function_exists( 'wp_scrub_utf8' ) ) {
+	function wp_scrub_utf8( $text ) {
+		return mb_scrub( (string) $text, 'UTF-8' );
+	}
+}
+require dirname( __DIR__ ) . '/inc/modules/security/class-perdita-core-firewall.php';
+require dirname( __DIR__ ) . '/inc/modules/security/class-perdita-firewall-rules.php';
 
 $iterations = isset( $argv[1] ) ? max( 100, (int) $argv[1] ) : 10000;
-
-$cf = array( '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32' );
 
 $config = array(
 	'enabled'        => true,
 	'mode'           => 'block',
 	'rules'          => array_fill_keys( array( 'sqli', 'xss', 'traversal', 'rfi', 'php_upload', 'bad_bots', 'probes', 'xmlrpc' ), true ),
 	'exclusions'     => array(),
-	'allowlist'      => Perdita_Firewall::parse_ranges( array( '198.51.100.0/24' ) ),
-	'blocklist'      => array(),
-	'key'            => str_repeat( 'ab', 32 ),
-	'cf_ranges'      => Perdita_Firewall::parse_ranges( $cf ),
+	'allowlist'      => Perdita_Firewall_Rules::parse_ranges( array( '198.51.100.0/24' ) ),
 	'host'           => 'example.org',
-	'log_dir'        => '',
 	'disable_xmlrpc' => true,
 );
 
@@ -46,7 +47,6 @@ $server = array(
 	'HTTP_USER_AGENT' => $ua,
 );
 $cookie = array(
-	'wordpress_test_cookie'      => 'WP Cookie check',
 	'woocommerce_items_in_cart'  => '1',
 	'_ga'                        => 'GA1.1.123456789.1731900000',
 );
@@ -128,19 +128,36 @@ $cases = array(
 printf( "Perdita firewall engine, PHP %s, %d iterations per case\n", PHP_VERSION, $iterations );
 foreach ( $cases as $label => $case ) {
 	list( $srv, $get, $body_post, $body ) = $case;
+	// The shape Perdita_Core_Firewall::request() hands the rules.
+	$request = array(
+		'uri'       => $srv['REQUEST_URI'],
+		'method'    => $srv['REQUEST_METHOD'],
+		'type'      => isset( $srv['CONTENT_TYPE'] ) ? $srv['CONTENT_TYPE'] : '',
+		'ua'        => $srv['HTTP_USER_AGENT'],
+		'ip'        => $srv['REMOTE_ADDR'],
+		'server_ip' => $srv['SERVER_ADDR'],
+		'get'       => $get,
+		'post'      => $body_post,
+		'cookie'    => $cookie,
+		'files'     => array(),
+		'body'      => null === $body ? null : static function () use ( $body ) {
+			return $body;
+		},
+		'known'     => false,
+	);
 	$runs   = isset( $case[4] ) ? min( $iterations, $case[4] ) : $iterations;
 	$expect = isset( $case[5] ) ? $case[5] : 'allow';
-	$v = Perdita_Firewall::run( $config, $srv, $get, $body_post, $cookie, array(), $body );
+	$v = Perdita_Firewall_Rules::run( $config, $request );
 	if ( $expect !== $v['action'] ) {
 		printf( "  %s: unexpected %s %s on %s\n", $label, $v['action'], $v['rule'], $v['field'] );
 	}
 	for ( $w = 0; $w < min( 200, $runs ); $w++ ) {
-		Perdita_Firewall::run( $config, $srv, $get, $body_post, $cookie, array(), $body );
+		Perdita_Firewall_Rules::run( $config, $request );
 	}
 	$times = array();
 	for ( $n = 0; $n < $runs; $n++ ) {
 		$t = hrtime( true );
-		Perdita_Firewall::run( $config, $srv, $get, $body_post, $cookie, array(), $body );
+		Perdita_Firewall_Rules::run( $config, $request );
 		$times[] = hrtime( true ) - $t;
 	}
 	sort( $times );

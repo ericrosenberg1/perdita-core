@@ -235,7 +235,12 @@ set_post_thumbnail( $__is_post_id, $__is_attach_id );
 $__is_images = Perdita_Image_SEO::images_for_post( get_post( $__is_post_id ) );
 $ok( 2 === count( $__is_images ), 'image seo: the featured image is listed alongside the in-content ones' );
 
-$__is_xml = Perdita_Image_SEO::build_sitemap_xml();
+$__is_doc = static function () {
+	ob_start();
+	Perdita_Image_SEO::print_sitemap( Perdita_Image_SEO::sitemap_pages() );
+	return (string) ob_get_clean();
+};
+$__is_xml = $__is_doc();
 $ok( 0 === strpos( $__is_xml, '<?xml version="1.0" encoding="UTF-8"?>' ), 'image seo: the sitemap is a real XML document' );
 $ok( false !== strpos( $__is_xml, 'http://www.google.com/schemas/sitemap-image/1.1' ), 'image seo: it declares the image namespace' );
 $ok( false !== strpos( $__is_xml, '<image:loc>' ) && false !== strpos( $__is_xml, '</urlset>' ), 'image seo: it carries image entries and closes properly' );
@@ -243,9 +248,9 @@ $ok( false !== strpos( $__is_xml, esc_url( (string) get_permalink( $__is_post_id
 $ok( false === strpos( $__is_xml, '<loc>' . esc_url( (string) get_permalink( $__is_pdf_id ) ) . '</loc>' ), 'image seo: attachment pages are not listed as pages of their own' );
 
 delete_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT );
-$__is_cached = Perdita_Image_SEO::sitemap_xml();
-$ok( is_string( get_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT ) ), 'image seo: rendering the sitemap warms the 12 hour transient' );
-$ok( $__is_cached === Perdita_Image_SEO::sitemap_xml(), 'image seo: the second read comes back identical' );
+$__is_cached = $__is_doc();
+$ok( is_array( get_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT ) ), 'image seo: rendering the sitemap warms the 12 hour transient' );
+$ok( $__is_cached === $__is_doc(), 'image seo: the second read comes back identical' );
 $__is_instance->flush_sitemap();
 $ok( false === get_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT ), 'image seo: saving a post drops the cached sitemap' );
 
@@ -265,7 +270,7 @@ wp_delete_attachment( $__is_attach_id, true );
 wp_delete_post( $__is_post_id, true );
 
 delete_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT );
-if ( is_string( $__is_orig_sitemap ) ) {
+if ( is_array( $__is_orig_sitemap ) ) {
 	set_transient( Perdita_Image_SEO::SITEMAP_TRANSIENT, $__is_orig_sitemap, Perdita_Image_SEO::SITEMAP_TTL );
 }
 if ( false === $__is_orig_option ) {

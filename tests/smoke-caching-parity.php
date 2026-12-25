@@ -46,7 +46,7 @@ $cpar_keepers  = static function ( $dir ) {
 	foreach ( (array) glob( $dir . '{,.}[!.]*', GLOB_BRACE ) as $f ) {
 		// Purge stamps, purge marks and the running size total are runtime
 		// state that comes and goes with every purge.
-		if ( ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$|(?:^|\/)(?:purged-all|usage)\.stamp$/', $f ) ) {
+		if ( 'index.html' === basename( $f ) || ! preg_match( '/\.(html|tmp|purged|html\.(?:json|gz|stale|lock))$|(?:^|\/)(?:purged-all|usage)\.stamp$/', $f ) ) {
 			$names[] = basename( $f );
 		}
 	}
@@ -55,17 +55,14 @@ $cpar_keepers  = static function ( $dir ) {
 };
 $cpar_before   = $cpar_keepers( $cpar_dir );
 $cpar_preload  = get_option( Perdita_Caching_Preload::OPTION, null );
-$cpar_dropin   = Perdita_Caching::dropin_path();
-$cpar_made_dropin = false;
 $cpar_state    = array(
-	'get'    => $_GET,
 	'cookie' => $_COOKIE,
 	'server' => $_SERVER,
 	'user'   => get_current_user_id(),
 );
 
 $GLOBALS['cpar_cleanup_done'] = false;
-$cpar_cleanup                 = static function () use ( $cpar_dir, $cpar_before, $cpar_preload, $cpar_pre_option, &$cpar_made_dropin, $cpar_dropin ) {
+$cpar_cleanup                 = static function () use ( $cpar_dir, $cpar_before, $cpar_preload, $cpar_pre_option ) {
 	if ( $GLOBALS['cpar_cleanup_done'] ) {
 		return;
 	}
@@ -80,12 +77,9 @@ $cpar_cleanup                 = static function () use ( $cpar_dir, $cpar_before
 	wp_clear_scheduled_hook( Perdita_Caching::GC_HOOK );
 	Perdita_Caching::clear_preload_schedules();
 	foreach ( (array) glob( $cpar_dir . '{,.}[!.]*', GLOB_BRACE ) as $cpar_f ) {
-		if ( is_file( $cpar_f ) && ! in_array( basename( $cpar_f ), array_merge( $cpar_before, array( '.htaccess', 'index.php' ) ), true ) ) {
+		if ( is_file( $cpar_f ) && ! in_array( basename( $cpar_f ), array_merge( $cpar_before, array( '.htaccess', 'index.html' ) ), true ) ) {
 			unlink( $cpar_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
-	}
-	if ( $cpar_made_dropin && is_file( $cpar_dropin ) ) {
-		unlink( $cpar_dropin ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 	}
 };
 register_shutdown_function( $cpar_cleanup );
@@ -174,8 +168,8 @@ $ok( 1 === preg_match( '/^' . sha1( $cpar_key ) . '-[a-f0-9]{12}\.html$/', basen
 $ok( basename( $cpar_var ) !== sha1( $cpar_key ) . '-' . substr( sha1( 'mobile' ), 0, 12 ) . '.html', 'cache parity: the variant suffix is keyed on the site salt, not a plain hash anyone can compute' );
 $ok( false === strpos( Perdita_Caching::file_for_key( $cpar_key, '../../../etc/passwd' ), '..' ), 'cache parity: a variant can never put a path into the file name' );
 
-$ok( Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1' ) && Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36' ), 'cache parity: iPhone and Android phone user agents are phones' );
-$ok( ! Perdita_Caching::is_mobile_ua( 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' ) && ! Perdita_Caching::is_mobile_ua( '' ), 'cache parity: a desktop (and an iPad, which sends a Mac user agent) and an empty user agent get the desktop copy' );
+$ok( Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1' ) ) && Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36' ) ), 'cache parity: iPhone and Android phone user agents are phones' );
+$ok( ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' ) ) && ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => '' ) ), 'cache parity: a desktop (and an iPad, which sends a Mac user agent) and an empty user agent get the desktop copy' );
 
 /* ------------------------------------------------------------------ */
 /* 3. Purging: the public API, both actions, and stale marking.         */
@@ -239,18 +233,18 @@ $cpar_e = $cpar_page( '/parity-e/' );
 file_put_contents( $cpar_e . '.gz', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 file_put_contents( $cpar_e . '.json', '[]' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 file_put_contents( $cpar_e . '.lock', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-$cpar_log_keep = $cpar_dir . 'debug-parity-keep.log.php';
+$cpar_log_keep = $cpar_dir . 'debug-parity-keep.log';
 file_put_contents( $cpar_log_keep, 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 $cpar_events  = array();
 $cpar_removed = $cpar_cache->purge_all();
 $cpar_left    = array_filter(
 	(array) glob( $cpar_dir . '*' ),
 	static function ( $f ) {
-		return (bool) preg_match( '/\.html(\.(json|gz|stale|lock))?$/', $f );
+		return 'index.html' !== basename( $f ) && preg_match( '/\.html(\.(json|gz|stale|lock))?$/', $f );
 	}
 );
 $ok( array() === $cpar_left, 'cache parity: a full purge with serve stale ON still deletes every page, gzip copy, sidecar, stale mark and lock at once (the 0.19.8 stale-HTML bug)' );
-$ok( $cpar_removed >= 3 && is_file( $cpar_dir . 'index.php' ) && is_file( $cpar_dir . '.htaccess' ) && is_file( $cpar_log_keep ), 'cache parity: a full purge counts pages and leaves index.php, .htaccess and the debug log alone' );
+$ok( $cpar_removed >= 3 && is_file( $cpar_dir . 'index.html' ) && is_file( $cpar_dir . '.htaccess' ) && is_file( $cpar_log_keep ), 'cache parity: a full purge counts pages and leaves index.html, .htaccess and the debug log alone' );
 $ok( array( array( 'old', $cpar_removed ), array( 'all', $cpar_removed ) ) === $cpar_events, 'cache parity: perdita_caching_purged still fires, and perdita_cache_purged_all fires after it' );
 unlink( $cpar_log_keep ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 $ok( false !== strpos( (string) file_get_contents( $cpar_dir . '.htaccess' ), 'Require all denied' ), 'cache parity: the cache directory refuses direct requests on Apache' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
@@ -434,7 +428,7 @@ $cpar_pin = static function () {
 };
 add_filter( 'perdita_cache_exclude', $cpar_pin, PHP_INT_MAX );
 wp_set_current_user( 0 );
-$_GET                       = array();
+$_SERVER['QUERY_STRING'] = '';
 $_COOKIE                    = array();
 $_SERVER['HTTP_HOST']       = $cpar_host;
 $_SERVER['REQUEST_URI']     = '/';
@@ -453,7 +447,7 @@ $ok( false === $cpar_is->invoke( $cpar_cache, $cpar_req ) && 'user agent' === $c
 $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Macintosh) Safari/605';
 
 $cpar_set( array( 'reject_cookies' => array( 'member_tier' ) ) );
-$ok( in_array( 'member_tier', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wordpress_logged_in', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wp-postpass_', Perdita_Caching::no_cache_cookies(), true ), 'cache parity: rejected cookies are added on top of the built-in list' );
+$ok( in_array( 'member_tier', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wordpress_', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wp-postpass_', Perdita_Caching::no_cache_cookies(), true ), 'cache parity: rejected cookies are added on top of the built-in list' );
 $_COOKIE = array( 'site_member_tier_x' => '1' );
 $ok( false === $cpar_is->invoke( $cpar_cache, $cpar_req ) && 'cookie' === $cpar_p( 'skip_reason' )->getValue( $cpar_cache ), 'cache parity: a visitor carrying a rejected cookie skips the cache' );
 $_COOKIE = array();
@@ -491,16 +485,6 @@ $ok( ! Perdita_Caching::url_wants_markdown(), 'cache parity: .mdx is not a Markd
 $cpar_raw->setValue( null, null );
 $_SERVER['REQUEST_URI'] = '/';
 $cpar_set( array() );
-$ok( false === strpos( Perdita_Caching::dropin_source(), 'badbot-in-dropin' ), 'cache parity: the drop-in holds no rejected user agent until one is set' );
-$cpar_set(
-	array(
-		'reject_user_agents' => array( 'badbot-in-dropin' ),
-		'reject_cookies'     => array( 'cookie-in-dropin' ),
-	)
-);
-$ok( false !== strpos( Perdita_Caching::dropin_source(), 'badbot-in-dropin' ) && false !== strpos( Perdita_Caching::dropin_source(), 'cookie-in-dropin' ), 'cache parity: the drop-in carries the rejected user agents and cookies' );
-$cpar_set( array() );
-
 // Phone copy.
 $ok( '' === $cpar_rv->invoke( $cpar_cache, $cpar_req ), 'cache parity: a desktop request uses the shared copy' );
 $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
@@ -542,7 +526,7 @@ if ( ! empty( $cpar_admins ) ) {
 	wp_set_current_user( 0 );
 	$_COOKIE = array();
 }
-$ok( false !== strpos( Perdita_Caching::dropin_source(), 'wordpress_logged_in' ), 'cache parity: the drop-in keeps skipping login cookies' );
+$ok( in_array( 'wordpress_', Perdita_Caching::no_cache_cookies(), true ), 'cache parity: login cookies stay on the no-cache cookie list' );
 
 // Feeds.
 global $wp_query;
@@ -552,107 +536,6 @@ $ok( false === $cpar_is->invoke( $cpar_cache, $cpar_req ) && 'feed' === $cpar_p(
 $ok( true === $cpar_is->invoke( $cpar_cache, array_merge( $cpar_req, array( 'cache_feeds' => true ) ) ) && true === $cpar_p( 'is_feed_request' )->getValue( $cpar_cache ), 'cache parity: with the feed cache on, a feed is cacheable and flagged as one' );
 $wp_query->is_feed = $cpar_was_feed;
 remove_filter( 'perdita_cache_exclude', $cpar_pin, PHP_INT_MAX );
-
-/* ------------------------------------------------------------------ */
-/* 7. The drop-in, in its own PHP process.                              */
-/* ------------------------------------------------------------------ */
-
-$ok( '5' === Perdita_Caching::DROPIN_VERSION, 'cache parity: the drop-in version moved to 5 with s-maxage and the LiteSpeed headers' );
-if ( ! file_exists( $cpar_dropin ) ) {
-	$cpar_made_dropin = true;
-	file_put_contents( $cpar_dropin, "<?php\n/**\n * " . Perdita_Caching::DROPIN_MARKER . " v1.\n */\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$ok( 'stale' === Perdita_Caching::dropin_state(), 'cache parity: a version 1 drop-in reads as stale, which is what makes sync_dropin() rewrite it' );
-	unlink( $cpar_dropin ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-	$cpar_made_dropin = false;
-} else {
-	echo "SKIP  cache parity: an advanced-cache.php already exists, so the stale drop-in check did not write over it\n";
-}
-
-$cpar_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
-$cpar_tmp = trailingslashit( get_temp_dir() ) . 'perdita-parity-' . wp_generate_password( 6, false ) . '/';
-if ( '' !== $cpar_php && wp_mkdir_p( $cpar_tmp ) ) {
-	$cpar_set(
-		array(
-			'gzip'               => true,
-			'mobile_cache'       => true,
-			'serve_stale'        => true,
-			'reject_user_agents' => array( 'BadBot' ),
-			'reject_cookies'     => array( 'member_tier' ),
-		)
-	);
-	$cpar_src = str_replace( wp_json_encode( $cpar_dir, JSON_UNESCAPED_SLASHES ), wp_json_encode( $cpar_tmp, JSON_UNESCAPED_SLASHES ), Perdita_Caching::dropin_source() );
-	$cpar_set( array() );
-	file_put_contents( $cpar_tmp . 'advanced-cache.php', $cpar_src ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $cpar_tmp . 'early-serve.on', '1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$cpar_dkey   = 'https://' . $cpar_host . '/parity-page/';
-	$cpar_dfile  = $cpar_tmp . sha1( $cpar_dkey ) . '.html';
-	$cpar_dmob   = $cpar_tmp . sha1( $cpar_dkey ) . Perdita_Caching::variant_suffix( 'mobile' ) . '.html';
-	$cpar_dbody  = '<!doctype html><p>DESKTOP ' . str_repeat( 'page ', 100 ) . '</p>';
-	file_put_contents( $cpar_dfile, $cpar_dbody ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $cpar_dfile . '.gz', gzencode( $cpar_dbody, 6 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $cpar_dfile . '.json', wp_json_encode( array( 'Content-Type: text/html; charset=UTF-8', array( 'url' => $cpar_dkey ) ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $cpar_dmob, '<!doctype html><p>PHONE</p>' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-	$cpar_run = static function ( array $server = array(), array $cookie = array() ) use ( $cpar_php, $cpar_tmp, $cpar_host ) {
-		$server  = array_merge(
-			array(
-				'REQUEST_METHOD' => 'GET',
-				'HTTP_HOST'      => $cpar_host,
-				'HTTPS'          => 'on',
-				'REQUEST_URI'    => '/parity-page/',
-			),
-			$server
-		);
-		$wrapper = $cpar_tmp . 'run-' . wp_generate_password( 6, false ) . '.php';
-		file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			$wrapper,
-			'<?php define( "ABSPATH", "/" ); $_SERVER = array_merge( $_SERVER, ' . var_export( $server, true ) . ' ); $_GET = array(); $_POST = array(); $_COOKIE = ' . var_export( $cookie, true ) . '; include ' . var_export( $cpar_tmp . 'advanced-cache.php', true ) . '; echo "BYPASS";' // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
-		);
-		$out = shell_exec( escapeshellarg( $cpar_php ) . ' -n ' . escapeshellarg( $wrapper ) . ' 2>&1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec -- the only way to run a drop-in before WordPress, in a test.
-		unlink( $wrapper ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-		return (string) $out;
-	};
-	$cpar_phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
-
-	$ok( $cpar_dbody === $cpar_run(), 'cache parity drop-in: a cached page is served as plain HTML when the visitor sends no Accept-Encoding' );
-	$cpar_out = $cpar_run( array( 'HTTP_ACCEPT_ENCODING' => 'gzip, deflate, br' ) );
-	$ok( "\x1f\x8b" === substr( $cpar_out, 0, 2 ) && $cpar_dbody === @gzdecode( $cpar_out ), 'cache parity drop-in: with Accept-Encoding: gzip the stored gzip bytes are served, and they decompress to the same page' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-	$ok( $cpar_dbody === $cpar_run( array( 'HTTP_ACCEPT_ENCODING' => 'gzip;q=0, identity' ) ), 'cache parity drop-in: gzip;q=0 gets the plain copy' );
-	touch( $cpar_dfile . '.gz', time() - 500 );
-	touch( $cpar_dfile, time() - 100 );
-	$ok( $cpar_dbody === $cpar_run( array( 'HTTP_ACCEPT_ENCODING' => 'gzip' ) ), 'cache parity drop-in: a gzip copy older than its page is ignored' );
-	touch( $cpar_dfile . '.gz' );
-	touch( $cpar_dfile );
-	$ok( false !== strpos( $cpar_run( array( 'HTTP_USER_AGENT' => $cpar_phone ) ), 'PHONE' ), 'cache parity drop-in: a phone gets the phone copy' );
-	$ok( $cpar_dbody === $cpar_run( array( 'HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15' ) ), 'cache parity drop-in: an iPad, which sends a Mac user agent, gets the desktop copy' );
-	$ok( 'BYPASS' === $cpar_run( array( 'HTTP_USER_AGENT' => 'x badbot y' ) ), 'cache parity drop-in: a rejected user agent goes to WordPress' );
-	$ok( 'BYPASS' === $cpar_run( array(), array( 'a_member_tier' => '1' ) ), 'cache parity drop-in: a rejected cookie goes to WordPress' );
-	$ok( 'BYPASS' === $cpar_run( array(), array( 'wordpress_logged_in_x' => '1' ) ), 'cache parity drop-in: a login cookie still goes to WordPress' );
-	$ok( 'BYPASS' === $cpar_run( array( 'HTTP_ACCEPT' => 'text/markdown' ) ), 'cache parity drop-in: an Accept: text/markdown request goes to WordPress' );
-	$ok( $cpar_dbody === $cpar_run( array( 'HTTP_ACCEPT' => 'text/html,application/xhtml+xml,*/*;q=0.8' ) ), 'cache parity drop-in: a browser Accept header still gets the cached page' );
-
-	// Stale handling.
-	file_put_contents( $cpar_dfile . '.stale', (string) time() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$ok( 'BYPASS' === $cpar_run(), 'cache parity drop-in: a page marked stale with no rebuild running goes to WordPress' );
-	file_put_contents( $cpar_dfile . '.lock', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$ok( $cpar_dbody === $cpar_run(), 'cache parity drop-in: while a rebuild lock is live, the stale page is served' );
-	file_put_contents( $cpar_dfile . '.stale', (string) ( time() - Perdita_Caching::STALE_MAX_AGE - 60 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$ok( 'BYPASS' === $cpar_run(), 'cache parity drop-in: past the hard cap the stale page goes to WordPress' );
-	file_put_contents( $cpar_dfile . '.stale', (string) time() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	touch( $cpar_dfile . '.lock', time() - Perdita_Caching::LOCK_TTL - 5 );
-	$ok( 'BYPASS' === $cpar_run(), 'cache parity drop-in: a dead rebuild lock stops the stale page being served' );
-	unlink( $cpar_dfile . '.stale' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-	touch( $cpar_dfile, time() - 100 * DAY_IN_SECONDS );
-	touch( $cpar_dfile . '.lock' );
-	$ok( 'BYPASS' === $cpar_run(), 'cache parity drop-in: a page that expired long ago is never served stale' );
-
-	foreach ( (array) glob( $cpar_tmp . '*' ) as $cpar_f ) {
-		unlink( $cpar_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-	}
-	@rmdir( $cpar_tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-} else {
-	echo "SKIP  cache parity drop-in: no PHP CLI binary to run the drop-in in its own process\n";
-}
 
 /* ------------------------------------------------------------------ */
 /* 8. CDN rewriting.                                                    */
@@ -825,7 +708,7 @@ $cpar_set(
 	)
 );
 Perdita_Caching_Preload::build( home_url( '/parity-two-copies/' ), 'fill', Perdita_Caching::settings() );
-$ok( 2 === count( $cpar_calls ) && Perdita_Caching::is_mobile_ua( $cpar_calls[1]['args']['user-agent'] ) && ! Perdita_Caching::is_mobile_ua( $cpar_calls[0]['args']['user-agent'] ) && false !== strpos( $cpar_calls[1]['args']['user-agent'], 'Perdita Cache Preload' ), 'cache parity preload: with the phone cache on, each page is requested once per copy' );
+$ok( 2 === count( $cpar_calls ) && Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => $cpar_calls[1]['args']['user-agent'] ) ) && ! Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => $cpar_calls[0]['args']['user-agent'] ) ) && false !== strpos( $cpar_calls[1]['args']['user-agent'], 'Perdita Cache Preload' ), 'cache parity preload: with the phone cache on, each page is requested once per copy' );
 $cpar_set(
 	array(
 		'preload'       => true,
@@ -954,7 +837,7 @@ $cpar_gc = Perdita_Caching::run_gc();
 $ok( 2 === $cpar_gc && ! is_file( $cpar_old ) && ! is_file( $cpar_oldm ) && ! is_file( $cpar_old . '.gz' ) && ! is_file( $cpar_old . '.json' ), 'cache parity gc: expired pages go, every copy, with what sits beside them' );
 $ok( is_file( $cpar_new ), 'cache parity gc: a fresh page stays' );
 $ok( ! is_file( $cpar_orphan ) && ! is_file( $cpar_tmpf ), 'cache parity gc: a sidecar with no page and an abandoned temp file are swept' );
-$ok( is_file( $cpar_dir . 'index.php' ) && is_file( $cpar_dir . '.htaccess' ), 'cache parity gc: the guard files stay' );
+$ok( is_file( $cpar_dir . 'index.html' ) && is_file( $cpar_dir . '.htaccess' ), 'cache parity gc: the guard files stay' );
 // With serve stale on, a just-expired page is kept for the stale window.
 $cpar_set(
 	array(
@@ -1019,7 +902,7 @@ Perdita_Caching::purge_everything();
 /* ------------------------------------------------------------------ */
 
 $cpar_log = Perdita_Caching::log_path();
-$ok( 0 === strpos( $cpar_log, $cpar_dir ) && 1 === preg_match( '/^debug-[a-f0-9]{16}\.log\.php$/', basename( $cpar_log ) ), 'cache parity log: the log sits in the cache directory under a keyed name that ends in .php' );
+$ok( 0 === strpos( $cpar_log, $cpar_dir ) && 1 === preg_match( '/^debug-[a-f0-9]{32}\.log$/', basename( $cpar_log ) ) && Perdita_Caching::log_path() === $cpar_log, 'cache parity log: the log sits in the cache directory under a random name that ends in .log and stays the same' );
 $cpar_had_log = is_file( $cpar_log ) ? file_get_contents( $cpar_log ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 if ( null !== $cpar_had_log ) {
 	unlink( $cpar_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
@@ -1043,25 +926,20 @@ $cpar_set(
 );
 Perdita_Caching::log( 'HIT', "/a-page/ <?php echo 'x'; ?>\nINJECTED line" );
 $cpar_text = (string) file_get_contents( $cpar_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-$ok( 0 === strpos( $cpar_text, "<?php exit; ?>\n[" ), 'cache parity log: the file opens with a line that exits, so a direct request shows nothing' );
-$ok( 1 === substr_count( $cpar_text, '<?' ) && 2 === substr_count( $cpar_text, "\n" ) && false !== strpos( $cpar_text, 'HIT /a-page/' ), 'cache parity log: a line can not open a PHP tag or start a second line' );
-$ok( false !== strpos( Perdita_Caching_Tools::log_tail( 10 ), 'HIT /a-page/' ) && false === strpos( Perdita_Caching_Tools::log_tail( 10 ), 'exit' ), 'cache parity log: the tail shows log lines and never the guard line' );
+$ok( 0 === strpos( $cpar_text, '[' ) && false === strpos( $cpar_text, 'exit;' ), 'cache parity log: the file is plain text from its first byte, with no PHP guard line' );
+$ok( 1 === substr_count( $cpar_text, "\n" ) && false !== strpos( $cpar_text, 'HIT /a-page/' ), 'cache parity log: a line can not start a second line' );
+$ok( false !== strpos( Perdita_Caching_Tools::log_tail( 10 ), 'HIT /a-page/' ) && false === strpos( Perdita_Caching_Tools::log_tail( 10 ), 'exit' ), 'cache parity log: the tail shows log lines' );
 // Rotation.
 file_put_contents( $cpar_log, str_repeat( 'x', Perdita_Caching_Tools::LOG_MAX_BYTES + 10 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 clearstatcache();
 Perdita_Caching::log( 'MISS', 'after rotation' );
 clearstatcache();
-$cpar_old_log = substr( $cpar_log, 0, -8 ) . '.old.log.php';
-$ok( is_file( $cpar_old_log ) && filesize( $cpar_log ) < 200 && 0 === strpos( (string) file_get_contents( $cpar_log ), '<?php exit; ?>' ), 'cache parity log: at 1 MB the log rotates into one older file and starts again' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+$cpar_old_log = Perdita_Caching::old_log_path();
+$ok( is_file( $cpar_old_log ) && filesize( $cpar_log ) < 200 && 0 === strpos( (string) file_get_contents( $cpar_log ), '[' ), 'cache parity log: at 1 MB the log rotates into one older file and starts again' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 Perdita_Caching::purge_everything();
 $ok( is_file( $cpar_log ), 'cache parity log: a full purge leaves the log in place' );
 Perdita_Caching_Tools::log_clear();
 $ok( ! is_file( $cpar_log ) && ! is_file( $cpar_old_log ), 'cache parity log: deleting the log removes both files' );
-$cpar_dsrc = Perdita_Caching::dropin_source();
-$ok( false !== strpos( $cpar_dsrc, basename( $cpar_log ) ), 'cache parity log: while the log is on, the drop-in knows where to write' );
-$cpar_set( array() );
-$ok( false === strpos( Perdita_Caching::dropin_source(), basename( $cpar_log ) ), 'cache parity log: with the log off, the drop-in holds no log path' );
-
 /* ------------------------------------------------------------------ */
 /* 13. Admin screen and WP-CLI.                                         */
 /* ------------------------------------------------------------------ */
@@ -1246,13 +1124,12 @@ if ( null !== $cpar_had_log ) {
 	// A debug log that was here before this fragment goes back as it was.
 	file_put_contents( $cpar_log, $cpar_had_log ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 }
-$_GET    = $cpar_state['get'];
 $_COOKIE = $cpar_state['cookie'];
 $_SERVER = $cpar_state['server'];
 wp_set_current_user( $cpar_state['user'] );
 $cpar_cleanup();
 $cpar_after  = $cpar_keepers( $cpar_dir );
-$cpar_expect = array_values( array_unique( array_merge( $cpar_before, array( '.htaccess', 'index.php' ) ) ) );
+$cpar_expect = array_values( array_unique( array_merge( $cpar_before, array( '.htaccess', 'index.html' ) ) ) );
 sort( $cpar_expect );
 $ok( $cpar_after === $cpar_expect, 'cache parity: the fragment leaves the cache directory as it found it' . ( $cpar_after === $cpar_expect ? '' : ' (' . implode( ', ', array_merge( array_diff( $cpar_after, $cpar_expect ), array_diff( $cpar_expect, $cpar_after ) ) ) . ')' ) );
 unset( $GLOBALS['cpar_settings'] );

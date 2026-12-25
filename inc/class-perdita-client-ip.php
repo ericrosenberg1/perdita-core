@@ -16,8 +16,7 @@
  * trust_proxy key of perdita_security_settings, off by default), a request
  * from a trusted proxy address takes the right-most X-Forwarded-For entry
  * that isn't a trusted proxy too, never the left-most one, which a visitor
- * can write. Perdita_Firewall::client_ip() keeps the same rule before
- * WordPress loads, from the compiled config, and a test compares the two.
+ * can write.
  *
  * @package Perdita_Core
  */
@@ -75,8 +74,8 @@ class Perdita_Client_IP {
 	 */
 	public static function in_range( $ip, $cidr ) {
 		$parts = explode( '/', (string) $cidr, 2 );
-		$net   = @inet_pton( $parts[0] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a malformed range just doesn't match.
-		$addr  = @inet_pton( (string) $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a malformed address just doesn't match.
+		$net   = @inet_pton( $parts[0] ); // A malformed range just doesn't match.
+		$addr  = @inet_pton( (string) $ip ); // A malformed address just doesn't match.
 		if ( false === $net || false === $addr || strlen( $net ) !== strlen( $addr ) ) {
 			return false;
 		}
@@ -219,7 +218,7 @@ class Perdita_Client_IP {
 
 	/**
 	 * The visitor address a trusted proxy reported. Pure PHP with no
-	 * WordPress call, the rule Perdita_Firewall::client_ip() repeats.
+	 * WordPress call.
 	 *
 	 * REMOTE_ADDR has to be a trusted proxy. Perdita reads X-Forwarded-For
 	 * from the right, skips each trusted proxy address, and takes the first

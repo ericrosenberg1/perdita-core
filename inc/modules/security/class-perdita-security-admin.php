@@ -106,15 +106,14 @@ class Perdita_Security_Admin {
 		echo '<h1>' . esc_html__( 'Security hardening', 'perdita-core' ) . '</h1>';
 		echo '<p>' . esc_html__( 'Each protection is off until you turn it on, so your site stays as it is until you choose one. If you misconfigure the two with safety notes below, you can lock people out or break a page.', 'perdita-core' ) . '</p>';
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice, no state change.
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice, no state change.
-		if ( '' !== perdita_notice_text( 'perdita_err' ) ) {
-			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_err' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_err' ) ) {
+			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_err' ) ) . '</p></div>';
 		}
 
+		$this->uploads_leftover_notice( $s );
 		$this->address_notices( $s );
 		$this->status_panel( $s );
 
@@ -140,6 +139,30 @@ class Perdita_Security_Admin {
 		$this->core_check_form();
 		$this->allow_me_form();
 		echo '</div>';
+	}
+
+	/**
+	 * The lines to delete by hand, while the uploads block stays in the file
+	 * with its setting off.
+	 *
+	 * @param array $s Settings.
+	 */
+	private function uploads_leftover_notice( $s ) {
+		if ( ! empty( $s['block_uploads_php'] ) ) {
+			return;
+		}
+		$lines = Perdita_Security::uploads_block_in_file();
+		if ( '' === $lines ) {
+			return;
+		}
+		echo '<div class="notice notice-warning inline"><p>' . esc_html(
+			sprintf(
+				/* translators: %s: file path. */
+				__( 'You turned off the PHP block for uploads, but Perdita\'s rule is still in %s. Save these settings to try again, or delete these lines from that file:', 'perdita-core' ),
+				Perdita_Security::uploads_htaccess_file()
+			)
+		) . '</p>';
+		echo '<pre class="perdita-code" tabindex="0" role="region" aria-label="' . esc_attr__( 'Lines to delete from the uploads .htaccess file', 'perdita-core' ) . '"><code>' . esc_html( $lines ) . '</code></pre></div>';
 	}
 
 	/* ---------- visitor addresses ---------- */
@@ -399,13 +422,13 @@ class Perdita_Security_Admin {
 			return ! empty( $s[ $key ] );
 		};
 
-		if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
+		if ( class_exists( 'Perdita_Core_Firewall' ) && Perdita_Core_Firewall::on_sub_site() ) {
 			$rows[] = array(
 				'label' => __( 'Firewall', 'perdita-core' ),
-				'on'    => Perdita_Firewall_Config::network_on(),
-				'note'  => Perdita_Firewall_Config::network_message(),
+				'on'    => Perdita_Core_Firewall::active(),
+				'note'  => Perdita_Core_Firewall::network_message(),
 			);
-		} elseif ( class_exists( 'Perdita_Firewall_Config' ) ) {
+		} elseif ( class_exists( 'Perdita_Core_Firewall' ) ) {
 			$mode   = isset( $s['firewall_mode'] ) && 'block' === $s['firewall_mode'];
 			$rows[] = array(
 				'label' => __( 'Firewall', 'perdita-core' ),
@@ -508,7 +531,7 @@ class Perdita_Security_Admin {
 			'on'    => $block_ok,
 			'note'  => $block_ok
 				? __( 'The rule is in your uploads .htaccess file. You need a separate rule for nginx.', 'perdita-core' )
-				: ( $on( 'block_uploads_php' ) ? __( 'The rule is not in the file. Save again, or add the nginx rule below.', 'perdita-core' ) : __( 'Turn it on under Hardening.', 'perdita-core' ) ),
+				: ( $on( 'block_uploads_php' ) ? ( Perdita_Security::server_reads_htaccess() ? __( 'The rule is not in the file. Save again.', 'perdita-core' ) : __( 'Perdita can\'t use .htaccess on your server. Add the server rule under Hardening.', 'perdita-core' ) ) : __( 'Turn it on under Hardening.', 'perdita-core' ) ),
 		);
 		$rows[] = array(
 			'label' => __( 'Application passwords off', 'perdita-core' ),
@@ -613,8 +636,12 @@ class Perdita_Security_Admin {
 
 		echo '<tr><th scope="row">' . esc_html__( 'PHP in uploads', 'perdita-core' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="block_uploads_php" value="1" ' . checked( ! empty( $s['block_uploads_php'] ), true, false ) . ' /> ' . esc_html__( 'Block PHP files in the uploads folder', 'perdita-core' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'On Apache and LiteSpeed, Perdita adds a marked block to the .htaccess file in your uploads folder when you save. If you untick this box, turn the module off, or deactivate the plugin, Perdita removes the block and leaves every other line in the file alone.', 'perdita-core' ) . '</p>';
-		echo '<p class="description">' . esc_html__( 'On nginx, a .htaccess file does nothing. Add this rule to your server config instead:', 'perdita-core' ) . '</p>';
+		if ( Perdita_Security::server_reads_htaccess() ) {
+			echo '<p class="description">' . esc_html__( 'On Apache and LiteSpeed, Perdita adds a marked block to the .htaccess file in your uploads folder when you save. If you untick this box, turn the module off, or deactivate the plugin, Perdita removes the block and leaves every other line in the file alone.', 'perdita-core' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'On nginx, add this rule to your server config instead:', 'perdita-core' ) . '</p>';
+		} else {
+			echo '<p class="description">' . esc_html__( 'Your server isn\'t Apache or LiteSpeed, so Perdita writes no .htaccess rule. Add this nginx rule to your server config instead:', 'perdita-core' ) . '</p>';
+		}
 		echo '<p><code>' . esc_html( Perdita_Security::uploads_nginx_rule() ) . '</code></p>';
 		echo '</td></tr>';
 
@@ -773,10 +800,10 @@ class Perdita_Security_Admin {
 			}
 		}
 
-		$out['headers']           = ! empty( $_POST['headers'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['disable_file_edit'] = ! empty( $_POST['disable_file_edit'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['disable_xmlrpc']    = ! empty( $_POST['disable_xmlrpc'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
-		$out['trust_proxy']       = ! empty( $_POST['trust_proxy'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked above.
+		$out['headers']           = ! empty( $_POST['headers'] );
+		$out['disable_file_edit'] = ! empty( $_POST['disable_file_edit'] );
+		$out['disable_xmlrpc']    = ! empty( $_POST['disable_xmlrpc'] );
+		$out['trust_proxy']       = ! empty( $_POST['trust_proxy'] );
 		$out                      = array_merge( $out, Perdita_Security::sanitize_protections( $post ) );
 
 		// The login limits and the allowlist go through the same check the
@@ -822,18 +849,16 @@ class Perdita_Security_Admin {
 	 * sanitized as it's read: one-line fields with sanitize_text_field(),
 	 * the two boxes with sanitize_textarea_field(), and the firewall's rule
 	 * and exclusion lists value by value. A missing field stays missing, so
-	 * each sanitize method still applies its own default. Only save() calls
-	 * this, after its capability and nonce checks.
+	 * each sanitize method still applies its own default.
 	 *
 	 * @return array
 	 */
 	private static function posted_settings() {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- save() runs check_admin_referer() before it calls this.
+		check_admin_referer( self::SAVE_ACTION );
 		$text = array(
 			'perdita_fw_section',
 			'firewall',
 			'firewall_mode',
-			'firewall_load',
 			'fw_trust_roles',
 			'login_limit',
 			'login_max',
@@ -870,7 +895,6 @@ class Perdita_Security_Admin {
 				$post[ $key ] = map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' );
 			}
 		}
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		return $post;
 	}
 

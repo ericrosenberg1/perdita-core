@@ -3,12 +3,12 @@
  * Backups engine: create, list, restore, and prune backup sets.
  *
  * A backup is a full copy of your database and (optionally) your files, so
- * where it lives and how it is served is the whole ballgame. Everything in this
- * class is built around that: backups are written under the uploads directory
- * in a folder that is hardened against direct web access, every filename
- * carries a per-site secret plus a random token so paths are unguessable, and
- * downloads only ever happen through an authenticated admin handler that
- * streams the file after validating the path.
+ * Perdita writes it to uploads/perdita-core/backups/ (or the folder the
+ * perdita_backups_dir filter names), adds deny files for Apache and IIS, puts
+ * a random 32-character token in every file name, and sends downloads through
+ * an admin handler that checks the path. Before a backup, Perdita asks your
+ * server for a test file in that folder. When Perdita gets the file back, it
+ * writes no backup until the owner turns on allow_public.
  *
  * WHAT A BACKUP SET IS
  *   perdita-<date>-<32hex>.sql          the database dump
@@ -16,11 +16,10 @@
  *   perdita-<date>-<32hex>.manifest.json  what is in the set, sizes, sha256s
  * The three share one base name, so a "set" is just that base name.
  *
- * HONEST LIMITS
- *   Free backups live on the same server as the site. That is great for a quick
+ * LIMITS
+ *   Backups live on the same server as the site. That is great for a quick
  *   rollback after a bad update, but it is not off-site disaster recovery: if
- *   the host disk dies, the backup dies with it. Off-site storage (S3) ships
- *   in Perdita Pro's Backups module. Very large sites may also hit host memory or time
+ *   the host disk dies, the backup dies with it. Very large sites may also hit host memory or time
  *   limits during a files archive or a restore. The engine streams to disk and
  *   chunks the database to stay light, but it cannot beat a hard host cap.
  *
@@ -42,9 +41,16 @@ class Perdita_Backups {
 	const CRON_HOOK = 'perdita_backups_run';
 
 	/**
-	 * Directory name under the uploads basedir where sets are stored.
+	 * The backups folder under uploads before the move to
+	 * uploads/perdita-core/backups/. Perdita refuses sales downloads from it
+	 * and leaves it out of the files archive.
 	 */
 	const DIR_NAME = 'perdita-backups';
+
+	/**
+	 * Option holding the last answer to "can anyone download from the folder".
+	 */
+	const FOLDER_CHECK_OPTION = 'perdita_backups_folder_check';
 
 	/**
 	 * How many rows to read per SELECT while dumping a table. Kept modest so the
@@ -53,7 +59,7 @@ class Perdita_Backups {
 	const CHUNK = 500;
 
 	/**
-	 * First comment line of every dump written since 0.19.13-beta. Dumps
+	 * First comment line of every dump written since 0.19.13. Dumps
 	 * before it ran values through esc_sql() alone, and WordPress's
 	 * esc_sql() swaps every "%" for a random per-request placeholder, so
 	 * those dumps hold "{64 hex}" where the site had "%". import_database()
@@ -87,12 +93,17 @@ class Perdita_Backups {
 		// Custom weekly schedule for wp-cron.
 		add_filter( 'cron_schedules', array( $this, 'add_weekly_schedule' ) );
 
+		// Deactivating the plugin clears the event. Book it again once the
+		// plugin is back, so a saved schedule never stops without a word.
+		add_action( 'admin_init', array( $this, 'restore_schedule' ) );
+
 		// Authenticated actions. Every handler re-checks capability + nonce.
 		add_action( 'admin_post_perdita_backups_run', array( $this, 'handle_run_now' ) );
 		add_action( 'admin_post_perdita_backups_download', array( $this, 'handle_download' ) );
 		add_action( 'admin_post_perdita_backups_delete', array( $this, 'handle_delete' ) );
 		add_action( 'admin_post_perdita_backups_restore', array( $this, 'handle_restore' ) );
 		add_action( 'admin_post_perdita_backups_settings', array( $this, 'handle_save_settings' ) );
+		add_action( 'admin_post_perdita_backups_check', array( $this, 'handle_check_folder' ) );
 	}
 
 	/* ---------------------------------------------------------------------
@@ -106,10 +117,11 @@ class Perdita_Backups {
 	 */
 	public static function defaults() {
 		return array(
-			'schedule'  => 'off',   // off | daily | weekly.
-			'retention' => 5,       // keep the newest N sets.
-			'contents'  => 'both',  // database | files | both.
-			'secret'    => '',      // per-site random token, set on install.
+			'schedule'     => 'off',  // off | daily | weekly.
+			'retention'    => 5,      // keep the newest N sets.
+			'contents'     => 'both', // database | files | both.
+			'secret'       => '',     // per-site random token, set on install.
+			'allow_public' => false,  // write backups into a folder anyone can read.
 		);
 	}
 
@@ -136,7 +148,8 @@ class Perdita_Backups {
 
 	/**
 	 * Sanitize a settings array on write. Static so the admin class can reuse it.
-	 * The secret is never taken from input, only preserved from storage.
+	 * The secret always comes from storage. allow_public keeps its stored value
+	 * when the input has no such key.
 	 *
 	 * @param array $input Raw input.
 	 * @return array Clean settings.
@@ -159,10 +172,11 @@ class Perdita_Backups {
 		$retention = max( 1, min( 100, $retention ) );
 
 		return array(
-			'schedule'  => $schedule,
-			'retention' => $retention,
-			'contents'  => $contents,
-			'secret'    => $prev['secret'], // Never from input.
+			'schedule'     => $schedule,
+			'retention'    => $retention,
+			'contents'     => $contents,
+			'secret'       => $prev['secret'], // Never from input.
+			'allow_public' => array_key_exists( 'allow_public', $input ) ? ! empty( $input['allow_public'] ) : ! empty( $prev['allow_public'] ),
 		);
 	}
 
@@ -177,11 +191,40 @@ class Perdita_Backups {
 	 * @return string
 	 */
 	public static function dir() {
-		$up = wp_upload_dir();
+		$up = wp_upload_dir( null, false );
 		if ( empty( $up['basedir'] ) ) {
 			return '';
 		}
-		return trailingslashit( $up['basedir'] ) . self::DIR_NAME . '/';
+		$default = Perdita_Core::data_dir( 'backups' );
+
+		/**
+		 * The folder Perdita writes backups to. Name a folder of its own
+		 * outside your web root, and nobody can fetch a backup by address:
+		 *
+		 *     add_filter( 'perdita_backups_dir', function () {
+		 *         return '/home/example/site-backups';
+		 *     } );
+		 *
+		 * Perdita ignores a relative path, a path with "..", and any parent
+		 * folder of WordPress, wp-content, or uploads.
+		 *
+		 * @param string $default Absolute path of uploads/perdita-core/backups/.
+		 */
+		$dir = apply_filters( 'perdita_backups_dir', $default );
+		if ( ! is_string( $dir ) || '' === $dir || ! path_is_absolute( $dir ) ) {
+			return $default;
+		}
+		$dir = trailingslashit( wp_normalize_path( $dir ) );
+		if ( false !== strpos( $dir, '/../' ) ) {
+			return $default;
+		}
+		foreach ( array( ABSPATH, WP_CONTENT_DIR, $up['basedir'] ) as $protected ) {
+			// The guard files deny all web requests, so never a parent folder.
+			if ( 0 === strpos( trailingslashit( wp_normalize_path( $protected ) ), $dir ) ) {
+				return $default;
+			}
+		}
+		return $dir;
 	}
 
 	/**
@@ -206,8 +249,8 @@ class Perdita_Backups {
 	 * the whole site:
 	 *   (a) .htaccess "Require all denied" (+ legacy "Deny from all") for Apache.
 	 *   (b) web.config denying access for IIS.
-	 *   (c) index.php so the directory is never browsable.
-	 *   (d) a per-site secret in settings, and a 32-hex random component in every
+	 *   (c) index.html so the directory is never browsable.
+	 *   (d) a 32-hex random component in every
 	 *       filename, so even a server misconfig that exposes the folder does not
 	 *       expose guessable URLs.
 	 * nginx ignores .htaccess, so the admin screen shows an nginx deny snippet and
@@ -253,8 +296,8 @@ class Perdita_Backups {
 		);
 
 		self::write_guard(
-			$dir . 'index.php',
-			"<?php // Silence is golden.\n"
+			$dir . 'index.html',
+			"<!doctype html><title></title>\n"
 		);
 	}
 
@@ -265,11 +308,202 @@ class Perdita_Backups {
 	 * @param string $contents Desired contents.
 	 */
 	private static function write_guard( $path, $contents ) {
-		if ( file_exists( $path ) && $contents === (string) @file_get_contents( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( is_readable( $path ) && md5( $contents ) === md5_file( $path ) ) {
 			return;
 		}
-		// Direct write: these are static guard files in our own private dir.
-		@file_put_contents( $path, $contents, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged
+		self::put_file( $path, $contents );
+	}
+
+	/**
+	 * Replace a file's contents under an exclusive lock.
+	 *
+	 * @param string $path     Absolute file path.
+	 * @param string $contents New contents.
+	 * @return bool Whether every byte was written.
+	 */
+	private static function put_file( $path, $contents ) {
+		try {
+			$file = new SplFileObject( $path, 'cb' );
+		} catch ( \Exception $e ) {
+			return false;
+		}
+		$ok = $file->flock( LOCK_EX ) && $file->ftruncate( 0 ) && self::append( $file, $contents );
+		$file->flock( LOCK_UN );
+		return $ok;
+	}
+
+	/**
+	 * Write a string to an open file.
+	 *
+	 * @param SplFileObject $file Open file.
+	 * @param string        $text Text.
+	 * @return bool Whether every byte was written.
+	 */
+	private static function append( SplFileObject $file, $text ) {
+		return strlen( $text ) === $file->fwrite( $text );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Can anyone download from the folder?
+	 *
+	 * nginx and PHP's built-in server ignore .htaccess, so the only proof is
+	 * to ask the web server for a file and see what comes back.
+	 * ------------------------------------------------------------------- */
+
+	/**
+	 * The web address of a folder, or '' when it sits outside every folder
+	 * this site serves.
+	 *
+	 * @param string $dir Absolute path with a trailing slash.
+	 * @return string URL with a trailing slash, or ''.
+	 */
+	private static function folder_url( $dir ) {
+		$up    = wp_upload_dir( null, false );
+		$roots = array(
+			array( $up['basedir'], $up['baseurl'] ),
+			array( WP_CONTENT_DIR, content_url() ),
+			array( ABSPATH, site_url() ),
+		);
+		// With WordPress in a subfolder, sites often serve the content folder's parent.
+		if ( '' !== trim( (string) wp_parse_url( content_url(), PHP_URL_PATH ), '/' ) ) {
+			$roots[] = array( dirname( WP_CONTENT_DIR ), dirname( content_url() ) );
+		}
+		$docroot = isset( $_SERVER['DOCUMENT_ROOT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) ) : '';
+		if ( '' !== trim( $docroot, '/\\' ) ) {
+			$home    = wp_parse_url( home_url() );
+			$port    = empty( $home['port'] ) ? '' : ':' . $home['port'];
+			$roots[] = array( $docroot, $home['scheme'] . '://' . $home['host'] . $port );
+		}
+
+		$real = static function ( $path ) {
+			$resolved = realpath( $path );
+			return trailingslashit( wp_normalize_path( false === $resolved ? $path : $resolved ) );
+		};
+		$dir  = $real( $dir );
+		foreach ( $roots as list( $path, $url ) ) {
+			$root = $real( $path );
+			if ( 0 === strpos( $dir, $root ) ) {
+				$parts = array_map( 'rawurlencode', explode( '/', substr( $dir, strlen( $root ) ) ) );
+				return trailingslashit( $url ) . implode( '/', $parts );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The nginx rule that blocks the folder, or '' when the folder has no web
+	 * address.
+	 *
+	 * @return string
+	 */
+	public static function nginx_rule() {
+		$url = self::folder_url( self::dir() );
+		if ( '' === $url ) {
+			return '';
+		}
+		return 'location ^~ ' . wp_parse_url( $url, PHP_URL_PATH ) . " {\n    deny all;\n    return 403;\n}";
+	}
+
+	/**
+	 * The saved check for the current folder.
+	 *
+	 * @return array|null result ('blocked', 'readable', or 'unknown'), time, and dir.
+	 */
+	public static function last_check() {
+		$saved = get_option( self::FOLDER_CHECK_OPTION );
+		if ( ! is_array( $saved ) || ! isset( $saved['result'], $saved['time'], $saved['dir'] ) || self::dir() !== $saved['dir'] ) {
+			return null;
+		}
+		return $saved;
+	}
+
+	/**
+	 * Ask the web server for a test file in the folder, and save the answer.
+	 *
+	 * @return string 'readable' when the server sent the file, 'blocked' when
+	 *                it refused or the folder has no web address, and 'unknown'
+	 *                when the request gave no clear answer.
+	 */
+	public static function check_folder() {
+		self::harden();
+		$result = self::probe_folder( self::dir() );
+		update_option(
+			self::FOLDER_CHECK_OPTION,
+			array(
+				'result' => $result,
+				'time'   => time(),
+				'dir'    => self::dir(),
+			),
+			false
+		);
+		return $result;
+	}
+
+	/**
+	 * The requests behind check_folder(). One probe per backup file type,
+	 * since an owner can write a server rule for one extension alone.
+	 *
+	 * @param string $dir Backups folder.
+	 * @return string See check_folder().
+	 */
+	private static function probe_folder( $dir ) {
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return 'unknown';
+		}
+		$url = self::folder_url( $dir );
+		if ( '' === $url ) {
+			return 'blocked';
+		}
+
+		$result = 'blocked';
+		foreach ( array( 'sql', 'zip' ) as $extension ) {
+			$name = 'perdita-check-' . self::random_token() . '.' . $extension;
+			$body = self::random_token();
+			if ( ! self::put_file( $dir . $name, $body ) ) {
+				return 'unknown';
+			}
+			$response = wp_remote_get(
+				$url . $name,
+				array(
+					'timeout'     => 5,
+					'redirection' => 0,
+					'sslverify'   => Perdita_Core::loopback_ssl_verify(),
+				)
+			);
+			wp_delete_file( $dir . $name );
+
+			if ( is_wp_error( $response ) ) {
+				$result = 'unknown';
+				continue;
+			}
+			if ( false !== strpos( wp_remote_retrieve_body( $response ), $body ) ) {
+				return 'readable';
+			}
+			// From a redirect, a server error, a rate limit, or a bot
+			// challenge, Perdita learns nothing about the file.
+			$code    = (int) wp_remote_retrieve_response_code( $response );
+			$refused = $code >= 400 && $code < 500 && 429 !== $code && '' === wp_remote_retrieve_header( $response, 'cf-mitigated' );
+			if ( ! $refused ) {
+				$result = 'unknown';
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * The gate in front of every backup. Code that writes its own files into
+	 * dir() calls this first. Perdita trusts a "blocked" answer for a day, and
+	 * checks again after any other one.
+	 *
+	 * @return WP_Error|null An error when Perdita must not write, or null.
+	 */
+	public static function write_refusal() {
+		$saved  = self::last_check();
+		$recent = $saved && 'blocked' === $saved['result'] && time() - (int) $saved['time'] < DAY_IN_SECONDS;
+		if ( $recent || 'readable' !== self::check_folder() || ! empty( self::settings()['allow_public'] ) ) {
+			return null;
+		}
+		return new WP_Error( 'perdita_backups_public', __( 'Perdita didn\'t write a backup, because anyone who has a file\'s address can download it from your server. Add the server rule on the Backups screen and press Check again, or turn on public backups on that screen.', 'perdita-core' ) );
 	}
 
 	/**
@@ -332,8 +566,8 @@ class Perdita_Backups {
 		}
 
 		// The resolved path must sit inside the backups directory.
-		$prefix = trailingslashit( $real_dir );
-		if ( 0 !== strpos( $real, $prefix ) ) {
+		$prefix = trailingslashit( wp_normalize_path( $real_dir ) );
+		if ( 0 !== strpos( wp_normalize_path( $real ), $prefix ) ) {
 			return '';
 		}
 		return $real;
@@ -359,7 +593,7 @@ class Perdita_Backups {
 		$sets = array();
 		foreach ( (array) glob( $dir . 'perdita-*.manifest.json' ) as $manifest_path ) {
 			$base = basename( $manifest_path, '.manifest.json' );
-			$data = json_decode( (string) @file_get_contents( $manifest_path ), true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_get_contents
+			$data = is_readable( $manifest_path ) ? wp_json_file_decode( $manifest_path, array( 'associative' => true ) ) : null;
 			if ( ! is_array( $data ) ) {
 				continue;
 			}
@@ -431,11 +665,16 @@ class Perdita_Backups {
 	 */
 	private static function without_time_limit( callable $work ) {
 		$limit = (int) ini_get( 'max_execution_time' );
-		@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- lifted for one backup or restore, put back in the finally block below.
+		$can   = function_exists( 'set_time_limit' ); // Some hosts disable this function.
+		if ( $can ) {
+			set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- lifted for one backup or restore, put back in the finally block below.
+		}
 		try {
 			return $work();
 		} finally {
-			@set_time_limit( $limit ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- puts back the limit read above.
+			if ( $can ) {
+				set_time_limit( $limit ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_set_time_limit, Squiz.PHP.DiscouragedFunctions.Discouraged -- puts back the limit read above.
+			}
 		}
 	}
 
@@ -454,6 +693,11 @@ class Perdita_Backups {
 			return new WP_Error( 'perdita_backups_dir', __( 'Perdita couldn\'t create the backups directory.', 'perdita-core' ) );
 		}
 
+		$refusal = self::write_refusal();
+		if ( $refusal ) {
+			return $refusal;
+		}
+
 		$s = self::settings();
 		if ( '' === $contents ) {
 			$contents = $s['contents'];
@@ -461,12 +705,10 @@ class Perdita_Backups {
 		$do_db    = in_array( $contents, array( 'database', 'both' ), true );
 		$do_files = in_array( $contents, array( 'files', 'both' ), true );
 
-		// Base name: date + per-site secret slice + fresh random token. The secret
-		// makes names unguessable per-site, the random token per-set.
+		// Base name: date plus a fresh random token, so nobody can guess it.
 		$stamp = gmdate( 'Ymd-His' );
 		$token = self::random_token();
 		$base  = 'perdita-' . $stamp . '-' . $token;
-
 
 		$manifest = array(
 			'created'     => time(),
@@ -506,7 +748,7 @@ class Perdita_Backups {
 		// --- Manifest ---
 		$manifest_path = $dir . $base . '.manifest.json';
 		$json          = wp_json_encode( $manifest, JSON_PRETTY_PRINT );
-		if ( false === @file_put_contents( $manifest_path, $json, LOCK_EX ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( false === $json || ! self::put_file( $manifest_path, $json ) ) {
 			return new WP_Error( 'perdita_backups_manifest', __( 'Perdita couldn\'t write the backup manifest.', 'perdita-core' ) );
 		}
 
@@ -524,7 +766,7 @@ class Perdita_Backups {
 		return array(
 			'name'   => $name,
 			'bytes'  => file_exists( $path ) ? (int) filesize( $path ) : 0,
-			'sha256' => file_exists( $path ) ? (string) @hash_file( 'sha256', $path ) : '', // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			'sha256' => is_readable( $path ) ? (string) hash_file( 'sha256', $path ) : '',
 		);
 	}
 
@@ -550,7 +792,7 @@ class Perdita_Backups {
 	 *
 	 * For each table: DROP TABLE IF EXISTS, the SHOW CREATE TABLE statement, then
 	 * chunked INSERTs read 500 rows at a time. Values are escaped so the dump is
-	 * safe to replay. Written with fwrite as we go, so a large table never lands
+	 * safe to replay. Written row by row, so a large table never lands
 	 * whole in memory.
 	 *
 	 * @param string $path Destination .sql path.
@@ -559,45 +801,48 @@ class Perdita_Backups {
 	private function export_database( $path ) {
 		global $wpdb;
 
-		$fh = @fopen( $path, 'wb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		if ( false === $fh ) {
+		try {
+			$fh = new SplFileObject( $path, 'wb' );
+		} catch ( \Exception $e ) {
 			return new WP_Error( 'perdita_backups_sql_open', __( 'Could not open the database dump file for writing.', 'perdita-core' ) );
 		}
+		$failed = new WP_Error( 'perdita_backups_sql_write', __( 'Writing the database dump failed. The disk may be full.', 'perdita-core' ) );
 
-		fwrite( $fh, self::DUMP_FORMAT_LINE . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fwrite( $fh, "-- Perdita Backups database dump\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fwrite( $fh, '-- Generated: ' . gmdate( 'c' ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fwrite( $fh, '-- Site: ' . home_url() . "\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fwrite( $fh, "SET FOREIGN_KEY_CHECKS=0;\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fwrite( $fh, "SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		$header = self::DUMP_FORMAT_LINE . "\n"
+			. "-- Perdita Backups database dump\n"
+			. '-- Generated: ' . gmdate( 'c' ) . "\n"
+			. '-- Site: ' . home_url() . "\n\n"
+			. "SET FOREIGN_KEY_CHECKS=0;\n"
+			. "SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n";
+		if ( ! self::append( $fh, $header ) ) {
+			return $failed;
+		}
 
 		// Every base table in this database.
 		$tables = $wpdb->get_col( 'SHOW TABLES' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		if ( empty( $tables ) ) {
-			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			return new WP_Error( 'perdita_backups_no_tables', __( 'Perdita found no database tables to back up.', 'perdita-core' ) );
 		}
 
 		foreach ( $tables as $table ) {
 			$table_q = '`' . str_replace( '`', '``', $table ) . '`';
 
-			fwrite( $fh, "\n-- --------------------------------------------------------\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			fwrite( $fh, '-- Table: ' . $table . "\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-			fwrite( $fh, 'DROP TABLE IF EXISTS ' . $table_q . ";\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+			$intro = "\n-- --------------------------------------------------------\n"
+				. '-- Table: ' . $table . "\n\n"
+				. 'DROP TABLE IF EXISTS ' . $table_q . ";\n";
 
 			// SHOW CREATE TABLE returns [ Table, Create Table ].
-			$create_row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			// A read of the table's definition. Nothing here changes a table.
+			$create_row = $wpdb->get_row( $wpdb->prepare( 'SHOW CREATE TABLE %i', $table ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- SHOW reads the schema for the dump.
 			if ( is_array( $create_row ) && isset( $create_row[1] ) ) {
-				fwrite( $fh, $create_row[1] . ";\n\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+				$intro .= $create_row[1] . ";\n\n";
+			}
+			if ( ! self::append( $fh, $intro ) ) {
+				return $failed;
 			}
 
-			// Row count, then chunked SELECTs.
-			$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			if ( $total < 1 ) {
-				continue;
-			}
-
-			for ( $offset = 0; $offset < $total; $offset += self::CHUNK ) {
+			// A batch of rows at a time. A short batch is the last one.
+			for ( $offset = 0, $got = self::CHUNK; self::CHUNK === $got; $offset += self::CHUNK ) {
 				// Table name is from SHOW TABLES, not user input. The table, LIMIT,
 				// and OFFSET are prepared.
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- full-table dump, read once.
@@ -605,11 +850,9 @@ class Perdita_Backups {
 					$wpdb->prepare( 'SELECT * FROM %i LIMIT %d OFFSET %d', $table, self::CHUNK, $offset ),
 					ARRAY_A
 				);
-				if ( empty( $rows ) ) {
-					break;
-				}
+				$got = count( (array) $rows );
 
-				foreach ( $rows as $row ) {
+				foreach ( (array) $rows as $row ) {
 					$cols = array();
 					$vals = array();
 					foreach ( $row as $col => $value ) {
@@ -617,16 +860,16 @@ class Perdita_Backups {
 						$vals[] = self::sql_value( $value );
 					}
 					$line = 'INSERT INTO ' . $table_q . ' (' . implode( ', ', $cols ) . ') VALUES (' . implode( ', ', $vals ) . ");\n";
-					if ( false === fwrite( $fh, $line ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-						fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-						return new WP_Error( 'perdita_backups_sql_write', __( 'Writing the database dump failed. The disk may be full.', 'perdita-core' ) );
+					if ( ! self::append( $fh, $line ) ) {
+						return $failed;
 					}
 				}
 			}
 		}
 
-		fwrite( $fh, "\nSET FOREIGN_KEY_CHECKS=1;\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		if ( ! self::append( $fh, "\nSET FOREIGN_KEY_CHECKS=1;\n" ) ) {
+			return $failed;
+		}
 		return true;
 	}
 
@@ -635,6 +878,7 @@ class Perdita_Backups {
 	 *
 	 * Default set is wp-content, but we explicitly skip:
 	 *   - the backups directory itself (never recurse into our own output),
+	 *   - the backup and page cache folders of this and earlier versions,
 	 *   - common cache directories (cache, upgrade, wp-rocket, litespeed, w3tc),
 	 *   - node_modules and .git anywhere in the tree.
 	 *
@@ -646,8 +890,7 @@ class Perdita_Backups {
 			return new WP_Error( 'perdita_backups_no_zip', __( 'PHP\'s ZipArchive extension isn\'t available, so Perdita can\'t create a files backup. A database-only backup still works.', 'perdita-core' ) );
 		}
 
-		$source = defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : ( ABSPATH . 'wp-content' );
-		$source = untrailingslashit( $source );
+		$source = untrailingslashit( WP_CONTENT_DIR );
 		if ( ! is_dir( $source ) ) {
 			return new WP_Error( 'perdita_backups_no_source', __( 'Perdita couldn\'t find the wp-content directory.', 'perdita-core' ) );
 		}
@@ -716,9 +959,14 @@ class Perdita_Backups {
 
 		// Skip cache dirs, node_modules, and .git wherever they appear.
 		if ( $current->isDir() ) {
-			$skip_dirs = array( 'node_modules', '.git', 'cache', 'upgrade', 'wp-rocket-cache', 'litespeed', 'w3tc-cache', 'et-cache' );
+			$skip_dirs = array( 'node_modules', '.git', 'cache', 'upgrade', 'wp-rocket-cache', 'litespeed', 'w3tc-cache', 'et-cache', self::DIR_NAME, 'perdita-cache' );
 			if ( in_array( $name, $skip_dirs, true ) ) {
 				return true; // Exclude.
+			}
+			// The default folder, also when a filter moved backups elsewhere,
+			// and on every other site of a network.
+			if ( 'backups' === $name && 'perdita-core' === basename( dirname( $path ) ) ) {
+				return true;
 			}
 		}
 		return false; // Keep.
@@ -816,9 +1064,8 @@ class Perdita_Backups {
 			);
 		}
 
-		// Enforce retention now so the snapshot does not blow past the cap.
-		$this->enforce_retention();
-
+		// No retention here: it could delete the set this restore still has to
+		// read. The next backup applies the limit.
 		try {
 			// Step 2: database.
 			if ( '' !== $sql_real ) {
@@ -880,8 +1127,9 @@ class Perdita_Backups {
 	private function import_database( $sql_path ) {
 		global $wpdb;
 
-		$fh = @fopen( $sql_path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		if ( false === $fh ) {
+		try {
+			$fh = new SplFileObject( $sql_path, 'rb' );
+		} catch ( \Exception $e ) {
 			return new WP_Error( 'perdita_backups_import_open', __( 'Perdita couldn\'t open the database dump for reading.', 'perdita-core' ) );
 		}
 
@@ -892,7 +1140,8 @@ class Perdita_Backups {
 		$repair = true;
 		$first  = true;
 
-		while ( false !== ( $line = fgets( $fh ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fgets
+		while ( ! $fh->eof() ) {
+			$line = $fh->fgets();
 			if ( $first ) {
 				$first  = false;
 				$repair = self::DUMP_FORMAT_LINE !== rtrim( $line );
@@ -926,7 +1175,6 @@ class Perdita_Backups {
 				if ( false === $result && '' !== (string) $wpdb->last_error ) {
 					$err = $wpdb->last_error;
 					$wpdb->suppress_errors( $suppress );
-					fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 					return new WP_Error(
 						'perdita_backups_import_query',
 						sprintf(
@@ -940,12 +1188,14 @@ class Perdita_Backups {
 		}
 
 		$wpdb->suppress_errors( $suppress );
-		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		return true;
 	}
 
 	/**
-	 * Restore files by extracting the archive over wp-content.
+	 * Restore files by extracting the archive over the content folder. The
+	 * archive names every file wp-content/..., whatever this site calls the
+	 * folder, so each one goes to its place under WP_CONTENT_DIR. An entry
+	 * outside wp-content/, or with a .. in its path, is skipped.
 	 *
 	 * @param string $zip_path Absolute .zip path (already validated).
 	 * @return true|WP_Error
@@ -960,17 +1210,74 @@ class Perdita_Backups {
 			return new WP_Error( 'perdita_backups_import_zip', __( 'Perdita couldn\'t open the backup archive.', 'perdita-core' ) );
 		}
 
-		// Archive paths are stored relative to ABSPATH as wp-content/... so we
-		// extract into ABSPATH. extractTo protects against Zip-slip in modern PHP,
-		// but we still confirm the target base.
-		$target = untrailingslashit( ABSPATH );
-		$ok     = $zip->extractTo( trailingslashit( $target ) );
+		$ok = self::extract_content( $zip, WP_CONTENT_DIR );
 		$zip->close();
 
 		if ( ! $ok ) {
 			return new WP_Error( 'perdita_backups_import_extract', __( 'Perdita couldn\'t extract the backup archive. Check file permissions and free disk space.', 'perdita-core' ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Write an archive's wp-content/ entries under a folder.
+	 *
+	 * @param ZipArchive $zip    Open archive.
+	 * @param string     $target The content folder.
+	 * @return bool Whether every entry was written.
+	 */
+	public static function extract_content( ZipArchive $zip, $target ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php'; // wp_opcache_invalidate().
+		$target = trailingslashit( $target );
+		$ok     = true;
+		$count  = count( $zip );
+		for ( $i = 0; $i < $count; $i++ ) {
+			$entry = (string) $zip->getNameIndex( $i );
+			$name  = str_replace( '\\', '/', $entry );
+			$rel   = 0 === strpos( $name, 'wp-content/' ) ? substr( $name, 11 ) : '';
+			if ( '' === $rel || 0 !== validate_file( $rel ) || in_array( '..', explode( '/', $rel ), true ) ) {
+				continue;
+			}
+			if ( '/' === substr( $rel, -1 ) ) {
+				$ok = wp_mkdir_p( $target . $rel ) && $ok;
+				continue;
+			}
+			$from = wp_mkdir_p( dirname( $target . $rel ) ) ? $zip->getStream( $entry ) : false;
+			if ( $from && self::stream_to_file( $from, $target . $rel ) ) {
+				wp_opcache_invalidate( $target . $rel, true );
+			} else {
+				$ok = false;
+			}
+			unset( $from ); // Closes the archive's stream.
+		}
+		return $ok;
+	}
+
+	/**
+	 * Copy a stream to a file a megabyte at a time.
+	 *
+	 * @param resource $from Open stream.
+	 * @param string   $path Destination.
+	 * @return bool Whether every byte was written.
+	 */
+	private static function stream_to_file( $from, $path ) {
+		try {
+			$to = new SplFileObject( $path, 'wb' );
+		} catch ( \Exception $e ) {
+			return false;
+		}
+		while ( true ) {
+			$chunk = stream_get_contents( $from, MB_IN_BYTES );
+			if ( false === $chunk ) {
+				return false;
+			}
+			if ( '' === $chunk ) {
+				return true;
+			}
+			if ( ! self::append( $to, $chunk ) ) {
+				return false;
+			}
+		}
 	}
 
 	/* ---------------------------------------------------------------------
@@ -991,6 +1298,16 @@ class Perdita_Backups {
 			);
 		}
 		return $schedules;
+	}
+
+	/**
+	 * Book the saved schedule when its event is missing.
+	 */
+	public function restore_schedule() {
+		$schedule = self::settings()['schedule'];
+		if ( in_array( $schedule, array( 'daily', 'weekly' ), true ) && ! wp_next_scheduled( self::CRON_HOOK ) ) {
+			self::sync_schedule( $schedule );
+		}
 	}
 
 	/**
@@ -1091,6 +1408,19 @@ class Perdita_Backups {
 	}
 
 	/**
+	 * Check again: ask the server for a test file and show the answer.
+	 */
+	public function handle_check_folder() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
+		}
+		check_admin_referer( 'perdita_backups_check' );
+
+		self::check_folder();
+		$this->redirect_notice( 'checked' );
+	}
+
+	/**
 	 * Stream a backup file to the browser. The ONLY way a backup leaves the
 	 * server. Capability + nonce, then the requested name is validated against
 	 * the backups directory with realpath() before a single byte is sent.
@@ -1113,6 +1443,12 @@ class Perdita_Backups {
 			wp_die( esc_html__( 'Perdita can\'t download that file type.', 'perdita-core' ) );
 		}
 
+		try {
+			$file = new SplFileObject( $real, 'rb' );
+		} catch ( \Exception $e ) {
+			wp_die( esc_html__( 'Perdita couldn\'t find that file.', 'perdita-core' ) );
+		}
+
 		$size = (int) filesize( $real );
 		$name = basename( $real );
 
@@ -1123,19 +1459,13 @@ class Perdita_Backups {
 		header( 'Content-Transfer-Encoding: binary' );
 		header( 'Content-Length: ' . $size );
 
-		// Flush any output buffering so the binary is not corrupted.
+		// Flush any output buffering so the binary is not corrupted, and so
+		// a large file streams without sitting in memory.
 		while ( ob_get_level() ) {
 			ob_end_clean();
 		}
 
-		$fh = @fopen( $real, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		if ( false !== $fh ) {
-			while ( ! feof( $fh ) ) {
-				echo fread( $fh, 8192 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.file_system_operations_fread -- binary file stream.
-				flush();
-			}
-			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-		}
+		$file->fpassthru();
 		exit;
 	}
 

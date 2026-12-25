@@ -1,19 +1,16 @@
 <?php
 /**
  * Switch to Perdita: the source registry, import with a snapshot and undo,
- * deactivate and reactivate, and the resumable meta batch.
+ * and the resumable meta batch.
  *
  * Sources register through the `perdita_switch_sources` filter (see
  * class-perdita-switch-source.php for the contract). Everything here is
- * read-only toward the other plugin: Perdita reads its settings. The
- * self-hosted build can also turn the plugin off and back on, each on an
- * owner's confirmed click. The directory build never changes which plugins
- * are active, and sends the owner to the Plugins screen instead.
+ * read-only toward the other plugin: Perdita reads its settings, and sends
+ * the owner to the Plugins screen to turn it off or back on.
  *
  * Stored state:
- *   option perdita_switch_state      id => imported, skipped, deactivated,
- *                                    reactivated, undone (unix times) and the
- *                                    last import's counts.
+ *   option perdita_switch_state      id => imported, skipped, undone (unix
+ *                                    times) and the last import's counts.
  *   option perdita_switch_snapshots  id => the Perdita options an import
  *                                    changed, as they were before it, and the
  *                                    module's on/off state.
@@ -160,8 +157,10 @@ class Perdita_Switch {
 			array(
 				'imported'    => 0,
 				'skipped'     => 0,
+				// wporg-strip:start
 				'deactivated' => 0,
 				'reactivated' => 0,
+				// wporg-strip:end
 				'undone'      => 0,
 				'counts'      => array(),
 			),
@@ -449,13 +448,9 @@ class Perdita_Switch {
 				$state = Perdita_Core::state();
 				unset( $state['modules'][ $module ] );
 				Perdita_Core::save_state( $state );
-				if ( 'caching' === $module ) {
-					Perdita_Core::remove_cache_dropin();
-				}
 			}
 		}
 		Perdita_Switch_Target::after_restore( $module );
-		$config_note = 'caching' === $module ? Perdita_Switch_Leftovers::undo_wp_cache( $id ) : '';
 
 		$all = get_option( self::SNAPSHOTS, array() );
 		unset( $all[ $id ] );
@@ -475,15 +470,16 @@ class Perdita_Switch {
 		}
 		$out['ok'] = true;
 		/* translators: %s: plugin name. */
-		$out['message'] = trim( sprintf( __( 'Undid the import from %s. You have Perdita\'s settings back the way they were before the import.', 'perdita-core' ), $source->label() ) . ' ' . $config_note );
+		$out['message'] = sprintf( __( 'Undid the import from %s. You have Perdita\'s settings back the way they were before the import.', 'perdita-core' ), $source->label() );
 		return $out;
 	}
 
-	/* ---------- deactivate, reactivate ---------- */
+	/* ---------- the Plugins screen step ---------- */
 
 	/**
-	 * Whether Deactivate may be offered: the plugin is active, the owner
-	 * imported or chose to skip, and the source allows it.
+	 * Whether the card should send the owner to the Plugins screen: the
+	 * plugin is active, the owner imported or chose to skip, and the source
+	 * allows it.
 	 *
 	 * @param string $id Source id.
 	 * @return true|string
@@ -505,57 +501,27 @@ class Perdita_Switch {
 		return true === $can ? true : (string) $can;
 	}
 
+	// wporg-strip:start
 	/**
-	 * Deactivate the source plugin, in the self-hosted build. The directory
-	 * build changes no plugin's activation, and answers with where the owner
-	 * deactivates it instead.
+	 * Deactivate the source plugin.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
 	public static function deactivate( $id ) {
-		// wporg-strip:start
-		if ( ! Perdita_Core::is_directory_build() ) {
-			return self::deactivate_now( $id );
-		}
-		// wporg-strip:end
-		return self::plugins_screen_answer( $id );
+		return self::deactivate_now( $id );
 	}
 
 	/**
-	 * Reactivate a plugin this screen deactivated, in the self-hosted build.
-	 * The directory build answers with where the owner activates it instead.
+	 * Turn the source plugin back on.
 	 *
 	 * @param string $id Source id.
 	 * @return array ok, message.
 	 */
 	public static function reactivate( $id ) {
-		// wporg-strip:start
-		if ( ! Perdita_Core::is_directory_build() ) {
-			return self::reactivate_now( $id );
-		}
-		// wporg-strip:end
-		return self::plugins_screen_answer( $id );
+		return self::reactivate_now( $id );
 	}
-
-	/**
-	 * The directory build's answer to a deactivate or reactivate request:
-	 * Perdita changes no plugin's activation, so the owner does it on the
-	 * Plugins screen.
-	 *
-	 * @param string $id Source id.
-	 * @return array ok (always false), message.
-	 */
-	private static function plugins_screen_answer( $id ) {
-		$source = self::get( $id );
-		return array(
-			'ok'      => false,
-			'message' => $source
-				/* translators: %s: plugin name. */
-				? sprintf( __( 'Perdita Core doesn\'t turn other plugins on or off. Use the Plugins screen to deactivate or activate %s.', 'perdita-core' ), $source->label() )
-				: __( 'You can\'t switch from that plugin.', 'perdita-core' ),
-		);
-	}
+	// wporg-strip:end
 
 	/**
 	 * The Plugins screen, searched for the source plugin, so the owner finds
@@ -767,10 +733,8 @@ class Perdita_Switch {
 		if ( empty( $batch['keys'] ) ) {
 			return 0;
 		}
-		$keys = array_values( array_map( 'strval', (array) $batch['keys'] ) );
-		$in   = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders built to match $keys.
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT term_id) FROM {$wpdb->termmeta} WHERE meta_key IN ($in)", $keys ) );
+		// FIND_IN_SET() takes the whole list as one value, so the query stays fixed.
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT term_id) FROM %i WHERE FIND_IN_SET( meta_key, %s )', $wpdb->termmeta, implode( ',', (array) $batch['keys'] ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- no core function counts terms by meta key alone.
 	}
 
 	/**
@@ -823,52 +787,15 @@ class Perdita_Switch {
 		if ( ! self::job() ) {
 			return true;
 		}
-		if ( ! self::lock() ) {
+		if ( ! Perdita_Core::take_lock( self::LOCK, 2 * MINUTE_IN_SECONDS ) ) {
 			// Another request is working through the batch right now.
 			return false;
 		}
 		try {
 			return self::run_batch_locked( $seconds );
 		} finally {
-			self::unlock();
+			Perdita_Core::drop_lock( self::LOCK );
 		}
-	}
-
-	/**
-	 * Take the batch lock. A lock older than two minutes belongs to a
-	 * request that died, so it's taken over.
-	 *
-	 * @return bool
-	 */
-	private static function lock() {
-		global $wpdb;
-		$now = time();
-		// One INSERT IGNORE decides the winner in the database. add_option()
-		// checks first and writes second, so two requests could both pass.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock has to skip the options cache.
-		$took = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", self::LOCK, (string) $now ) );
-		if ( 1 === (int) $took ) {
-			return true;
-		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- same reason.
-		$held = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
-		if ( $held && $held < $now - 2 * MINUTE_IN_SECONDS ) {
-			// Take over a dead lock only if nobody else got there first.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- same reason.
-			$swapped = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, self::LOCK, (string) $held ) );
-			return 1 === (int) $swapped;
-		}
-		return false;
-	}
-
-	/**
-	 * Release the batch lock.
-	 */
-	private static function unlock() {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- written around the options cache, so removed the same way.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
-		wp_cache_delete( self::LOCK, 'options' );
 	}
 
 	/**
@@ -952,14 +879,11 @@ class Perdita_Switch {
 			return array_map( 'intval', (array) $ids );
 		}
 		$batch = $source->batch_keys();
-		$keys  = array_values( array_map( 'strval', (array) $batch['keys'] ) );
-		if ( ! $keys ) {
+		if ( empty( $batch['keys'] ) ) {
 			return array();
 		}
-		$in   = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
-		$args = array_merge( $keys, array( (int) $job['cursor'], self::BATCH_SIZE ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders built to match $keys.
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT term_id FROM {$wpdb->termmeta} WHERE meta_key IN ($in) AND term_id > %d ORDER BY term_id ASC LIMIT %d", $args ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- each batch starts after the last id, so no result repeats.
+		$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT term_id FROM %i WHERE FIND_IN_SET( meta_key, %s ) AND term_id > %d ORDER BY term_id ASC LIMIT %d', $wpdb->termmeta, implode( ',', (array) $batch['keys'] ), (int) $job['cursor'], self::BATCH_SIZE ) );
 		return array_map( 'intval', (array) $ids );
 	}
 

@@ -5,9 +5,8 @@
  * DONOTCACHEPAGE, responses that set cookies, purges racing a render, the
  * phone test, Cache-Control on every outcome, made-up query values and the
  * size cap, WP-CLI purge arguments, uninstall, unnormalized paths, the
- * drop-in's log, the purge triggers, option writes and preload restarts,
- * the CLI preload loop, the preloader's own-URL check, multisite, filter
- * values the drop-in is written with, the gzip copy, and the smart purge
+ * purge triggers, option writes and preload restarts,
+ * the CLI preload loop, the preloader's own-URL check, the gzip copy, and the smart purge
  * on a post save.
  *
  * Loaded by tests/smoke.php, so $ok() and the counters are the ones it
@@ -57,7 +56,6 @@ $chd_before  = array_map( 'basename', (array) glob( $chd_dir . '{,.}[!.]*', GLOB
 $chd_cron    = _get_cron_array();
 $chd_preload = get_option( Perdita_Caching_Preload::OPTION, null );
 $chd_state   = array(
-	'get'    => $_GET,
 	'cookie' => $_COOKIE,
 	'server' => $_SERVER,
 	'user'   => get_current_user_id(),
@@ -110,7 +108,7 @@ $chd_cleanup                 = static function () use ( $chd_dir, $chd_before, $
 	delete_transient( Perdita_Caching_Preload::LOCK );
 	_set_cron_array( $chd_cron );
 	foreach ( (array) glob( $chd_dir . '{,.}[!.]*', GLOB_BRACE ) as $chd_f ) {
-		if ( is_file( $chd_f ) && ! in_array( basename( $chd_f ), array_merge( $chd_before, array( '.htaccess', 'index.php' ) ), true ) ) {
+		if ( is_file( $chd_f ) && ! in_array( basename( $chd_f ), array_merge( $chd_before, array( '.htaccess', 'index.html' ) ), true ) ) {
 			unlink( $chd_f ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
 		}
 	}
@@ -195,7 +193,7 @@ $chd_child = static function ( $code ) use ( $chd_php, $chd_tmp ) {
 };
 
 wp_set_current_user( 0 );
-$_GET    = array();
+$_SERVER['QUERY_STRING'] = '';
 $_POST   = array();
 $_COOKIE = array();
 Perdita_Caching::purge_everything();
@@ -350,7 +348,7 @@ $chd_more = static function ( $needles ) {
 	return $needles;
 };
 add_filter( 'perdita_cache_mobile_user_agents', $chd_more );
-$ok( Perdita_Caching::is_mobile_ua( 'Some SmartTV browser' ) && in_array( 'SmartTV', Perdita_Caching::dropin_filter_values()['mobile_ua'], true ), 'cache hardening 4: perdita_cache_mobile_user_agents still adds to the list, and the drop-in gets the same list' );
+$ok( Perdita_Caching::is_mobile_request( array( 'HTTP_USER_AGENT' => 'Some SmartTV browser' ) ), 'cache hardening 4: perdita_cache_mobile_user_agents still adds to the list' );
 remove_filter( 'perdita_cache_mobile_user_agents', $chd_more );
 // A plugin that filters wp_is_mobile() can disagree with the request.
 $chd_is                     = $chd_m( 'is_cacheable' );
@@ -372,7 +370,6 @@ add_filter( 'perdita_cache_exclude', $chd_pin, PHP_INT_MAX );
 $ok( true === $chd_is->invoke( $chd_cache, $chd_req ), 'cache hardening 4: control, a desktop request with the phone cache on is cacheable' );
 add_filter( 'wp_is_mobile', '__return_true' );
 $ok( false === $chd_is->invoke( $chd_cache, $chd_req ) && 0 === strpos( (string) $chd_p( 'skip_reason' )->getValue( $chd_cache ), 'phone test' ), 'cache hardening 4: when a wp_is_mobile filter disagrees with the phone test, the request is not cached in either copy' );
-$ok( true === Perdita_Caching::dropin_filter_values()['mobile_filtered'], 'cache hardening 4: the drop-in learns that wp_is_mobile is filtered' );
 remove_filter( 'wp_is_mobile', '__return_true' );
 
 /* ------------------------------------------------------------------ */
@@ -399,12 +396,12 @@ foreach ( array( array( 'paged', '1' ), array( 'paged', '0' ), array( 'paged', '
 }
 $ok( $chd_qok, 'cache hardening 6: a page number is digits only and above 1, other values are short tokens, and an array is never a value' );
 foreach ( array( array( 'paged' => 'abc' ), array( 'paged' => '1' ), array( 'paged' => '07' ), array( 'page' => array( '2' ) ) ) as $chd_q ) {
-	$_GET = $chd_q;
+	$_SERVER['QUERY_STRING'] = http_build_query( $chd_q );
 	$ok( false === $chd_is->invoke( $chd_cache, $chd_req ) && 'query string' === $chd_p( 'skip_reason' )->getValue( $chd_cache ), 'cache hardening 6: ?' . http_build_query( $chd_q ) . ' is not cached, so it can neither mint a file nor land on the plain URL' );
 }
-$_GET = array( 'paged' => '3' );
+$_SERVER['QUERY_STRING'] = 'paged=3';
 $ok( true === $chd_is->invoke( $chd_cache, $chd_req ) && $chd_key( '/?paged=3' ) === $chd_m( 'request_key' )->invoke( $chd_cache ), 'cache hardening 6: ?paged=3 is cached under its own key' );
-$_GET = array();
+$_SERVER['QUERY_STRING'] = '';
 remove_filter( 'perdita_cache_exclude', $chd_pin, PHP_INT_MAX );
 
 /* ------------------------------------------------------------------ */
@@ -491,8 +488,6 @@ $chd_inst       = new Perdita_Caching( perdita_core() );
 remove_filter( 'wp_doing_cron', '__return_true' );
 $ok( 20 === has_action( 'init', array( 'Perdita_Caching', 'sync_schedules' ) ), 'cache hardening 6: a WP-Cron request books the cleanup schedule, with no wp-admin visit needed' );
 remove_action( 'init', array( 'Perdita_Caching', 'sync_schedules' ), 20 );
-$ok( 21 === has_action( 'init', array( 'Perdita_Caching', 'sync_dropin' ) ), 'cache hardening 16: a WP-Cron request rewrites an out-of-date drop-in, with no wp-admin visit needed' );
-remove_action( 'init', array( 'Perdita_Caching', 'sync_dropin' ), 21 );
 $chd_seed       = static function () use ( $chd_page ) {
 	$chd_page( '/' );
 	$chd_page( '/hard-unrelated/' );
@@ -737,124 +732,6 @@ $chd_home = home_url( '/' );
 $chd_alt  = 0 === strpos( $chd_home, 'https:' ) ? 'http:' . substr( $chd_home, 6 ) : 'https:' . substr( $chd_home, 5 );
 $ok( Perdita_Caching_Preload::is_own_url( home_url( '/a/' ) ) && ! Perdita_Caching_Preload::is_own_url( $chd_alt ) && ! Perdita_Caching_Preload::is_own_url( 'http://' . $chd_host . ':8081/' ) && ! Perdita_Caching_Preload::is_own_url( 'http://user:pw@' . $chd_host . '/' ) && ! Perdita_Caching_Preload::is_own_url( 'ftp://' . $chd_host . '/' ) && ! Perdita_Caching_Preload::is_own_url( '//' . $chd_host . '/' ), 'cache hardening 14: the preloader asks only for URLs on the site\'s own scheme, host and port' );
 $chd_set( array() );
-
-/* ------------------------------------------------------------------ */
-/* 15. Multisite: early serving stays off, with a reason.               */
-/* 16. The drop-in gets the filter values the front end sees.           */
-/* ------------------------------------------------------------------ */
-
-$chd_dropin_was = Perdita_Caching::dropin_state();
-add_filter( 'perdita_cache_is_multisite', '__return_true' );
-$chd_set( array( 'early_serve' => true ) );
-$chd_flag = $chd_dir . 'early-serve.on';
-file_put_contents( $chd_flag, 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-$ok( 'multisite' === Perdita_Caching::sync_dropin() && ! is_file( $chd_flag ) && $chd_dropin_was === Perdita_Caching::dropin_state(), 'cache hardening 15: on a network, sync_dropin() turns early serving off and writes no drop-in' );
-require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching-admin.php';
-$chd_admin = ( new ReflectionClass( 'Perdita_Caching_Admin' ) )->newInstanceWithoutConstructor();
-$ok( false !== stripos( (string) $chd_m( 'dropin_message', 'Perdita_Caching_Admin' )->invoke( $chd_admin, 'multisite' ), 'multisite' ), 'cache hardening 15: the Caching screen says why early serving is off on a network' );
-remove_filter( 'perdita_cache_is_multisite', '__return_true' );
-
-// Front end: a whitelist arg only the front end adds.
-$chd_front = static function ( $args ) {
-	$args[] = 'lang';
-	return $args;
-};
-$chd_admin_print = Perdita_Caching::dropin_fingerprint( Perdita_Caching::dropin_filter_values() );
-file_put_contents( $chd_flag, $chd_admin_print ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-$ok( true === Perdita_Caching::check_dropin_config() && is_file( $chd_flag ), 'cache hardening 16: control, when the front end sees what the drop-in has, early serving stays on' );
-add_filter( 'perdita_cache_query_whitelist', $chd_front );
-$ok( false === Perdita_Caching::check_dropin_config() && ! is_file( $chd_flag ) && is_file( $chd_dir . Perdita_Caching::FRONT_CONFIG_FILE ), 'cache hardening 16: when the front end sees other filter values, it saves them and turns early serving off' );
-$chd_front_print = Perdita_Caching::dropin_fingerprint( Perdita_Caching::dropin_filter_values() );
-remove_filter( 'perdita_cache_query_whitelist', $chd_front );
-// Admin (cron counts the same): the filter is gone, the saved values win.
-add_filter( 'wp_doing_cron', '__return_true' );
-$chd_cfg = Perdita_Caching::dropin_filter_config();
-$ok( in_array( 'lang', $chd_cfg['allow'], true ) && $chd_front_print === Perdita_Caching::dropin_fingerprint( $chd_cfg ) && false !== strpos( Perdita_Caching::dropin_source(), '"lang"' ), 'cache hardening 16: the next drop-in, written outside the front end, carries the front end\'s values' );
-remove_filter( 'wp_doing_cron', '__return_true' );
-file_put_contents( $chd_flag, $chd_front_print ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-add_filter( 'perdita_cache_query_whitelist', $chd_front );
-$ok( true === Perdita_Caching::check_dropin_config() && is_file( $chd_flag ), 'cache hardening 16: and the front end then agrees with it' );
-remove_filter( 'perdita_cache_query_whitelist', $chd_front );
-unlink( $chd_flag ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-unlink( $chd_dir . Perdita_Caching::FRONT_CONFIG_FILE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-$chd_set( array() );
-
-/* ------------------------------------------------------------------ */
-/* Drop-in: 4, 6, 9 and 10, run before WordPress in a child process.   */
-/* ------------------------------------------------------------------ */
-
-if ( '' !== $chd_php ) {
-	$chd_set(
-		array(
-			'mobile_cache'    => true,
-			'debug_log'       => true,
-			'debug_log_until' => time() + 3600,
-		)
-	);
-	$chd_src = str_replace( $chd_dir, $chd_tmp, Perdita_Caching::dropin_source() );
-	add_filter( 'wp_is_mobile', '__return_false' );
-	$chd_src_filtered = str_replace( $chd_dir, $chd_tmp, Perdita_Caching::dropin_source() );
-	remove_filter( 'wp_is_mobile', '__return_false' );
-	$chd_log = str_replace( $chd_dir, $chd_tmp, Perdita_Caching::log_path() );
-	$chd_set( array() );
-	file_put_contents( $chd_tmp . 'advanced-cache.php', $chd_src ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $chd_tmp . 'advanced-cache-filtered.php', $chd_src_filtered ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $chd_tmp . 'early-serve.on', '1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$chd_dkey = 'https://' . $chd_host . '/hard-page/';
-	file_put_contents( $chd_tmp . sha1( $chd_dkey ) . '.html', 'DESKTOP' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $chd_tmp . sha1( $chd_dkey ) . Perdita_Caching::variant_suffix( 'mobile' ) . '.html', 'PHONE' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $chd_tmp . sha1( $chd_dkey . '?paged=2' ) . '.html', 'PAGED2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $chd_tmp . sha1( 'https://' . $chd_host . '/' ) . '.html', 'HOME' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-	$chd_drun = static function ( $uri, array $server = array(), $which = 'advanced-cache.php' ) use ( $chd_php, $chd_tmp, $chd_host ) {
-		$query = (string) wp_parse_url( 'http://x' . $uri, PHP_URL_QUERY );
-		$get   = array();
-		parse_str( $query, $get );
-		$server  = array_merge(
-			array(
-				'REQUEST_METHOD'  => 'GET',
-				'HTTP_HOST'       => $chd_host,
-				'HTTPS'           => 'on',
-				'REQUEST_URI'     => $uri,
-				'HTTP_USER_AGENT' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
-			),
-			$server
-		);
-		$wrapper = $chd_tmp . 'run-' . wp_generate_password( 6, false ) . '.php';
-		file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			$wrapper,
-			'<?php define( "ABSPATH", "/" ); $_SERVER = array_merge( $_SERVER, ' . var_export( $server, true ) . ' ); $_GET = ' . var_export( $get, true ) . '; $_POST = array(); $_COOKIE = array(); include ' . var_export( $chd_tmp . $which, true ) . '; echo "BYPASS";' // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
-		);
-		$out = shell_exec( escapeshellarg( $chd_php ) . ' -n ' . escapeshellarg( $wrapper ) . ' 2>&1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec -- the only way to run a drop-in before WordPress, in a test.
-		unlink( $wrapper ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-		return (string) $out;
-	};
-
-	$ok( 'DESKTOP' === $chd_drun( '/hard-page/' ), 'cache hardening drop-in: control, a desktop gets the desktop copy' );
-	$chd_dagree = true;
-	foreach ( $chd_uas as $chd_ua ) {
-		$chd_got     = $chd_drun( '/hard-page/', array( 'HTTP_USER_AGENT' => $chd_ua ) );
-		$chd_dagree  = $chd_dagree && ( $chd_expect[ $chd_ua ] ? 'PHONE' : 'DESKTOP' ) === $chd_got;
-	}
-	$ok( $chd_dagree, 'cache hardening 4: the drop-in picks the phone copy for exactly the agents wp_is_mobile() calls mobile' );
-	$ok( 'DESKTOP' === $chd_drun( '/hard-page/', array( 'HTTP_USER_AGENT' => $chd_uas[0], 'HTTP_SEC_CH_UA_MOBILE' => '?0' ) ) && 'PHONE' === $chd_drun( '/hard-page/', array( 'HTTP_SEC_CH_UA_MOBILE' => '?1' ) ), 'cache hardening 4: the drop-in reads the Sec-CH-UA-Mobile hint first' );
-	$ok( 'BYPASS' === $chd_drun( '/hard-page/', array(), 'advanced-cache-filtered.php' ), 'cache hardening 4: with wp_is_mobile filtered, the drop-in leaves the phone question to WordPress' );
-	$ok( 'BYPASS' === $chd_drun( '//hard-page/' ) && 'BYPASS' === $chd_drun( '//' ) && 'BYPASS' === $chd_drun( '/x/../hard-page/' ) && 'BYPASS' === $chd_drun( '/hard-page//' ) && 'BYPASS' === $chd_drun( '/%2e%2e/hard-page/' ), 'cache hardening 9: the drop-in sends "//", ".." and empty segments to WordPress instead of keying them' );
-	$ok( 'PAGED2' === $chd_drun( '/hard-page/?paged=2' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=02' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=1' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged=abc' ) && 'BYPASS' === $chd_drun( '/hard-page/?page[]=2' ) && 'BYPASS' === $chd_drun( '/hard-page/?paged[x]=2' ), 'cache hardening 6: the drop-in serves ?paged=2 and refuses made-up page numbers and arrays' );
-
-	// 10: the log rotates at 1 MB.
-	file_put_contents( $chd_log, "<?php exit; ?>\n" . str_repeat( 'L', 1048577 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$chd_drun( '/hard-page/' );
-	$chd_old = substr( $chd_log, 0, -8 ) . '.old.log.php';
-	clearstatcache();
-	$ok( ! is_file( $chd_log ) && is_file( $chd_old ) && filesize( $chd_old ) > 1048576, 'cache hardening 10: the drop-in rotates its debug log once it passes 1 MB' );
-	file_put_contents( $chd_log, "<?php exit; ?>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$chd_drun( '/hard-page/' );
-	$ok( false !== strpos( (string) file_get_contents( $chd_log ), 'HIT early /hard-page/' ), 'cache hardening 10: a fresh log takes the next line' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$ok( 0 === strpos( $chd_src, '<?php' ) && false !== strpos( $chd_src, Perdita_Caching::DROPIN_MARKER . ' v5' ), 'cache hardening: the drop-in says it is version 5' );
-} else {
-	echo "SKIP  cache hardening drop-in: needs a CLI PHP binary\n";
-}
 
 /* ------------------------------------------------------------------ */
 /* 7 and 13. WP-CLI, in a child process with a stand-in WP_CLI.         */
@@ -1127,7 +1004,6 @@ if ( '' !== $chd_php && function_exists( 'proc_open' ) ) {
 /* Restore.                                                             */
 /* ------------------------------------------------------------------ */
 
-$_GET    = $chd_state['get'];
 $_COOKIE = $chd_state['cookie'];
 $_SERVER = $chd_state['server'];
 wp_set_current_user( $chd_state['user'] );

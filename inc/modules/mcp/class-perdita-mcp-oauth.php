@@ -29,7 +29,10 @@
  *      register_rewrite()/serve_well_known() below for exactly how.
  *
  *   2. Registration: `POST perdita/v1/oauth/register`, a normal REST route
- *      implementing RFC7591 Dynamic Client Registration. This is the
+ *      implementing RFC7591 Dynamic Client Registration. It answers only
+ *      while an administrator has "Let AI apps register themselves" on, and
+ *      it's off unless the site already had registered apps. With it off,
+ *      an administrator adds each app by hand. This is the
  *      pragmatic, currently-interoperable choice: the specification draft
  *      this project was built against now marks DCR "deprecated" in favor of
  *      the newer Client ID Metadata Documents (CIMD) mechanism, but CIMD
@@ -58,7 +61,7 @@
  *      authorization_code exchange (with PKCE verification and RFC8707
  *      resource/audience binding) and refresh_token rotation.
  *
- *   5. Validation: hooks Phase 1's `perdita_mcp_validate_oauth_token` filter
+ *   5. Validation: hooks the MCP server's `perdita_mcp_validate_oauth_token` filter
  *      (declared and documented in class-perdita-mcp.php) so
  *      Perdita_MCP::authenticate() can resolve an OAuth access token to a WP
  *      user id without that file changing at all.
@@ -73,7 +76,7 @@
  * to run on a normal front-end request, which is the 'front' module context,
  * not 'rest'. See module.php's updated `contexts` array and the "rewrite
  * rule" section below for how this is wired so it never silently 404s, the
- * exact bug Phase 1 hit once already with REST-only context timing.
+ * exact bug the MCP server hit once already with REST-only context timing.
  *
  * STORAGE: everything (registered clients, authorization codes, access
  * tokens, refresh tokens) lives in a single wp_options row
@@ -128,6 +131,12 @@ class Perdita_MCP_OAuth {
 	const OPTION_GRANTS = 'perdita_mcp_oauth_grants';
 
 	/**
+	 * Option: whether an application may register itself, 'on' or 'off'.
+	 * Missing until it's first decided, see registration_open().
+	 */
+	const OPTION_REGISTRATION = 'perdita_mcp_oauth_registration';
+
+	/**
 	 * Query var this module's rewrite rule sets, read on template_redirect to
 	 * detect a /.well-known/... request before WordPress's normal template
 	 * loading takes over. Prefixed so it can never collide with a real query
@@ -179,15 +188,15 @@ class Perdita_MCP_OAuth {
 	const REGISTER_RATE_LIMIT_MAX    = 10;
 
 	/**
-	 * Registration bounds. Registration is open to anyone (RFC 7591) and
-	 * every authorize, token and admin request loads the whole clients
-	 * option, so no single registration, and no pile of them, may grow it
-	 * without limit.
+	 * Registration bounds. While registration is on it takes no login (RFC
+	 * 7591), and every authorize, token, and admin request loads the whole
+	 * clients option, so no single registration, and no pile of them, may
+	 * grow it without limit.
 	 */
 	const MAX_REDIRECT_URIS   = 10;
 	const MAX_REDIRECT_LENGTH = 2048;
 	const MAX_CLIENT_NAME     = 100;
-	const MAX_CLIENTS         = 500;
+	const MAX_CLIENTS         = 100;
 	const TOKEN_RATE_LIMIT_PREFIX    = 'perdita_mcp_oauth_tokenfail_';
 	const TOKEN_RATE_LIMIT_MAX       = 20;
 	const OAUTH_RATE_LIMIT_WINDOW    = HOUR_IN_SECONDS;
@@ -246,7 +255,7 @@ class Perdita_MCP_OAuth {
 	/**
 	 * Constructor. Registers the REST routes (registration + token
 	 * endpoints), the rewrite rule + template_redirect handler (well-known
-	 * documents + the /authorize page), and hooks into Phase 1's token
+	 * documents + the /authorize page), and hooks into the MCP server's token
 	 * validation extension point.
 	 *
 	 * @param Perdita $core Core.
@@ -259,7 +268,10 @@ class Perdita_MCP_OAuth {
 		add_filter( 'query_vars', array( $this, 'add_query_vars' ) );
 		add_action( 'template_redirect', array( $this, 'maybe_handle_front_request' ) );
 
-		// Phase 1's extension point (class-perdita-mcp.php authenticate()):
+		// WordPress's own daily cleanup event, so no schedule of our own.
+		add_action( 'wp_scheduled_delete', array( __CLASS__, 'cleanup_clients' ) );
+
+		// The MCP server's extension point (class-perdita-mcp.php authenticate()):
 		// hooked from here, not by editing that file, so the API key path stays
 		// fully self-contained and this addition is purely additive.
 		add_filter( 'perdita_mcp_validate_oauth_token', array( $this, 'validate_token' ), 10, 2 );
@@ -326,7 +338,7 @@ class Perdita_MCP_OAuth {
 		// REST base) since the MCP endpoint's path is fixed
 		// (Perdita_MCP::NS . '/mcp'), not configurable per site.
 		add_rewrite_rule(
-			'^\.well-known/oauth-protected-resource/wp-json/' . preg_quote( Perdita_MCP::NS, '/' ) . '/mcp/?$',
+			'^\.well-known/oauth-protected-resource/' . preg_quote( trim( rest_get_url_prefix(), '/' ) . '/' . Perdita_MCP::NS, '/' ) . '/mcp/?$',
 			'index.php?' . self::QUERY_VAR . '=protected-resource-mcp',
 			'top'
 		);
@@ -463,11 +475,10 @@ class Perdita_MCP_OAuth {
 	 * @return array
 	 */
 	private function authorization_server_metadata() {
-		return array(
+		$metadata = array(
 			'issuer'                                => self::issuer(),
 			'authorization_endpoint'                => $this->authorize_url(),
 			'token_endpoint'                         => rest_url( Perdita_MCP::NS . '/oauth/token' ),
-			'registration_endpoint'                  => rest_url( Perdita_MCP::NS . '/oauth/register' ),
 			'response_types_supported'               => array( 'code' ),
 			'grant_types_supported'                  => array( 'authorization_code', 'refresh_token' ),
 			'code_challenge_methods_supported'       => array( 'S256' ), // 'plain' deliberately never advertised, see authorize()'s PKCE validation.
@@ -475,6 +486,10 @@ class Perdita_MCP_OAuth {
 			'scopes_supported'                       => array( 'mcp' ),
 			'service_documentation'                  => 'https://modelcontextprotocol.io',
 		);
+		if ( self::registration_open() ) {
+			$metadata['registration_endpoint'] = rest_url( Perdita_MCP::NS . '/oauth/register' );
+		}
+		return $metadata;
 	}
 
 	/**
@@ -505,11 +520,10 @@ class Perdita_MCP_OAuth {
 	 * ========================================================== */
 
 	/**
-	 * Register the two REST-reachable OAuth routes. permission_callback is
-	 * __return_true on both, matching Perdita_MCP::routes(): these are
-	 * called by external, unauthenticated-to-WordPress OAuth client software,
-	 * not by a logged-in browser session, so WordPress's cookie/nonce auth
-	 * is not the right gate. Each handler validates its own inputs instead.
+	 * Register the two REST-reachable OAuth routes. External OAuth client
+	 * software calls both with no WordPress session, so cookie and nonce
+	 * auth can't gate them. Registration is gated by the administrator's
+	 * setting, and each handler validates its own inputs.
 	 */
 	public function routes() {
 		register_rest_route(
@@ -517,8 +531,8 @@ class Perdita_MCP_OAuth {
 			'/oauth/register',
 			array(
 				'methods'             => 'POST',
-				// Public on purpose: RFC 7591 lets an AI client register with no login, and a registered client gets nothing until a signed-in admin approves it on the consent screen. The proof lives in handle_register(): a rate limit and strict redirect_uris checks.
-				'permission_callback' => '__return_true',
+				// RFC 7591 takes no login, so the gate is the administrator's own setting, off unless turned on.
+				'permission_callback' => array( $this, 'registration_permission' ),
 				'callback'            => array( $this, 'handle_register' ),
 			)
 		);
@@ -532,6 +546,161 @@ class Perdita_MCP_OAuth {
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'handle_token' ),
 			)
+		);
+	}
+
+	/**
+	 * Whether an application may register itself. An administrator decides
+	 * on the MCP Server screen. A site that has registered apps and no
+	 * decision yet had open registration before the setting existed, so it
+	 * stays on there. Every other site starts off, and asking writes nothing.
+	 *
+	 * @return bool
+	 */
+	public static function registration_open() {
+		$stored = get_option( self::OPTION_REGISTRATION, '' );
+		if ( 'on' === $stored || 'off' === $stored ) {
+			return 'on' === $stored;
+		}
+		if ( ! self::all_clients() ) {
+			return false;
+		}
+		self::set_registration( true );
+		return true;
+	}
+
+	/**
+	 * Store the registration setting. The caller checks the capability.
+	 *
+	 * @param bool $open Whether applications may register themselves.
+	 */
+	public static function set_registration( $open ) {
+		update_option( self::OPTION_REGISTRATION, $open ? 'on' : 'off', false );
+	}
+
+	/**
+	 * The registration route's permission check.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function registration_permission() {
+		if ( self::registration_open() ) {
+			return true;
+		}
+		return new WP_Error(
+			'perdita_mcp_registration_off',
+			__( 'This site doesn\'t let applications register themselves. An administrator can add one by hand.', 'perdita-core' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	/**
+	 * Add an application by hand, as a public client that proves itself with
+	 * PKCE. It stays until an administrator removes it. The caller checks the
+	 * capability and the nonce.
+	 *
+	 * @param string $name         Client name.
+	 * @param string $redirect_uri Redirect URI.
+	 * @return string|WP_Error The new client id.
+	 */
+	public static function add_client_by_hand( $name, $redirect_uri ) {
+		$redirect_uri = trim( (string) $redirect_uri );
+		if ( strlen( $redirect_uri ) > self::MAX_REDIRECT_LENGTH || ! self::is_allowed_redirect_uri( $redirect_uri ) ) {
+			return new WP_Error( 'redirect_uri', __( 'Enter a redirect address that starts with https://, or http://localhost or http://127.0.0.1 for an app on your own computer.', 'perdita-core' ) );
+		}
+		$name = mb_substr( sanitize_text_field( (string) $name ), 0, self::MAX_CLIENT_NAME );
+		if ( '' === $name ) {
+			return new WP_Error( 'client_name', __( 'Enter a name for the app.', 'perdita-core' ) );
+		}
+		// Settle the setting first, so this app never reads as one that
+		// registered itself before the setting existed.
+		self::set_registration( self::registration_open() );
+
+		$client_id = self::CLIENT_ID_PREFIX . wp_generate_password( 32, false );
+		$stored    = self::store_client(
+			$client_id,
+			array(
+				'client_name'   => $name,
+				'redirect_uris' => array( esc_url_raw( $redirect_uri ) ),
+				'grant_types'   => array( 'authorization_code', 'refresh_token' ),
+				'auth_method'   => 'none',
+				'secret_hash'   => '',
+				'created'       => time(),
+				'manual'        => true,
+			)
+		);
+		return is_wp_error( $stored ) ? $stored : $client_id;
+	}
+
+	/**
+	 * Add one client record, dropping expired ones first and holding the
+	 * total to MAX_CLIENTS.
+	 *
+	 * @param string $client_id Client id.
+	 * @param array  $record    Client record.
+	 * @return true|WP_Error Error code 'full' or 'busy'.
+	 */
+	private static function store_client( $client_id, array $record ) {
+		$full    = false;
+		$clients = self::mutate_option(
+			self::OPTION_CLIENTS,
+			static function ( array $clients ) use ( $client_id, $record, &$full ) {
+				$clients = self::prune_stale_clients( $clients );
+				if ( count( $clients ) >= self::MAX_CLIENTS ) {
+					$full = true;
+					return $clients;
+				}
+				$clients[ $client_id ] = $record;
+				return $clients;
+			}
+		);
+		if ( null === $clients ) {
+			return new WP_Error( 'busy', __( 'The site was busy saving another connection. Please try again.', 'perdita-core' ) );
+		}
+		if ( $full ) {
+			return new WP_Error( 'full', __( 'This site has reached its limit of registered applications. Ask the site owner to remove unused connections.', 'perdita-core' ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Remove an application: every user's tokens for it, then its record.
+	 * The caller checks the capability and the nonce.
+	 *
+	 * @param string $client_id Client id.
+	 * @return bool False if a write couldn't take the storage lock.
+	 */
+	public static function remove_client( $client_id ) {
+		$done = true;
+		foreach ( self::all_connections() as $connection ) {
+			if ( isset( $connection['client_id'], $connection['user_id'] ) && $connection['client_id'] === $client_id ) {
+				$done = self::revoke_connection( (int) $connection['user_id'], $client_id ) && $done;
+			}
+		}
+		$left = self::mutate_option(
+			self::OPTION_CLIENTS,
+			static function ( array $clients ) use ( $client_id ) {
+				unset( $clients[ $client_id ] );
+				return $clients;
+			}
+		);
+		return $done && null !== $left;
+	}
+
+	/**
+	 * Delete expired clients. Runs on WordPress's daily cleanup event.
+	 */
+	public static function cleanup_clients() {
+		// Settle the setting before a cleanup can empty the list it reads.
+		self::registration_open();
+		if ( ! self::all_clients() ) {
+			return;
+		}
+		self::mutate_option(
+			self::OPTION_CLIENTS,
+			static function ( array $clients ) {
+				return self::prune_stale_clients( $clients );
+			}
 		);
 	}
 
@@ -556,6 +725,12 @@ class Perdita_MCP_OAuth {
 	 * @return WP_REST_Response
 	 */
 	public function handle_register( WP_REST_Request $req ) {
+		// Before the rate limit counts anything, so a refusal writes nothing.
+		$allowed = $this->registration_permission();
+		if ( is_wp_error( $allowed ) ) {
+			return $this->oauth_error_response( 403, 'access_denied', $allowed->get_error_message() );
+		}
+
 		$limited = Perdita_MCP::rate_limit_check( self::REGISTER_RATE_LIMIT_PREFIX, self::REGISTER_RATE_LIMIT_MAX );
 		if ( is_wp_error( $limited ) ) {
 			return $this->oauth_error_response( 429, 'rate_limited', $limited->get_error_message() );
@@ -584,7 +759,7 @@ class Perdita_MCP_OAuth {
 		}
 
 		foreach ( $redirect_uris as $uri ) {
-			if ( ! is_string( $uri ) || ! $this->is_allowed_redirect_uri( $uri ) ) {
+			if ( ! is_string( $uri ) || ! self::is_allowed_redirect_uri( $uri ) ) {
 				return $this->oauth_error_response(
 					400,
 					'invalid_redirect_uri',
@@ -625,14 +800,7 @@ class Perdita_MCP_OAuth {
 			$secret_hash = self::hash_token( $secret );
 		}
 
-		// Piggyback a prune pass on every new registration (the same
-		// "no dedicated cron needed" pattern all_grants() uses for expired
-		// tokens): without this, OPTION_CLIENTS grows forever, since
-		// registration is unauthenticated and open to anyone by design
-		// (RFC7591). Only removes clients that never completed a single
-		// token exchange (no reason to keep them at all) and are old
-		// enough that they're not mid-flow right now.
-		$record  = array(
+		$record = array(
 			'client_name'   => $client_name,
 			'redirect_uris' => array_map( 'esc_url_raw', $redirect_uris ),
 			'grant_types'   => $grant_types,
@@ -640,24 +808,9 @@ class Perdita_MCP_OAuth {
 			'secret_hash'   => $secret_hash,
 			'created'       => time(),
 		);
-		$full    = false;
-		$clients = self::mutate_option(
-			self::OPTION_CLIENTS,
-			static function ( array $clients ) use ( $client_id, $record, &$full ) {
-				$clients = self::prune_stale_clients( $clients );
-				if ( count( $clients ) >= self::MAX_CLIENTS ) {
-					$full = true;
-					return $clients;
-				}
-				$clients[ $client_id ] = $record;
-				return $clients;
-			}
-		);
-		if ( null === $clients ) {
-			return $this->storage_busy_response();
-		}
-		if ( $full ) {
-			return $this->oauth_error_response( 503, 'temporarily_unavailable', __( 'This site has reached its limit of registered applications. Ask the site owner to remove unused connections.', 'perdita-core' ) );
+		$stored = self::store_client( $client_id, $record );
+		if ( is_wp_error( $stored ) ) {
+			return 'busy' === $stored->get_error_code() ? $this->storage_busy_response() : $this->oauth_error_response( 503, 'temporarily_unavailable', $stored->get_error_message() );
 		}
 
 		$response = array(
@@ -695,7 +848,7 @@ class Perdita_MCP_OAuth {
 	 * @param string $uri Candidate redirect URI.
 	 * @return bool
 	 */
-	private function is_allowed_redirect_uri( $uri ) {
+	public static function is_allowed_redirect_uri( $uri ) {
 		$uri = trim( (string) $uri );
 		if ( '' === $uri ) {
 			return false;
@@ -762,23 +915,24 @@ class Perdita_MCP_OAuth {
 	 * render the consent screen.
 	 */
 	private function authorize_show_consent() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- this is the OAuth authorization request itself, arriving as a GET from the MCP client's browser redirect, not a WP admin action; there is no prior nonce to check. The Allow/Deny POST below is what carries a real nonce.
-		$client_id            = isset( $_GET['client_id'] ) ? sanitize_text_field( wp_unslash( $_GET['client_id'] ) ) : '';
-		$redirect_uri         = isset( $_GET['redirect_uri'] ) ? esc_url_raw( wp_unslash( $_GET['redirect_uri'] ) ) : '';
+		// This is the OAuth authorization request itself, a GET from the MCP
+		// client's browser redirect, so there's no nonce to check. The
+		// Allow/Deny POST below carries one.
+		$client_id    = Perdita_Core::query_text( 'client_id' );
+		$redirect_uri = esc_url_raw( (string) filter_input( INPUT_GET, 'redirect_uri', FILTER_SANITIZE_URL ) );
 		// state goes back to the client untouched (RFC 6749 4.1.2), so it is
 		// not run through sanitize_text_field(), which strips %XX sequences
-		// and breaks a client's own CSRF check. filter_var() validates it as
-		// it's read: printable ASCII up to 1 KB, else ''. \z, not $, so a
+		// and breaks a client's own CSRF check. filter_input() validates it
+		// as it's read: printable ASCII up to 1 KB, else ''. \z, not $, so a
 		// trailing newline fails too. It only goes in the redirect URL, encoded.
-		$state                = isset( $_GET['state'] ) && is_string( $_GET['state'] ) ? (string) filter_var( wp_unslash( $_GET['state'] ), FILTER_VALIDATE_REGEXP, self::STATE_FILTER ) : '';
-		$code_challenge       = isset( $_GET['code_challenge'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge'] ) ) : '';
-		$code_challenge_method = isset( $_GET['code_challenge_method'] ) ? sanitize_text_field( wp_unslash( $_GET['code_challenge_method'] ) ) : '';
-		$resource             = isset( $_GET['resource'] ) ? esc_url_raw( wp_unslash( $_GET['resource'] ) ) : '';
-		$response_type        = isset( $_GET['response_type'] ) ? sanitize_text_field( wp_unslash( $_GET['response_type'] ) ) : '';
+		$state                 = (string) filter_input( INPUT_GET, 'state', FILTER_VALIDATE_REGEXP, self::STATE_FILTER );
+		$code_challenge        = Perdita_Core::query_text( 'code_challenge' );
+		$code_challenge_method = Perdita_Core::query_text( 'code_challenge_method' );
+		$resource              = esc_url_raw( (string) filter_input( INPUT_GET, 'resource', FILTER_SANITIZE_URL ) );
+		$response_type         = Perdita_Core::query_text( 'response_type' );
 		// One scope exists. Whatever a client asks for, the grant is 'mcp',
 		// so nothing caller-supplied is stored or echoed back as a scope.
-		$scope                = 'mcp';
-		// phpcs:enable
+		$scope = 'mcp';
 
 		$client = $this->get_client( $client_id );
 
@@ -788,7 +942,7 @@ class Perdita_MCP_OAuth {
 		// cannot safely trust redirect_uri enough to bounce the browser to
 		// it yet (that trust is exactly what "exact match against a
 		// pre-registered value" establishes). This is the hard security
-		// requirement from the task and the spec: no prefix/partial match,
+		// requirement from the spec: no prefix/partial match,
 		// full string equality only.
 		if ( ! $client || ! in_array( $redirect_uri, $client['redirect_uris'], true ) ) {
 			$this->render_fatal_error(
@@ -920,8 +1074,8 @@ class Perdita_MCP_OAuth {
 
 	/**
 	 * Render the consent screen: names the requesting client, states plainly
-	 * what it would be able to do (reusing Phase 1's own tool list/
-	 * description, per the task requirement to not invent new copy), and
+	 * what it would be able to do (reusing the MCP server's own tool list/
+	 * description), and
 	 * offers real Allow/Deny buttons, each a POST with its own nonce.
 	 *
 	 * @param array  $client     The registered client record (from get_client()).
@@ -1012,10 +1166,8 @@ class Perdita_MCP_OAuth {
 	 * mints a code and redirects with it, or redirects with access_denied.
 	 */
 	private function authorize_handle_decision() {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified explicitly below via check_admin_referer() once pending_id is known, not by the automated sniff's expected pattern.
 		$pending_id = isset( $_POST['pending_id'] ) ? sanitize_text_field( wp_unslash( $_POST['pending_id'] ) ) : '';
 		$decision   = isset( $_POST['decision'] ) ? sanitize_text_field( wp_unslash( $_POST['decision'] ) ) : '';
-		// phpcs:enable
 
 		if ( '' === $pending_id || ! check_admin_referer( 'perdita_mcp_oauth_consent_' . $pending_id ) ) {
 			$this->render_fatal_error(
@@ -1061,6 +1213,9 @@ class Perdita_MCP_OAuth {
 			return;
 		}
 
+		// The client has now been approved once, so it no longer expires.
+		self::mark_client_authorized( $pending['client_id'] );
+
 		// Mint a single-use authorization code bound to every value the
 		// eventual token exchange must re-validate: user, client, exact
 		// redirect_uri, PKCE challenge, resource (audience), and scope.
@@ -1097,17 +1252,7 @@ class Perdita_MCP_OAuth {
 			$pending['redirect_uri']
 		);
 
-		// wp_safe_redirect() is the wrong call here on purpose: it only
-		// allows same-site targets (home_url()/allowed_redirect_hosts) and
-		// silently substitutes admin_url() otherwise, which would mean every
-		// successful authorization dead-ends on wp-admin instead of handing
-		// the code back to the AI client. This cross-origin wp_redirect() is
-		// correct because the address exactly matches one the client
-		// registered, and a signed-in user who may connect applications saw
-		// its host on the consent screen and pressed Allow (see the comment
-		// on authorize()).
-		wp_redirect( $redirect ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- authorize_show_consent() exact-matches redirect_uri to the client's registered list before it stores the pending request.
-		exit;
+		$this->redirect_to_client( $redirect, $pending['redirect_uri'] );
 	}
 
 	/**
@@ -1133,9 +1278,41 @@ class Perdita_MCP_OAuth {
 			),
 			$redirect_uri
 		);
-		// wp_redirect(), not wp_safe_redirect(): see the comment in
-		// authorize_handle_decision() above, same reasoning applies here.
-		wp_redirect( $redirect ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- only authorize_handle_decision() calls this, with the redirect_uri that authorize_show_consent() exact-matched to the client's registered list.
+		$this->redirect_to_client( $redirect, $redirect_uri );
+	}
+
+	/**
+	 * Send the browser back to the client. Only after an authorized user saw
+	 * the host on the consent screen and pressed Allow or Deny, and only to
+	 * the address that exactly matched the client's registration.
+	 *
+	 * wp_safe_redirect() takes that one host through allowed_redirect_hosts.
+	 * It refuses every IPv6 address, so a client at http://[::1] gets a link
+	 * to press instead.
+	 *
+	 * @param string $location       The redirect URI with its answer.
+	 * @param string $registered_uri The registered redirect URI.
+	 */
+	private function redirect_to_client( $location, $registered_uri ) {
+		$host = (string) wp_parse_url( $registered_uri, PHP_URL_HOST );
+		if ( false !== strpos( $host, ':' ) ) {
+			nocache_headers();
+			get_template_part( 'templates/header' );
+			echo '<main id="main" class="site-main" tabindex="-1"><div style="max-width:640px;margin:48px auto;padding:32px;">';
+			echo '<h1>' . esc_html__( 'Return to the application', 'perdita-core' ) . '</h1>';
+			echo '<p><a class="button button-primary" href="' . esc_url( $location ) . '">' . esc_html__( 'Continue', 'perdita-core' ) . '</a></p>';
+			echo '</div></main>';
+			get_template_part( 'templates/footer' );
+			exit;
+		}
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ( $hosts ) use ( $host ) {
+				$hosts[] = $host;
+				return $hosts;
+			}
+		);
+		wp_safe_redirect( $location );
 		exit;
 	}
 
@@ -1638,7 +1815,7 @@ class Perdita_MCP_OAuth {
 	 * @return string
 	 */
 	private static function pkce_challenge_from_verifier( $verifier ) {
-		return rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- PKCE, matches Perdita_OpenRouter_OAuth::start()'s identical construction.
+		return rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ); // PKCE, matches Perdita_OpenRouter_OAuth::start()'s identical construction.
 	}
 
 	/**
@@ -1689,7 +1866,7 @@ class Perdita_MCP_OAuth {
 	}
 
 	/* ==========================================================
-	 * Phase 1 integration: perdita_mcp_validate_oauth_token
+	 * MCP server integration: perdita_mcp_validate_oauth_token
 	 * ========================================================== */
 
 	/**
@@ -1847,35 +2024,13 @@ class Perdita_MCP_OAuth {
 	 * @return string|false The lock's option name (pass it to release_lock()), or false if it could not be taken in time.
 	 */
 	private static function acquire_lock( $option, $wait = null ) {
-		global $wpdb;
-
 		$lock     = $option . '_lock';
 		$deadline = microtime( true ) + ( null === $wait ? self::LOCK_WAIT_SECONDS : (float) $wait );
 
 		while ( true ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- INSERT IGNORE against the UNIQUE key is the atomic test-and-set; the options API has no equivalent.
-			$taken = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO `{$wpdb->options}` (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'off')", $lock, (string) time() ) );
-			if ( $taken ) {
+			if ( Perdita_Core::take_lock( $lock, self::LOCK_STALE_SECONDS ) ) {
 				return $lock;
 			}
-
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the row is read for its age and must never come from a cache.
-			$held_since = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM `{$wpdb->options}` WHERE option_name = %s", $lock ) );
-			if ( $held_since > 0 && ( time() - $held_since ) > self::LOCK_STALE_SECONDS ) {
-				// Delete only that exact stale row (matched on its value),
-				// so a live lock taken between the two queries is never
-				// stolen, then go straight back to the insert.
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see above.
-				$wpdb->delete(
-					$wpdb->options,
-					array(
-						'option_name'  => $lock,
-						'option_value' => (string) $held_since,
-					)
-				);
-				continue;
-			}
-
 			if ( microtime( true ) >= $deadline ) {
 				return false;
 			}
@@ -1892,9 +2047,7 @@ class Perdita_MCP_OAuth {
 	 * @param string $lock The option name acquire_lock() returned.
 	 */
 	private static function release_lock( $lock ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- see acquire_lock().
-		$wpdb->delete( $wpdb->options, array( 'option_name' => $lock ) );
+		Perdita_Core::drop_lock( $lock );
 	}
 
 	/* ==========================================================
@@ -1912,44 +2065,60 @@ class Perdita_MCP_OAuth {
 	}
 
 	/**
-	 * How long a registered client is kept if it has never completed a
-	 * single token exchange. Registration itself is unauthenticated and
-	 * open to anyone (RFC7591), so without this OPTION_CLIENTS would grow
-	 * without bound from registrations that never went anywhere (an
-	 * abandoned setup attempt, or outright junk registrations).
+	 * How long a client that registered itself is kept while no user has
+	 * ever approved it.
 	 */
-	const STALE_CLIENT_MAX_AGE = 30 * DAY_IN_SECONDS;
+	const STALE_CLIENT_MAX_AGE = DAY_IN_SECONDS;
 
 	/**
-	 * Remove clients older than STALE_CLIENT_MAX_AGE that have never
-	 * recorded a connection (self::all_connections() only ever gets an
-	 * entry for a client_id after a REAL, successful token issuance, see
-	 * record_connection()), so a client mid-flow right now, or one that
-	 * completed OAuth even once, is never touched by this.
+	 * Remove clients older than STALE_CLIENT_MAX_AGE that no user ever
+	 * approved. A client added by hand, one marked at Allow, and one with a
+	 * connection (approved before the mark existed) all stay.
 	 *
-	 * @param array[] $clients The current clients array (not re-read, so
-	 *                          the caller controls exactly what gets pruned
-	 *                          against).
-	 * @return array[] The pruned clients array (not yet persisted; the
-	 *                  caller is responsible for update_option()).
+	 * @param array[] $clients The current clients array.
+	 * @return array[] The pruned array, not yet stored.
 	 */
 	private static function prune_stale_clients( array $clients ) {
-		$connected_client_ids = array();
-		foreach ( self::all_connections() as $conn ) {
-			if ( is_array( $conn ) && isset( $conn['client_id'] ) ) {
-				$connected_client_ids[ (string) $conn['client_id'] ] = true;
-			}
-		}
-
-		$now = time();
+		$connected = array_flip( array_column( self::all_connections(), 'client_id' ) );
 		foreach ( $clients as $client_id => $data ) {
-			$age_ok       = is_array( $data ) && isset( $data['created'] ) && ( $now - (int) $data['created'] ) > self::STALE_CLIENT_MAX_AGE;
-			$never_used   = ! isset( $connected_client_ids[ (string) $client_id ] );
-			if ( $age_ok && $never_used ) {
+			if ( self::is_expired( $data, isset( $connected[ $client_id ] ) ) ) {
 				unset( $clients[ $client_id ] );
 			}
 		}
 		return $clients;
+	}
+
+	/**
+	 * Whether a client record has expired unused.
+	 *
+	 * @param mixed $data      Client record.
+	 * @param bool  $connected Whether a connection names the client.
+	 * @return bool
+	 */
+	private static function is_expired( $data, $connected ) {
+		return ! $connected
+			&& is_array( $data )
+			&& empty( $data['manual'] )
+			&& empty( $data['authorized'] )
+			&& isset( $data['created'] )
+			&& ( time() - (int) $data['created'] ) > self::STALE_CLIENT_MAX_AGE;
+	}
+
+	/**
+	 * Record that a user approved this client.
+	 *
+	 * @param string $client_id Client id.
+	 */
+	private static function mark_client_authorized( $client_id ) {
+		self::mutate_option(
+			self::OPTION_CLIENTS,
+			static function ( array $clients ) use ( $client_id ) {
+				if ( isset( $clients[ $client_id ] ) && empty( $clients[ $client_id ]['authorized'] ) ) {
+					$clients[ $client_id ]['authorized'] = time();
+				}
+				return $clients;
+			}
+		);
 	}
 
 	/**
@@ -1966,7 +2135,11 @@ class Perdita_MCP_OAuth {
 		if ( ! isset( $clients[ $client_id ] ) ) {
 			return null;
 		}
-		$record              = $clients[ $client_id ];
+		$record = $clients[ $client_id ];
+		// An expired client is gone, whether or not the cleanup ran yet.
+		if ( self::is_expired( $record, in_array( $client_id, array_column( self::all_connections(), 'client_id' ), true ) ) ) {
+			return null;
+		}
 		$record['client_id'] = $client_id;
 		return $record;
 	}

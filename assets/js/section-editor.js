@@ -40,8 +40,8 @@
 
 		if ( ! PerditaSection.ready ) {
 			return el( 'div', { style: { padding: '16px' } },
-				el( 'p', {}, __( 'Connect an AI provider to use this.', 'perdita' ) ),
-				el( 'a', { href: PerditaSection.setup, target: '_blank', rel: 'noopener' }, __( 'Open Perdita settings', 'perdita' ) )
+				el( 'p', {}, __( 'Connect an AI provider to use this.', 'perdita-core' ) ),
+				el( 'a', { href: PerditaSection.setup, target: '_blank', rel: 'noopener' }, __( 'Open Perdita settings', 'perdita-core' ) )
 			);
 		}
 
@@ -52,28 +52,28 @@
 				.then( function ( res ) {
 					var blocks = toBlocks( ( res && res.markup ) || '' );
 					if ( ! blocks.length ) {
-						setErr( __( 'Perdita got no blocks back. Try a richer description.', 'perdita' ) );
+						setErr( __( 'Perdita got no blocks back. Try a richer description.', 'perdita-core' ) );
 						return;
 					}
 					wp.data.dispatch( 'core/block-editor' ).insertBlocks( blocks );
 					setDesc( '' );
 				} )
-				.catch( function ( x ) { setErr( ( x && x.message ) || __( 'Request failed.', 'perdita' ) ); } )
+				.catch( function ( x ) { setErr( ( x && x.message ) || __( 'Request failed.', 'perdita-core' ) ); } )
 				.finally( function () { setBusy( false ); } );
 		}
 
 		return el( 'div', { style: { padding: '16px' } },
-			el( 'p', {}, __( 'Describe a section and Perdita builds it from blocks, then inserts it.', 'perdita' ) ),
+			el( 'p', {}, __( 'Describe a section and Perdita builds it from blocks, then inserts it.', 'perdita-core' ) ),
 			el( TextareaControl, {
-				label: __( 'Describe the section', 'perdita' ),
+				label: __( 'Describe the section', 'perdita-core' ),
 				value: desc,
 				onChange: setDesc,
 				rows: 4,
-				placeholder: __( 'e.g. a hero with a headline, one sentence, and two buttons', 'perdita' )
+				placeholder: __( 'e.g. a hero with a headline, one sentence, and two buttons', 'perdita-core' )
 			} ),
 			err ? el( Notice, { status: 'error', isDismissible: false }, err ) : null,
 			el( Button, { variant: 'primary', onClick: generate, disabled: busy || ! desc },
-				busy ? el( Spinner ) : __( 'Generate section', 'perdita' )
+				busy ? el( Spinner ) : __( 'Generate section', 'perdita-core' )
 			)
 		);
 	}
@@ -81,8 +81,8 @@
 	registerPlugin( 'perdita-section', {
 		render: function () {
 			return el( Fragment, {},
-				el( PluginSidebarMoreMenuItem, { target: 'perdita-section', icon: 'superhero' }, __( 'Perdita: describe a section', 'perdita' ) ),
-				el( PluginSidebar, { name: 'perdita-section', title: __( 'Describe a section', 'perdita' ), icon: 'superhero' }, el( Panel ) )
+				el( PluginSidebarMoreMenuItem, { target: 'perdita-section', icon: 'superhero' }, __( 'Perdita: describe a section', 'perdita-core' ) ),
+				el( PluginSidebar, { name: 'perdita-section', title: __( 'Describe a section', 'perdita-core' ), icon: 'superhero' }, el( Panel ) )
 			);
 		}
 	} );

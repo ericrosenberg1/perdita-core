@@ -2,8 +2,8 @@
  * Switch to Perdita screen (Perdita, Switch to Perdita): layout only.
  * Buttons, badges, links and focus rings come from the shared admin sheet,
  * perdita-admin.css. Colors are the --perdita-ui-* tokens with the default
- * preset as fallbacks, and the pds-* class names are a contract: Perdita Pro
- * prints pds-meta, pds-card and pds-actions inside its own panels.
+ * preset as fallbacks, and the pds-* class names are a contract: other
+ * plugins print pds-meta, pds-card and pds-actions inside their own panels.
  */
 
 .perdita-switch .pds-intro {
@@ -99,16 +99,10 @@
 	margin-top: 12px;
 	padding-top: 8px;
 }
-.perdita-switch .pds-backups {
-	margin: 8px 0;
-	padding: 0;
-	list-style: none;
-}
-.perdita-switch .pds-backups li {
-	margin: 0 0 6px;
-}
-.perdita-switch .pds-backups .pds-meta {
-	margin: 0;
+.perdita-switch .pds-lines {
+	margin: 0 0 8px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 .perdita-switch code {
 	overflow-wrap: anywhere;

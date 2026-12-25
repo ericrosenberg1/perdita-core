@@ -303,8 +303,13 @@ class Perdita_Sales_Admin {
 			wp_die( esc_html__( 'You do not have permission to view this page.', 'perdita-core' ) );
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only view selector, no state change.
-		$order_id = isset( $_GET['order'] ) ? (int) $_GET['order'] : 0;
+		// An order holds a customer's details, so its link carries a nonce
+		// (order_url()). Without one, the list shows.
+		$nonce    = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		$order_id = isset( $_GET['order'] ) ? absint( wp_unslash( $_GET['order'] ) ) : 0;
+		if ( $order_id > 0 && ! wp_verify_nonce( $nonce, 'perdita_view_order_' . $order_id ) ) {
+			$order_id = 0;
+		}
 
 		echo '<div class="wrap">';
 		echo '<h1>' . esc_html__( 'Orders', 'perdita-core' ) . '</h1>';
@@ -318,6 +323,24 @@ class Perdita_Sales_Admin {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * The link to one order's detail, with the nonce the screen asks for.
+	 *
+	 * @param int $order_id Order id.
+	 * @return string Unescaped URL.
+	 */
+	public static function order_url( $order_id ) {
+		return add_query_arg(
+			array(
+				'post_type' => Perdita_Sales::CPT_PRODUCT,
+				'page'      => self::PAGE_ORDERS,
+				'order'     => (int) $order_id,
+				'_wpnonce'  => wp_create_nonce( 'perdita_view_order_' . (int) $order_id ),
+			),
+			admin_url( 'edit.php' )
+		);
 	}
 
 	/**
@@ -376,21 +399,16 @@ class Perdita_Sales_Admin {
 			$currency = (string) get_post_meta( $id, '_perdita_sales_currency', true );
 			$status   = (string) get_post_meta( $id, '_perdita_sales_status', true );
 			$created  = (string) get_post_meta( $id, '_perdita_sales_created', true );
-			$view_url = add_query_arg(
-				array(
-					'post_type' => Perdita_Sales::CPT_PRODUCT,
-					'page'      => self::PAGE_ORDERS,
-					'order'     => $id,
-				),
-				admin_url( 'edit.php' )
-			);
+			$view_url = self::order_url( $id );
 
 			echo '<tr>';
 			echo '<td data-label="' . esc_attr__( 'Order', 'perdita-core' ) . '"><a href="' . esc_url( $view_url ) . '">#' . esc_html( (string) $id ) . '</a></td>';
 			echo '<td class="perdita-num" data-label="' . esc_attr__( 'Date', 'perdita-core' ) . '">' . esc_html( $created ) . '</td>';
 			echo '<td class="perdita-break" data-label="' . esc_attr__( 'Email', 'perdita-core' ) . '">' . esc_html( $email ) . '</td>';
 			echo '<td class="perdita-num" data-label="' . esc_attr__( 'Total', 'perdita-core' ) . '">' . esc_html( $this->main->format_money( $total, $currency ) ) . '</td>';
-			echo '<td data-label="' . esc_attr__( 'Status', 'perdita-core' ) . '">' . $this->status_badge( $status ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- status_badge returns pre-escaped, kses-safe markup.
+			echo '<td data-label="' . esc_attr__( 'Status', 'perdita-core' ) . '">';
+			$this->status_badge( $status );
+			echo '</td>';
 			echo '</tr>';
 		}
 		wp_reset_postdata();
@@ -399,10 +417,9 @@ class Perdita_Sales_Admin {
 	}
 
 	/**
-	 * A colored status label. Returns kses-safe markup.
+	 * Print a colored status label.
 	 *
 	 * @param string $status Order status.
-	 * @return string
 	 */
 	private function status_badge( $status ) {
 		$map = array(
@@ -410,8 +427,7 @@ class Perdita_Sales_Admin {
 			'pending' => array( __( 'Pending', 'perdita-core' ), '#8a4d00' ),
 		);
 		$def   = isset( $map[ $status ] ) ? $map[ $status ] : array( ucfirst( $status ), '#50575e' );
-		$badge = '<span style="color:' . esc_attr( $def[1] ) . ';">' . esc_html( $def[0] ) . '</span>';
-		return wp_kses( $badge, array( 'span' => array( 'style' => array() ) ) );
+		echo '<span style="color:' . esc_attr( $def[1] ) . ';">' . esc_html( $def[0] ) . '</span>';
 	}
 
 	/**
@@ -451,7 +467,9 @@ class Perdita_Sales_Admin {
 
 		echo '<table class="form-table" role="presentation">';
 		echo '<tr><th>' . esc_html__( 'Date', 'perdita-core' ) . '</th><td>' . esc_html( $created ) . '</td></tr>';
-		echo '<tr><th>' . esc_html__( 'Status', 'perdita-core' ) . '</th><td>' . $this->status_badge( $status ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- kses-safe.
+		echo '<tr><th>' . esc_html__( 'Status', 'perdita-core' ) . '</th><td>';
+		$this->status_badge( $status );
+		echo '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Email', 'perdita-core' ) . '</th><td>' . esc_html( $email ) . '</td></tr>';
 		echo '<tr><th>' . esc_html__( 'Gateway reference', 'perdita-core' ) . '</th><td>' . esc_html( $ref ) . '</td></tr>';
 		echo '</table>';
@@ -559,12 +577,6 @@ class Perdita_Sales_Admin {
 		echo '<p class="description">' . esc_html__( 'A single flat rate applied to the order subtotal plus shipping. Leave at 0 for none.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
-		// Publishable key (plain).
-		echo '<tr><th scope="row"><label for="perdita-sales-pub">' . esc_html__( 'Stripe publishable key', 'perdita-core' ) . '</label></th><td>';
-		echo '<input type="text" id="perdita-sales-pub" name="publishable_key" value="' . esc_attr( $s['publishable_key'] ) . '" class="regular-text" placeholder="pk_live_..." autocomplete="off" />';
-		echo '<p class="description">' . esc_html__( 'This key is public and safe to store as-is.', 'perdita-core' ) . '</p>';
-		echo '</td></tr>';
-
 		// Secret key (encrypted).
 		echo '<tr><th scope="row"><label for="perdita-sales-secret">' . esc_html__( 'Stripe secret key', 'perdita-core' ) . '</label></th><td>';
 		$secret_placeholder = $has_secret ? esc_attr__( 'saved (leave blank to keep)', 'perdita-core' ) : '';
@@ -627,8 +639,7 @@ class Perdita_Sales_Admin {
 	 * Render a saved notice after a settings save redirect.
 	 */
 	private function render_settings_notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag on a redirect.
-		$status = isset( $_GET['perdita_sales_msg'] ) ? sanitize_key( wp_unslash( $_GET['perdita_sales_msg'] ) ) : '';
+		$status = perdita_core_notice_text( 'perdita_sales_msg' );
 		if ( 'saved' === $status ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Settings saved.', 'perdita-core' ) . '</p></div>';
 		}
@@ -665,7 +676,6 @@ class Perdita_Sales_Admin {
 
 		$new = array(
 			'currency'        => $currency,
-			'publishable_key' => isset( $_POST['publishable_key'] ) ? sanitize_text_field( wp_unslash( $_POST['publishable_key'] ) ) : '',
 			'secret_key'      => $current['secret_key'],     // Keep unless changed below.
 			'webhook_secret'  => $current['webhook_secret'], // Keep unless changed below.
 			'tax_rate'        => round( $tax, 2 ),

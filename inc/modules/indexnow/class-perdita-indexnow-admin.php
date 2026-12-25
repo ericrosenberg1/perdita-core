@@ -90,13 +90,15 @@ class Perdita_IndexNow_Admin {
 		$key_url = Perdita_IndexNow::key_file_url();
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'IndexNow', 'perdita-core' ) . '</h1>';
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display of a flash message set by our own redirect().
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- same flash message.
-			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-info is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		echo '<p>' . esc_html__( 'IndexNow tells Bing, Yandex, Seznam, Naver, and Yep about a URL the moment you publish, update, or remove it. Google doesn\'t use IndexNow. Google reads your sitemap from the Sitemap line in robots.txt.', 'perdita-core' ) . '</p>';
-		if ( Perdita_Core::is_directory_build() ) {
+		$disclose = true;
+		// wporg-strip:start
+		$disclose = Perdita_Core::is_directory_build();
+		// wporg-strip:end
+		if ( $disclose ) {
 			printf(
 				'<p>%1$s <a href="%2$s" target="_blank" rel="noopener noreferrer">%3$s</a></p>',
 				esc_html__( 'While Automatic submission is on, Perdita sends the URL of each post you publish or update to the IndexNow service that Bing and other search engines run.', 'perdita-core' ),

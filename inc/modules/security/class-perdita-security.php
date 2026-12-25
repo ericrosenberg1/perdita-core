@@ -54,8 +54,15 @@ class Perdita_Security {
 	/**
 	 * Markers around the block this module owns in uploads/.htaccess.
 	 */
-	const UPLOADS_BEGIN = '# BEGIN Perdita Security uploads';
-	const UPLOADS_END   = '# END Perdita Security uploads';
+	const UPLOADS_MARKER = 'Perdita Security';
+	const UPLOADS_BEGIN  = '# BEGIN Perdita Security';
+	const UPLOADS_END    = '# END Perdita Security';
+
+	/**
+	 * A whole block in .htaccess, under the current markers or the ones
+	 * earlier versions wrote ("... uploads"). Group 1 pairs BEGIN with END.
+	 */
+	const UPLOADS_PATTERN = '/^[ \t]*# BEGIN Perdita Security( uploads|)[ \t]*\r?$(?:(?!# BEGIN Perdita Security).)*?^[ \t]*# END Perdita Security\1[ \t]*(?:\r?\n|\z)/ms';
 
 	/**
 	 * The Perdita core (settings, ai, seo store, crypto helpers, ...).
@@ -79,6 +86,13 @@ class Perdita_Security {
 	private $turnstile_memo = null;
 
 	/**
+	 * The posted Turnstile token, or null before the first read.
+	 *
+	 * @var string|null
+	 */
+	private $turnstile_token = null;
+
+	/**
 	 * Constructor. Reads settings and registers the hooks for each enabled
 	 * protection.
 	 *
@@ -88,12 +102,10 @@ class Perdita_Security {
 		$this->core     = $core;
 		$this->settings = self::get_settings();
 
-		// 3. Disable the dashboard file editor. This has to happen during theme
-		// load (this constructor runs there), which is early enough for wp-admin
-		// to pick it up. It hides and blocks Appearance > Theme File Editor and
-		// Plugins > Plugin File Editor. Guarded so we never redefine it.
-		if ( ! empty( $this->settings['disable_file_edit'] ) && ! defined( 'DISALLOW_FILE_EDIT' ) ) {
-			define( 'DISALLOW_FILE_EDIT', true );
+		// 3. Turn off the dashboard file editors, Appearance > Theme File
+		// Editor and Plugins > Plugin File Editor.
+		if ( ! empty( $this->settings['disable_file_edit'] ) ) {
+			add_filter( 'map_meta_cap', array( $this, 'block_file_editors' ), 10, 2 );
 		}
 
 		// 1. Login rate limiting.
@@ -233,7 +245,6 @@ class Perdita_Security {
 			// Firewall keys. The firewall screen owns their validation.
 			'firewall'         => false,
 			'firewall_mode'    => 'monitor', // monitor | block.
-			'firewall_load'    => 'plugin', // plugin | mu | prepend.
 			'fw_rules'         => array(
 				'sqli'       => true,
 				'xss'        => true,
@@ -280,23 +291,6 @@ class Perdita_Security {
 		return $settings;
 	}
 
-	/**
-	 * Every setting key this class validates itself. The firewall keys
-	 * (firewall, firewall_mode, firewall_load, fw_*) belong to the firewall
-	 * screen.
-	 *
-	 * @return string[]
-	 */
-	public static function own_keys() {
-		return array_values(
-			array_filter(
-				array_keys( self::defaults() ),
-				static function ( $key ) {
-					return 0 !== strpos( $key, 'fw_' ) && 0 !== strpos( $key, 'firewall' );
-				}
-			)
-		);
-	}
 
 	/**
 	 * Validate one allowlist entry: an exact IPv4 or IPv6 address, or a CIDR
@@ -705,9 +699,10 @@ class Perdita_Security {
 			return;
 		}
 
-		// Only a raw ?author=<n> query is an enumeration probe. A pretty author
-		// archive URL resolves through the rewrite rules and is left alone.
-		$raw = isset( $_GET['author'] ) ? sanitize_text_field( wp_unslash( $_GET['author'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read of a query var.
+		// WordPress parsed the address already. ?author=<n> fills "author", an
+		// enumeration probe. A pretty author archive fills "author_name" and is
+		// left alone.
+		$raw = isset( $GLOBALS['wp']->query_vars['author'] ) ? sanitize_text_field( $GLOBALS['wp']->query_vars['author'] ) : '';
 		if ( '' === $raw ) {
 			return;
 		}
@@ -816,18 +811,26 @@ class Perdita_Security {
 			return;
 		}
 		// The same redirect core sends after a mail goes out. Core's wp-login.php
-		// reads redirect_to from $_REQUEST, so this reads the same place. A POST
-		// read alone would send an unknown account to the default screen while a
-		// known one followed a redirect_to in the query string, which tells the
-		// two apart.
+		// takes redirect_to from the posted form, or from the address when the
+		// form has none, so this reads the same two places in the same order.
+		// Any other order would send an unknown account to a different screen
+		// than a known one, which tells the two apart.
 		// Sanitized before the filter. wp_safe_redirect() still refuses another
 		// host the way core does for a known account, so both answers match.
-		$redirect_to = ! empty( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- pre-auth form with no nonce, the same read as core's wp-login.php.
+		$redirect_to = (string) filter_input(
+			filter_has_var( INPUT_POST, 'redirect_to' ) ? INPUT_POST : INPUT_GET,
+			'redirect_to',
+			FILTER_CALLBACK,
+			array(
+				'options' => 'esc_url_raw',
+				'flags'   => FILTER_REQUIRE_SCALAR,
+			)
+		);
 		if ( '' === $redirect_to ) {
 			$redirect_to = add_query_arg( 'checkemail', 'confirm', wp_login_url() );
 		}
 		/** This filter is documented in wp-login.php */
-		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to );
+		$redirect_to = apply_filters( 'lostpassword_redirect', $redirect_to ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, applied where core applies it.
 		wp_safe_redirect( $redirect_to );
 		exit;
 	}
@@ -843,7 +846,7 @@ class Perdita_Security {
 	 * @return string
 	 */
 	public function unlock_login_message( $message ) {
-		$state = isset( $_GET['perdita_unlock'] ) ? sanitize_key( wp_unslash( $_GET['perdita_unlock'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only notice.
+		$state = sanitize_key( Perdita_Core::query_text( 'perdita_unlock' ) );
 		$texts = array(
 			'sent'    => __( 'If that username or email belongs to an administrator, Perdita sent a link to lift the lockout. Use it within 15 minutes.', 'perdita-core' ),
 			'done'    => __( 'Perdita lifted the lockout on your address, so you can log in.', 'perdita-core' ),
@@ -853,10 +856,12 @@ class Perdita_Security {
 			$message .= '<p class="message">' . esc_html( $texts[ $state ] ) . '</p>';
 		}
 
-		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display check.
+		// wp-login.php keeps the screen it's showing in this global.
+		$action = isset( $GLOBALS['action'] ) && is_string( $GLOBALS['action'] ) ? sanitize_key( $GLOBALS['action'] ) : '';
 		$ip     = $this->client_ip();
 		if ( ( '' === $action || 'login' === $action ) && '' !== $ip && ! $this->is_allowlisted( $ip ) && $this->locked_until( $ip ) ) {
 			$message .= '<form method="post" action="' . esc_url( add_query_arg( 'action', 'perdita_unlock', wp_login_url() ) ) . '" class="perdita-unlock" style="margin:0 0 16px;padding:16px;background:#fff;border:1px solid #c3c4c7;box-shadow:0 1px 3px rgba(0,0,0,.04)">';
+			$message .= '<input type="hidden" name="_wpnonce" value="' . esc_attr( wp_create_nonce( 'perdita_unlock_request' ) ) . '">';
 			$message .= '<p style="margin:0 0 8px"><label for="perdita-unlock-user">' . esc_html__( 'Own this site? Enter your username or email.', 'perdita-core' ) . '</label></p>';
 			$message .= '<p style="margin:0 0 8px"><input type="text" name="perdita_unlock_user" id="perdita-unlock-user" class="input" value="" autocomplete="username" style="width:100%;box-sizing:border-box"></p>';
 			$message .= '<p style="margin:0"><button type="submit" class="button">' . esc_html__( 'Email me a link to lift the lockout', 'perdita-core' ) . '</button></p>';
@@ -876,7 +881,7 @@ class Perdita_Security {
 	 */
 	private function unlock_nonce( $key, $tick = null ) {
 		$tick = null === $tick ? (int) floor( time() / ( 15 * MINUTE_IN_SECONDS ) ) : (int) $tick;
-		return hash_hmac( 'sha256', 'perdita_unlock|' . $key . '|' . $tick, wp_salt( 'nonce' ) );
+		return hash_hmac( 'sha256', 'perdita_unlock|' . $key . '|' . $tick, Perdita_Core::secret() );
 	}
 
 	/**
@@ -902,16 +907,20 @@ class Perdita_Security {
 		$ip     = $this->client_ip();
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
 		$post   = 'POST' === $method;
-		if ( $post && ! isset( $_POST['perdita_unlock_key'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- asking for a link, pre-auth. The hourly limit covers abuse.
-			$this->send_unlock_link( $ip );
+		if ( $post && ! isset( $_POST['perdita_unlock_key'] ) ) {
+			$nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+			if ( ! wp_verify_nonce( $nonce, 'perdita_unlock_request' ) ) {
+				$this->unlock_redirect( '' ); // Back to a fresh form.
+			}
+			$login = isset( $_POST['perdita_unlock_user'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_user'] ) ) : '';
+			$this->send_unlock_link( $ip, $login );
 			$this->unlock_redirect( 'sent' );
 		}
 
-		// phpcs:disable WordPress.Security.NonceVerification -- the one-time key and its HMAC are the credential.
+		// The one-time key and its HMAC are the credential.
 		$raw = $post ? ( isset( $_POST['perdita_unlock_key'] ) && is_string( $_POST['perdita_unlock_key'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_key'] ) ) : '' ) : ( isset( $_GET['key'] ) && is_string( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '' );
 		$key = preg_replace( '/[^A-Za-z0-9]/', '', $raw );
 		$sent_nonce = $post && isset( $_POST['perdita_unlock_nonce'] ) && is_string( $_POST['perdita_unlock_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_nonce'] ) ) : '';
-		// phpcs:enable
 		if ( '' === $key || '' === $ip ) {
 			$this->unlock_redirect( '' );
 		}
@@ -950,13 +959,29 @@ class Perdita_Security {
 		$form .= '<input type="hidden" name="perdita_unlock_nonce" value="' . esc_attr( $this->unlock_nonce( $key ) ) . '">';
 		$form .= '<p>' . esc_html__( 'Lift the lockout on your current address.', 'perdita-core' ) . '</p>';
 		$form .= '<p><button type="submit" class="button button-primary button-large">' . esc_html__( 'Lift my lockout', 'perdita-core' ) . '</button></p></form>';
+		$tags  = array(
+			'p'      => array(),
+			'form'   => array(
+				'method' => true,
+				'action' => true,
+			),
+			'input'  => array(
+				'type'  => true,
+				'name'  => true,
+				'value' => true,
+			),
+			'button' => array(
+				'type'  => true,
+				'class' => true,
+			),
+		);
 		if ( function_exists( 'login_header' ) && function_exists( 'login_footer' ) ) {
 			login_header( __( 'Lift your lockout', 'perdita-core' ), '' );
-			echo $form; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
+			echo wp_kses( $form, $tags );
 			login_footer();
 			exit;
 		}
-		wp_die( $form, esc_html__( 'Lift your lockout', 'perdita-core' ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts above.
+		wp_die( wp_kses( $form, $tags ), esc_html__( 'Lift your lockout', 'perdita-core' ), array( 'response' => 200 ) );
 	}
 
 	/**
@@ -979,9 +1004,10 @@ class Perdita_Security {
 	 * whatever happens here. An address gets 3 sends an hour, counted whether
 	 * or not the account exists.
 	 *
-	 * @param string $ip Client IP.
+	 * @param string $ip    Client IP.
+	 * @param string $login Username or email from the form.
 	 */
-	private function send_unlock_link( $ip ) {
+	private function send_unlock_link( $ip, $login ) {
 		if ( '' === $ip ) {
 			return;
 		}
@@ -1000,7 +1026,6 @@ class Perdita_Security {
 		$limit['count'] = (int) $limit['count'] + 1;
 		set_transient( $limit_key, $limit, max( 1, (int) $limit['until'] - $now ) );
 
-		$login = isset( $_POST['perdita_unlock_user'] ) ? sanitize_text_field( wp_unslash( $_POST['perdita_unlock_user'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- pre-auth form, no nonce exists yet. The hourly limit covers abuse.
 		if ( '' === $login ) {
 			return;
 		}
@@ -1087,7 +1112,7 @@ class Perdita_Security {
 		if ( ! $this->turnstile_active() ) {
 			return;
 		}
-		wp_enqueue_script( 'perdita-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore PluginCheck.CodeAnalysis.EnqueuedResourceOffloading.OffloadedContent, WordPress.WP.EnqueuedResourceParameters.MissingVersion -- third-party endpoint, versionless by design.
+		Perdita_Core::enqueue_turnstile();
 	}
 
 	/**
@@ -1118,30 +1143,18 @@ class Perdita_Security {
 		if ( ! $keys ) {
 			return $this->turnstile_memo = $memo;
 		}
-		$token = isset( $_POST['cf-turnstile-response'] ) ? sanitize_text_field( wp_unslash( $_POST['cf-turnstile-response'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- pre-auth form, no nonce exists yet.
-		if ( '' === $token ) {
+		// Cloudflare's token is this form's one-time check. Nobody is signed in yet.
+		if ( null === $this->turnstile_token ) {
+			$this->turnstile_token = Perdita_Core::query_text( 'cf-turnstile-response', INPUT_POST );
+		}
+		if ( '' === $this->turnstile_token ) {
 			return $this->turnstile_memo = __( 'Please complete the anti-spam check and resubmit the form.', 'perdita-core' );
 		}
-		$resp = wp_remote_post(
-			'https://challenges.cloudflare.com/turnstile/v0/siteverify', // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- a server-side Turnstile token check, not an offloaded asset.
-			array(
-				'timeout' => 10,
-				'body'    => array(
-					'secret'   => $keys[1],
-					'response' => $token,
-					'remoteip' => $this->client_ip(),
-				),
-			)
-		);
-		if ( is_wp_error( $resp ) ) {
+		$data = Perdita_Core::ask_turnstile( $keys[1], $this->turnstile_token, $this->client_ip() );
+		if ( null === $data ) {
 			return $this->turnstile_memo = $memo;
 		}
-		$code = (int) wp_remote_retrieve_response_code( $resp );
-		if ( 429 === $code || $code >= 500 ) {
-			return $this->turnstile_memo = $memo;
-		}
-		$data = json_decode( wp_remote_retrieve_body( $resp ), true );
-		if ( is_array( $data ) && ! empty( $data['success'] ) ) {
+		if ( ! empty( $data['success'] ) ) {
 			if ( class_exists( 'Perdita_Forms' ) ) {
 				Perdita_Forms::clear_turnstile_key_error();
 			}
@@ -1233,24 +1246,25 @@ class Perdita_Security {
 	}
 
 	/**
-	 * The block this module owns in uploads/.htaccess. It refuses PHP and
-	 * related files, including a double extension like shell.php.jpg.
+	 * The rule inside this module's block in uploads/.htaccess. It refuses
+	 * PHP and related files, including a double extension like shell.php.jpg.
 	 *
-	 * @return string With a trailing newline.
+	 * @return string[]
 	 */
-	public static function uploads_block() {
-		return self::UPLOADS_BEGIN . "\n"
-			. '<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|phps)(\.|$)">' . "\n"
-			. "\t<IfModule mod_authz_core.c>\n"
-			. "\t\tRequire all denied\n"
-			. "\t</IfModule>\n"
-			. "\t<IfModule !mod_authz_core.c>\n"
-			. "\t\tOrder allow,deny\n"
-			. "\t\tDeny from all\n"
-			. "\t</IfModule>\n"
-			. "</FilesMatch>\n"
-			. self::UPLOADS_END . "\n";
+	private static function uploads_rule_lines() {
+		return array(
+			'<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|phps)(\.|$)">',
+			"\t<IfModule mod_authz_core.c>",
+			"\t\tRequire all denied",
+			"\t</IfModule>",
+			"\t<IfModule !mod_authz_core.c>",
+			"\t\tOrder allow,deny",
+			"\t\tDeny from all",
+			"\t</IfModule>",
+			'</FilesMatch>',
+		);
 	}
+
 
 	/**
 	 * The nginx rule an owner adds to the server config, since nginx ignores
@@ -1265,73 +1279,70 @@ class Perdita_Security {
 	}
 
 	/**
+	 * Whether the web server reads .htaccess files. False on nginx and IIS,
+	 * and on a command line, where no server name exists.
+	 *
+	 * @return bool
+	 */
+	public static function server_reads_htaccess() {
+		global $is_apache; // Apache or LiteSpeed.
+		return (bool) $is_apache;
+	}
+
+	/**
+	 * The .htaccess file in the uploads folder, or ''.
+	 *
+	 * @return string
+	 */
+	public static function uploads_htaccess_file() {
+		$u = wp_get_upload_dir();
+		return ! empty( $u['error'] ) || empty( $u['basedir'] ) ? '' : trailingslashit( $u['basedir'] ) . '.htaccess';
+	}
+
+	/**
+	 * The text of the uploads .htaccess file.
+	 *
+	 * @return string|false '' without a file, false when PHP can't read the file.
+	 */
+	private static function read_uploads_htaccess() {
+		$file = self::uploads_htaccess_file();
+		if ( '' === $file || ! is_file( $file ) ) {
+			return '';
+		}
+		$lines = is_readable( $file ) ? file( $file ) : false;
+		return false === $lines ? false : implode( '', $lines );
+	}
+
+	/**
 	 * Cut this module's block out of .htaccess text. Every other byte stays.
+	 * A block with no end marker stays for the owner.
 	 *
 	 * @param string $content File text.
 	 * @return string
 	 */
 	public static function strip_uploads_block( $content ) {
 		$content = (string) $content;
-		$start   = strpos( $content, self::UPLOADS_BEGIN );
-		if ( false === $start ) {
-			return $content;
+		while ( preg_match( self::UPLOADS_PATTERN, $content, $found, PREG_OFFSET_CAPTURE ) ) {
+			$before = substr( $content, 0, $found[0][1] );
+			if ( "\n\n" === substr( $before, -2 ) ) {
+				$before = substr( $before, 0, -1 ); // The blank line added with the block.
+			}
+			$content = $before . substr( $content, $found[0][1] + strlen( $found[0][0] ) );
 		}
-		$end = strpos( $content, self::UPLOADS_END, $start );
-		if ( false === $end ) {
-			return $content; // A broken block is left for the owner.
-		}
-		$end += strlen( self::UPLOADS_END );
-		if ( "\r\n" === substr( $content, $end, 2 ) ) {
-			$end += 2;
-		} elseif ( "\n" === substr( $content, $end, 1 ) ) {
-			$end += 1;
-		}
-		$before = substr( $content, 0, $start );
-		if ( "\n\n" === substr( $before, -2 ) ) {
-			$before = substr( $before, 0, -1 ); // The blank line this module added.
-		}
-		return $before . substr( $content, $end );
+		return $content;
 	}
 
 	/**
-	 * Write or remove the uploads block. Lines outside the block are never
-	 * changed. The file goes away only when nothing is left in it.
+	 * The lines of this module's block as they stand in the file now, or ''.
 	 *
-	 * @param bool $enabled True to write the block, false to remove it.
-	 * @return true|WP_Error
+	 * @return string
 	 */
-	public static function sync_uploads_block( $enabled ) {
-		$u = wp_get_upload_dir();
-		if ( ! empty( $u['error'] ) || empty( $u['basedir'] ) ) {
-			return $enabled ? new WP_Error( 'perdita_uploads_dir', __( 'WordPress cannot find your uploads folder.', 'perdita-core' ) ) : true;
+	public static function uploads_block_in_file() {
+		$content = self::read_uploads_htaccess();
+		if ( ! is_string( $content ) || ! preg_match_all( self::UPLOADS_PATTERN, $content, $found ) ) {
+			return '';
 		}
-		$file    = trailingslashit( $u['basedir'] ) . '.htaccess';
-		$exists  = is_file( $file );
-		$content = $exists ? file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
-		if ( false === $content ) {
-			return $enabled ? new WP_Error( 'perdita_uploads_read', __( 'Perdita cannot read the .htaccess file in your uploads folder.', 'perdita-core' ) ) : true;
-		}
-
-		$base = self::strip_uploads_block( $content );
-		if ( ! $enabled ) {
-			if ( $base === $content ) {
-				return true;
-			}
-			if ( '' === trim( $base ) ) {
-				wp_delete_file( $file );
-				return is_file( $file ) ? new WP_Error( 'perdita_uploads_write', __( 'Perdita cannot change the .htaccess file in your uploads folder.', 'perdita-core' ) ) : true;
-			}
-			return self::write_file_atomic( $file, $base );
-		}
-
-		if ( '' !== $base && "\n" !== substr( $base, -1 ) ) {
-			$base .= "\n";
-		}
-		$new = ( '' === $base ? '' : $base . "\n" ) . self::uploads_block();
-		if ( $new === $content ) {
-			return true;
-		}
-		return self::write_file_atomic( $file, $new );
+		return rtrim( implode( '', $found[0] ) );
 	}
 
 	/**
@@ -1340,44 +1351,94 @@ class Perdita_Security {
 	 * @return bool
 	 */
 	public static function uploads_block_present() {
-		$u = wp_get_upload_dir();
-		if ( empty( $u['basedir'] ) ) {
-			return false;
-		}
-		$file = trailingslashit( $u['basedir'] ) . '.htaccess';
-		if ( ! is_readable( $file ) ) {
-			return false;
-		}
-		$c = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
-		return is_string( $c ) && false !== strpos( $c, self::UPLOADS_BEGIN ) && false !== strpos( $c, self::UPLOADS_END );
+		return '' !== self::uploads_block_in_file();
 	}
 
 	/**
-	 * Write a file through a temp file in the same folder, then rename, so a
-	 * reader never sees half a file. Keeps the old permissions.
+	 * Write or remove the uploads block. Lines outside the block stay as they
+	 * are. The file goes away when nothing but this block was in it.
 	 *
-	 * @param string $file    Target.
-	 * @param string $content New text.
+	 * Writing needs a server that reads .htaccess. Removing works on any
+	 * server, since a site can move from Apache to nginx with the block in
+	 * place.
+	 *
+	 * @param bool $enabled True to write the block, false to remove it.
 	 * @return true|WP_Error
 	 */
-	private static function write_file_atomic( $file, $content ) {
-		$dir = dirname( $file );
-		wp_mkdir_p( $dir );
-		$fail = new WP_Error( 'perdita_uploads_write', __( 'Perdita cannot change the .htaccess file in your uploads folder. Check the permissions on that folder.', 'perdita-core' ) );
-		if ( ! is_dir( $dir ) || ! is_writable( $dir ) || ( is_file( $file ) && ! is_writable( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- a direct check, no credentials flow here.
-			return $fail;
+	public static function sync_uploads_block( $enabled ) {
+		$file = self::uploads_htaccess_file();
+		if ( '' === $file ) {
+			return $enabled ? new WP_Error( 'perdita_uploads_dir', __( 'WordPress cannot find your uploads folder.', 'perdita-core' ) ) : true;
 		}
-		$mode = is_file( $file ) ? ( fileperms( $file ) & 0777 ) : 0644;
-		$tmp  = $dir . '/.htaccess.perdita-' . wp_generate_password( 8, false );
-		if ( false === file_put_contents( $tmp, $content, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file in the same folder, renamed into place.
-			return $fail;
+		$content = self::read_uploads_htaccess();
+		if ( false === $content ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_read', sprintf( __( 'Perdita cannot read %s. Check the permissions on that file.', 'perdita-core' ), $file ) );
 		}
-		chmod( $tmp, $mode ); // phpcs:ignore WordPress.WP.AlternativeFunctions.chmod_chmod, WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- keeps the old file's permissions.
-		if ( ! rename( $tmp, $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- atomic swap.
-			wp_delete_file( $tmp );
-			return $fail;
+		$base = self::strip_uploads_block( $content );
+
+		if ( ! $enabled ) {
+			if ( $base === $content ) {
+				return true;
+			}
+			return self::replace_uploads_htaccess( $file, $base );
+		}
+
+		if ( ! self::server_reads_htaccess() ) {
+			return new WP_Error( 'perdita_uploads_server', __( 'Perdita didn\'t write an uploads .htaccess rule, because your server isn\'t Apache or LiteSpeed. Add the server rule under Hardening.', 'perdita-core' ) );
+		}
+		// With a BEGIN line and no END line, we'd lose every line after BEGIN
+		// to core's marker writer.
+		if ( false !== strpos( $base, self::UPLOADS_BEGIN ) ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_broken', sprintf( __( 'Perdita found a "BEGIN Perdita Security" line with no matching END line in %s. Delete that line and the rule under it, then save again.', 'perdita-core' ), $file ) );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/misc.php'; // insert_with_markers().
+		wp_mkdir_p( dirname( $file ) );
+		$old = false !== strpos( $content, self::UPLOADS_BEGIN . ' uploads' );
+		if ( $old ) {
+			$removed = self::replace_uploads_htaccess( $file, $base );
+			if ( is_wp_error( $removed ) ) {
+				return $removed;
+			}
+		} elseif ( array_map( 'rtrim', extract_from_markers( $file, self::UPLOADS_MARKER ) ) === array_map( 'rtrim', self::uploads_rule_lines() ) ) {
+			return true;
+		}
+
+		if ( ! wp_is_writable( is_file( $file ) ? $file : dirname( $file ) ) || ! insert_with_markers( $file, self::UPLOADS_MARKER, self::uploads_rule_lines() ) ) {
+			/* translators: %s: file path. */
+			return new WP_Error( 'perdita_uploads_write', sprintf( __( 'Perdita cannot write %s. Check the permissions on that file and its folder.', 'perdita-core' ), $file ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Save .htaccess without the block, or delete a file with nothing left.
+	 * With insert_with_markers(), we'd leave two empty marker lines behind.
+	 *
+	 * @param string $file File path.
+	 * @param string $text Text without the block.
+	 * @return true|WP_Error
+	 */
+	private static function replace_uploads_htaccess( $file, $text ) {
+		$done = false;
+		if ( wp_is_writable( $file ) ) {
+			if ( '' === trim( $text ) ) {
+				wp_delete_file( $file );
+				$done = ! is_file( $file );
+			} else {
+				require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+				require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+				$direct = new WP_Filesystem_Direct( null );
+				$done   = $direct->put_contents( $file, $text, fileperms( $file ) & 0777 );
+			}
+		}
+		if ( $done ) {
+			return true;
+		}
+		/* translators: 1: file path, 2: first marker line, 3: last marker line. */
+		return new WP_Error( 'perdita_uploads_write', sprintf( __( 'Perdita cannot change %1$s. Open that file and delete the lines from "%2$s" to "%3$s".', 'perdita-core' ), $file, self::UPLOADS_BEGIN, self::UPLOADS_END ) );
 	}
 
 	/* ---------- 9. HSTS ---------- */
@@ -1409,6 +1470,18 @@ class Perdita_Security {
 		return $value;
 	}
 
+	/**
+	 * Deny the capabilities behind the plugin and theme file editors, the
+	 * three that core denies for DISALLOW_FILE_EDIT.
+	 *
+	 * @param string[] $caps Capabilities the user needs.
+	 * @param string   $cap  Capability asked for.
+	 * @return string[]
+	 */
+	public function block_file_editors( $caps, $cap ) {
+		return in_array( $cap, array( 'edit_files', 'edit_plugins', 'edit_themes' ), true ) ? array( 'do_not_allow' ) : $caps;
+	}
+
 	/* ---------- 10. core file check ---------- */
 
 	/**
@@ -1436,7 +1509,13 @@ class Perdita_Security {
 				),
 				'https://api.wordpress.org/core/checksums/1.0/'
 			);
-			$resp = wp_remote_get( $url, array( 'timeout' => 20 ) );
+			$resp = wp_remote_get(
+				$url,
+				array(
+					'timeout'    => 20,
+					'user-agent' => 'Perdita Core/' . PERDITA_CORE_VERSION, // WordPress's own user agent names the site.
+				)
+			);
 			if ( is_wp_error( $resp ) ) {
 				return new WP_Error( 'perdita_core_check_http', __( 'Perdita could not reach wordpress.org to get the file list. It will try again on the next check.', 'perdita-core' ) );
 			}
@@ -1579,9 +1658,13 @@ class Perdita_Security {
 	 * Undo everything this module put outside its own option: the uploads
 	 * block and the daily check. Runs when the module goes off, when Core
 	 * deactivates, and on uninstall.
+	 *
+	 * @return true|WP_Error An error naming the .htaccess file when Perdita
+	 *                       couldn't remove the block.
 	 */
 	public static function teardown() {
-		self::sync_uploads_block( false );
+		$removed = self::sync_uploads_block( false );
 		wp_clear_scheduled_hook( self::CORE_CHECK_CRON );
+		return $removed;
 	}
 }

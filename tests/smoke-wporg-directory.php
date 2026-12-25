@@ -30,69 +30,38 @@ $ok( Perdita_Core::is_directory_build(), 'wporg: force_directory_build( true ) t
 /* Deactivation takes back only what Perdita wrote                      */
 /* ------------------------------------------------------------------ */
 
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
 
-$__wd_cfg = $__wd_tmp . 'wp-config.php';
-$__wd_ht  = $__wd_tmp . '.htaccess';
-$__wd_cfg_filter = function () use ( $__wd_cfg ) {
-	return $__wd_cfg;
-};
-$__wd_ht_filter  = function () use ( $__wd_ht ) {
+$__wd_ht        = $__wd_tmp . '.htaccess';
+$__wd_ht_filter = function () use ( $__wd_ht ) {
 	return $__wd_ht;
 };
-add_filter( 'perdita_switch_wp_config_path', $__wd_cfg_filter, 999 );
-add_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_ht_filter, 999 );
+add_filter( 'perdita_core_htaccess_path', $__wd_ht_filter, 999 );
 
-$__wd_cfg_base = "<?php\ndefine( 'DB_NAME', 'x' );\n";
-$__wd_cfg_tail = "/* That's all, stop editing! */\nrequire_once ABSPATH . 'wp-settings.php';\n";
+$__wd_server_was = isset( $_SERVER['SERVER_SOFTWARE'] ) ? $_SERVER['SERVER_SOFTWARE'] : null; // phpcs:ignore
+$_SERVER['SERVER_SOFTWARE'] = 'Apache/2.4';
+$__wd_core_was    = get_option( Perdita_Core::OPTION, null );
+$__wd_cache_was   = get_option( Perdita_Caching::OPTION, null );
+$__wd_rewrite_was = get_option( 'rewrite_rules', null );
+$__wd_cron_was    = _get_cron_array();
+$__wd_up_ht       = trailingslashit( wp_get_upload_dir()['basedir'] ) . '.htaccess';
+$__wd_up_ht_was   = is_file( $__wd_up_ht ) ? (string) file_get_contents( $__wd_up_ht ) : null;
+
 $__wd_ht_wp    = "# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n";
+$__wd_ht_other = "# BEGIN WP Rocket\nX\n# END WP Rocket\n" . $__wd_ht_wp;
 $__wd_ht_ours  = "# BEGIN Perdita Cache\n<IfModule mod_expires.c>\nExpiresActive On\n</IfModule>\n# END Perdita Cache\n";
-$__wd_dropin   = trailingslashit( WP_CONTENT_DIR ) . 'advanced-cache.php';
-$__wd_dropin_before = is_file( $__wd_dropin ) ? (string) file_get_contents( $__wd_dropin ) : null;
-if ( null !== $__wd_dropin_before ) {
-	rename( $__wd_dropin, $__wd_dropin . '.wd-hold' );
-}
 
-// 1. Perdita's own line and block come out.
-file_put_contents( $__wd_cfg, $__wd_cfg_base . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . $__wd_cfg_tail );
 file_put_contents( $__wd_ht, $__wd_ht_ours . $__wd_ht_wp );
-update_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, array( 'caching-screen' => time() ), false );
-$__wd_out = Perdita_Core::undo_config_writes();
-$ok( ! empty( $__wd_out['wp_cache'] ) && file_get_contents( $__wd_cfg ) === $__wd_cfg_base . $__wd_cfg_tail, 'wporg: deactivation takes out the WP_CACHE line Perdita wrote' );
-$ok( false === get_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED ), 'wporg: deactivation clears the WP_CACHE record with the line' );
-$ok( ! empty( $__wd_out['htaccess'] ) && file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: deactivation takes out the Perdita Cache block and keeps WordPress\'s block byte for byte' );
-
-// 2. A line someone else wrote stays.
-$__wd_foreign = $__wd_cfg_base . "define( 'WP_CACHE', true ); // Added by WP Rocket\n" . $__wd_cfg_tail;
-file_put_contents( $__wd_cfg, $__wd_foreign );
-file_put_contents( $__wd_ht, "# BEGIN WP Rocket\nX\n# END WP Rocket\n" . $__wd_ht_wp );
-$__wd_out = Perdita_Core::undo_config_writes();
-$ok( empty( $__wd_out['wp_cache'] ) && file_get_contents( $__wd_cfg ) === $__wd_foreign, 'wporg: deactivation leaves a WP_CACHE line another tool wrote' );
-$ok( empty( $__wd_out['htaccess'] ) && file_get_contents( $__wd_ht ) === "# BEGIN WP Rocket\nX\n# END WP Rocket\n" . $__wd_ht_wp, 'wporg: deactivation leaves another plugin\'s .htaccess block' );
-
-// 3. Perdita's line stays while another plugin's drop-in still needs it.
-file_put_contents( $__wd_cfg, $__wd_cfg_base . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . $__wd_cfg_tail );
-file_put_contents( $__wd_dropin, "<?php\n// another cache plugin\n" );
-$__wd_out = Perdita_Core::undo_config_writes();
-$ok( empty( $__wd_out['wp_cache'] ) && false !== strpos( (string) file_get_contents( $__wd_cfg ), Perdita_Switch_Leftovers::WP_CACHE_LINE ), 'wporg: deactivation keeps Perdita\'s WP_CACHE line while another advanced-cache.php sits in wp-content' );
-unlink( $__wd_dropin );
-
-// 4. Two copies of the line prove nothing, so both stay.
-$__wd_twice = $__wd_cfg_base . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . $__wd_cfg_tail;
-file_put_contents( $__wd_cfg, $__wd_twice );
-Perdita_Core::undo_config_writes();
-$ok( file_get_contents( $__wd_cfg ) === $__wd_twice, 'wporg: deactivation leaves wp-config.php alone when Perdita\'s line shows up twice' );
+Perdita_Core::on_deactivate( false );
+$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: deactivation takes out the Perdita Cache block and keeps WordPress\'s block byte for byte' );
+file_put_contents( $__wd_ht, $__wd_ht_other );
+Perdita_Core::on_deactivate( false );
+$ok( file_get_contents( $__wd_ht ) === $__wd_ht_other, 'wporg: deactivation leaves another plugin\'s .htaccess block' );
 
 /* ------------------------------------------------------------------ */
 /* Activation puts the browser cache block back, once                  */
 /* ------------------------------------------------------------------ */
 
-require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-$__wd_server_was = isset( $_SERVER['SERVER_SOFTWARE'] ) ? $_SERVER['SERVER_SOFTWARE'] : null; // phpcs:ignore
-$_SERVER['SERVER_SOFTWARE'] = 'Apache/2.4';
-$__wd_core_was  = get_option( Perdita_Core::OPTION, null );
-$__wd_cache_was = get_option( Perdita_Caching::OPTION, null );
 $__wd_set_cache = function ( $browser_cache ) {
 	$state = get_option( Perdita_Core::OPTION, array() );
 	$state = is_array( $state ) ? $state : array();
@@ -103,119 +72,44 @@ $__wd_set_cache = function ( $browser_cache ) {
 	$cache['browser_cache'] = (bool) $browser_cache;
 	update_option( Perdita_Caching::OPTION, $cache );
 };
-$__wd_put_back = function ( $core, $cache ) {
-	if ( null === $core ) {
-		delete_option( Perdita_Core::OPTION );
+$__wd_put_back = function ( $option, $value ) {
+	if ( null === $value ) {
+		delete_option( $option );
 	} else {
-		update_option( Perdita_Core::OPTION, $core, true );
+		update_option( $option, $value );
 	}
-	if ( null === $cache ) {
-		delete_option( Perdita_Caching::OPTION );
-	} else {
-		update_option( Perdita_Caching::OPTION, $cache );
-	}
-};
-$__wd_writes = 0;
-$__wd_count  = function ( $path ) use ( &$__wd_writes ) {
-	++$__wd_writes;
-	return $path;
 };
 // What the settings save's writer puts in the same file.
-$__wd_expect_file = $__wd_tmp . 'expected.htaccess';
-file_put_contents( $__wd_expect_file, $__wd_ht_wp );
-Perdita_Caching::put_htaccess_rules( $__wd_expect_file );
-$__wd_expect = (string) file_get_contents( $__wd_expect_file );
-unlink( $__wd_expect_file );
-$ok( 1 === substr_count( $__wd_expect, '# BEGIN Perdita Cache' ), 'wporg: put_htaccess_rules() writes one Perdita Cache block into the file it gets' );
+file_put_contents( $__wd_ht, $__wd_ht_wp );
+$ok( Perdita_Caching::write_htaccess_rules(), 'wporg: write_htaccess_rules() writes into the filtered file' );
+$__wd_expect = (string) file_get_contents( $__wd_ht );
+$ok( 1 === substr_count( $__wd_expect, '# BEGIN Perdita Cache' ), 'wporg: write_htaccess_rules() writes one Perdita Cache block' );
 
-if ( ! is_multisite() ) {
-	$__wd_set_cache( true );
-	file_put_contents( $__wd_ht, $__wd_ht_wp );
-	Perdita_Core::on_activate( false );
-	$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: a single site\'s activation puts back the block the settings save writes' );
-	Perdita_Core::restore_network_browser_cache_block();
-	$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: a second restore leaves one block, byte for byte' );
+$__wd_set_cache( true );
+file_put_contents( $__wd_ht, $__wd_ht_wp );
+Perdita_Core::on_activate( false );
+$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: activation puts back the block the settings save writes' );
+Perdita_Core::on_activate( false );
+$ok( file_get_contents( $__wd_ht ) === $__wd_expect, 'wporg: a second activation leaves one block, byte for byte' );
 
-	$__wd_set_cache( false );
-	file_put_contents( $__wd_ht, $__wd_ht_wp );
-	Perdita_Core::on_activate( false );
-	$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: activation writes no block while the browser cache setting is off' );
+$__wd_set_cache( false );
+file_put_contents( $__wd_ht, $__wd_ht_wp );
+Perdita_Core::on_activate( false );
+$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: activation writes no block while the browser cache setting is off' );
 
-	$__wd_set_cache( true );
-	Perdita_Core::force_directory_build( false );
-	Perdita_Core::on_activate( false );
-	Perdita_Core::force_directory_build( true );
-	$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg: the self-hosted build\'s activation leaves .htaccess alone' );
-	$__wd_put_back( $__wd_core_was, $__wd_cache_was );
-	// A single site can't run the network branch, so read its source.
-	$__wd_m    = new ReflectionMethod( 'Perdita_Core', 'on_activate' );
-	$__wd_body = implode( '', array_slice( (array) file( $__wd_m->getFileName() ), $__wd_m->getStartLine() - 1, $__wd_m->getEndLine() - $__wd_m->getStartLine() + 1 ) );
-	$ok( (bool) preg_match( '/restore_current_blog\(\);\s*\}.*?if \( self::is_directory_build\(\) \) \{\s*self::restore_network_browser_cache_block\(\);\s*\}\s*return;/s', $__wd_body ) && false !== strpos( $__wd_body, 'self::is_directory_build() && ! is_multisite()' ), 'wporg: on_activate() restores the block once after the network loop, and a per-site pass on a network never writes it' );
-	echo "SKIP  wporg: network activation checks (single site)\n";
-} else {
-	$__wd_main = (int) get_main_site_id();
-	$__wd_sub  = 0;
-	foreach ( array_map( 'intval', get_sites( array( 'fields' => 'ids', 'number' => 0, 'network_id' => get_current_network_id() ) ) ) as $__wd_id ) {
-		if ( $__wd_id !== $__wd_main ) {
-			$__wd_sub = $__wd_id;
-			break;
-		}
-	}
-	if ( ! $__wd_sub || get_current_blog_id() !== $__wd_main ) {
-		echo "SKIP  wporg: network activation checks (run against the main site of a network with a sub-site)\n";
-	} else {
-		switch_to_blog( $__wd_sub );
-		$__wd_sub_core  = get_option( Perdita_Core::OPTION, null );
-		$__wd_sub_cache = get_option( Perdita_Caching::OPTION, null );
-		$__wd_set_cache( true );
-		file_put_contents( $__wd_ht, $__wd_ht_wp );
-		Perdita_Core::on_activate( false );
-		restore_current_blog();
-		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: a sub-site\'s own activation leaves the shared .htaccess alone' );
-
-		$__wd_set_cache( true );
-		Perdita_Core::on_activate( false );
-		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the main site\'s per-site activation leaves the shared .htaccess alone' );
-
-		// The round trip: the network deactivation's undo, then a network activation.
-		file_put_contents( $__wd_ht, $__wd_expect );
-		Perdita_Core::undo_config_writes();
-		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the network deactivation\'s undo takes the block out' );
-		add_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_count, 1000 );
-		$__wd_writes = 0;
-		Perdita_Core::on_activate( true );
-		remove_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_count, 1000 );
-		$ok( file_get_contents( $__wd_ht ) === $__wd_expect && 1 === $__wd_writes, 'wporg multisite: a network activation puts the block back once, from the main site (' . $__wd_writes . ' write)' );
-
-		$__wd_set_cache( false );
-		file_put_contents( $__wd_ht, $__wd_ht_wp );
-		Perdita_Core::on_activate( true );
-		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: with the main site\'s browser cache off, a network activation writes no block though a sub-site has it on' );
-
-		$__wd_set_cache( true );
-		Perdita_Core::force_directory_build( false );
-		Perdita_Core::on_activate( true );
-		Perdita_Core::force_directory_build( true );
-		$ok( file_get_contents( $__wd_ht ) === $__wd_ht_wp, 'wporg multisite: the self-hosted build\'s network activation leaves .htaccess alone' );
-
-		switch_to_blog( $__wd_sub );
-		$__wd_put_back( $__wd_sub_core, $__wd_sub_cache );
-		restore_current_blog();
-	}
-	$__wd_put_back( $__wd_core_was, $__wd_cache_was );
+$__wd_put_back( Perdita_Core::OPTION, $__wd_core_was );
+$__wd_put_back( Perdita_Caching::OPTION, $__wd_cache_was );
+$__wd_put_back( 'rewrite_rules', $__wd_rewrite_was );
+_set_cron_array( $__wd_cron_was );
+if ( null !== $__wd_up_ht_was ) {
+	file_put_contents( $__wd_up_ht, $__wd_up_ht_was );
 }
 if ( null === $__wd_server_was ) {
 	unset( $_SERVER['SERVER_SOFTWARE'] );
 } else {
 	$_SERVER['SERVER_SOFTWARE'] = $__wd_server_was;
 }
-
-if ( null !== $__wd_dropin_before ) {
-	rename( $__wd_dropin . '.wd-hold', $__wd_dropin );
-}
-remove_filter( 'perdita_switch_wp_config_path', $__wd_cfg_filter, 999 );
-remove_filter( 'perdita_core_browser_cache_htaccess_path', $__wd_ht_filter, 999 );
-delete_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED );
+remove_filter( 'perdita_core_htaccess_path', $__wd_ht_filter, 999 );
 
 /* ------------------------------------------------------------------ */
 /* IndexNow is opt-in in the directory build                            */
@@ -238,7 +132,7 @@ $ok( false === perdita_core()->modules->is_enabled( 'indexnow' ), 'wporg: a stor
 update_option( Perdita_Core::OPTION, $__wd_state_before, true );
 
 $__wd_desc = include PERDITA_CORE_DIR . 'inc/modules/indexnow/module.php';
-$ok( isset( $__wd_desc['directory_default'] ) && false === $__wd_desc['directory_default'], 'wporg: the IndexNow descriptor sets directory_default to false' );
+$ok( false === $__wd_desc['default'], 'wporg: the IndexNow descriptor is off by default' );
 $ok( isset( $__wd_desc['disclosure']['link'] ) && 'https://www.indexnow.org/' === $__wd_desc['disclosure']['link'] && false !== strpos( $__wd_desc['disclosure']['text'], 'URL of each post you publish or update' ), 'wporg: the Modules screen says what IndexNow sends and to whom, with a link to indexnow.org' );
 
 /* ------------------------------------------------------------------ */
@@ -327,7 +221,7 @@ delete_user_meta( 1, PERDITA_CORE_VERSION_NOTICE_META );
 // one link to the theme's download page, since the Add Themes search finds
 // nothing until the directory lists the theme.
 ob_start();
-perdita_core_directory_theme_notice();
+perdita_core_missing_theme_notice();
 $__wd_tn = (string) ob_get_clean();
 $ok( false !== strpos( $__wd_tn, 'themes.php?search=perdita' ) || false !== strpos( $__wd_tn, 'theme-install.php?search=perdita' ), 'wporg: the theme notice links to this site\'s theme screens' );
 preg_match_all( '/href="([^"]+)"/', $__wd_tn, $__wd_hrefs );
@@ -483,9 +377,6 @@ if ( ! file_exists( $__wd_stub_dir ) ) {
 	update_option( Perdita_Switch::STATE, array( 'wp-super-cache' => array( 'skipped' => time() ) ), false );
 	wp_set_current_user( 1 );
 
-	$__wd_ans = Perdita_Switch::deactivate( 'wp-super-cache' );
-	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && empty( $__wd_ans['ok'] ) && false !== strpos( (string) $__wd_ans['message'], 'Plugins screen' ), 'wporg: Switch deactivate leaves the plugin active and points to the Plugins screen' );
-
 	$__wd_ui = new Perdita_Switch_Admin();
 	ob_start();
 	$__wd_ui->page();
@@ -528,11 +419,11 @@ if ( '' !== $__wd_node && '' !== $__wd_python ) {
 
 // Each copy of the class loads in a child PHP process from a folder with no
 // updater file. The self-hosted source still answers false there, and the
-// copy the strip step cut answers true. force_directory_build() flips both.
+// copy the strip step cut has no build check left at all.
 $__wd_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
 if ( '' !== $__wd_php && '' !== $__wd_python ) {
-	$__wd_runner = "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ndefine( 'PERDITA_CORE_DIR', __DIR__ . '/' );\nrequire __DIR__ . '/inc/class-perdita-core.php';\n\$a = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( ! \$a );\n\$b = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( null );\necho var_export( \$a, true ) . ' ' . var_export( \$b, true ) . ' ' . var_export( Perdita_Core::is_directory_build(), true );\n";
-	foreach ( array( 'selfhosted' => 'false true false', 'wporg' => 'true false true' ) as $__wd_variant => $__wd_want ) {
+	$__wd_runner = "<?php\ndefine( 'ABSPATH', __DIR__ . '/' );\ndefine( 'PERDITA_CORE_DIR', __DIR__ . '/' );\nrequire __DIR__ . '/inc/class-perdita-core.php';\nif ( ! method_exists( 'Perdita_Core', 'is_directory_build' ) ) {\n\techo 'none';\n\texit;\n}\n\$a = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( ! \$a );\n\$b = Perdita_Core::is_directory_build();\nPerdita_Core::force_directory_build( null );\necho var_export( \$a, true ) . ' ' . var_export( \$b, true ) . ' ' . var_export( Perdita_Core::is_directory_build(), true );\n";
+	foreach ( array( 'selfhosted' => 'false true false', 'wporg' => 'none' ) as $__wd_variant => $__wd_want ) {
 		$__wd_dir = $__wd_tmp . 'build-' . $__wd_variant . '/';
 		wp_mkdir_p( $__wd_dir . 'inc' );
 		copy( PERDITA_CORE_DIR . 'inc/class-perdita-core.php', $__wd_dir . 'inc/class-perdita-core.php' );
@@ -548,9 +439,9 @@ if ( '' !== $__wd_php && '' !== $__wd_python ) {
 		exec( escapeshellarg( $__wd_php ) . ' -l ' . escapeshellarg( $__wd_dir . 'inc/class-perdita-core.php' ) . ' 2>&1', $__wd_out, $__wd_lint );
 		$__wd_got = trim( (string) shell_exec( escapeshellarg( $__wd_php ) . ' ' . escapeshellarg( $__wd_dir . 'run.php' ) . ' 2>&1' ) );
 		$ok( 0 === $__wd_code && 0 === $__wd_lint && ! file_exists( $__wd_dir . 'inc/class-perdita-core-updater.php' ), 'wporg: the ' . $__wd_variant . ' copy of the core class passes php -l with no updater file beside it' );
-		$ok( $__wd_want === $__wd_got, 'wporg: with no updater file, the ' . $__wd_variant . ' build answers is_directory_build() ' . strtok( $__wd_want, ' ' ) . ' and force_directory_build() still flips it (got ' . $__wd_got . ')' );
+		$ok( $__wd_want === $__wd_got, 'wporg: with no updater file, the ' . $__wd_variant . ' copy ' . ( 'none' === $__wd_want ? 'has no is_directory_build() left' : 'answers is_directory_build() false, and force_directory_build() flips it' ) . ' (got ' . $__wd_got . ')' );
 		if ( 'wporg' === $__wd_variant ) {
-			$ok( false === strpos( $__wd_src, 'wporg-strip' ) && false === strpos( $__wd_src, '$directory = false;' ), 'wporg: the strip step leaves no marker text and no self-hosted answer in the core class' );
+			$ok( false === strpos( $__wd_src, 'wporg-strip' ) && false === strpos( $__wd_src, 'directory_build' ), 'wporg: the strip step leaves no marker text and no build check in the core class' );
 		}
 		foreach ( array( 'inc/class-perdita-core.php', 'run.php' ) as $__wd_f ) {
 			if ( is_file( $__wd_dir . $__wd_f ) ) {

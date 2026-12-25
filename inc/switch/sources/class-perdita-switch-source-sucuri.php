@@ -75,7 +75,7 @@ class Perdita_Switch_Source_Sucuri extends Perdita_Switch_Security_Source {
 		if ( ! is_file( $file ) || is_link( $file ) || filesize( $file ) > 1048576 ) {
 			return false;
 		}
-		$c = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file.
+		$c = file_get_contents( $file ); // A local file.
 		return is_string( $c ) && false !== strpos( $c, '<FilesMatch "\.(?i:php)$">' ) && false !== strpos( $c, 'Require all denied' );
 	}
 
@@ -109,11 +109,11 @@ class Perdita_Switch_Source_Sucuri extends Perdita_Switch_Security_Source {
 			}
 		}
 		if ( isset( $o['sucuriscan_twofactor_mode'] ) && 'disabled' !== $o['sucuriscan_twofactor_mode'] ) {
-			$this->pro_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), $o['sucuriscan_twofactor_mode'] );
+			$this->unmatched_row( '2fa', __( 'Two-factor authentication', 'perdita-core' ), $o['sucuriscan_twofactor_mode'] );
 		}
 		foreach ( $o as $k => $v ) {
 			if ( 0 === strpos( (string) $k, 'sucuriscan_notify_' ) && 'enabled' === $v ) {
-				$this->pro_row( 'alerts', __( 'Email alerts', 'perdita-core' ), isset( $o['sucuriscan_notify_to'] ) ? $o['sucuriscan_notify_to'] : '' );
+				$this->unmatched_row( 'alerts', __( 'Email alerts', 'perdita-core' ), isset( $o['sucuriscan_notify_to'] ) ? $o['sucuriscan_notify_to'] : '' );
 				break;
 			}
 		}

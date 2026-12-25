@@ -590,9 +590,13 @@ add_filter( 'wp_die_handler', $psx_die, 99999 );
 
 $psx_orig_get = $_GET;
 
-$_GET['perdita_subscribe_confirm'] = $psx_confirm_tok;
+// maybe_handle_confirm() reads with filter_input(), which a test can't fill.
+$psx_confirm = new ReflectionMethod( $psx_subs, 'confirm' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$psx_confirm->setAccessible( true );
+}
 try {
-	$psx_subs->maybe_handle_confirm();
+	$psx_confirm->invoke( $psx_subs, $psx_confirm_tok );
 } catch ( Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- wp_die() is the handler's normal exit.
 	unset( $e );
 }
@@ -603,10 +607,9 @@ $ok( $psx_confirmed && '' !== (string) $psx_confirmed->unsubscribe_token, 'subsc
 
 // A blank/whitespace token must be rejected before the lookup, or it matches
 // every row whose confirm_token has been cleared.
-$_GET['perdita_subscribe_confirm'] = ' ';
 $psx_blank_died = false;
 try {
-	$psx_subs->maybe_handle_confirm();
+	$psx_confirm->invoke( $psx_subs, ' ' );
 } catch ( Exception $e ) {
 	$psx_blank_died = true;
 	unset( $e );
@@ -634,7 +637,6 @@ require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php
 
 $psx_security  = new Perdita_Security( perdita_core() );
 $psx_orig_user = get_current_user_id();
-$psx_orig_get  = $_GET;
 
 // Filter the option rather than writing it: saving an empty
 // permalink_structure can flush the site's rewrite rules away, and this test
@@ -645,7 +647,8 @@ $psx_pretty_perma = function () {
 };
 
 wp_set_current_user( 0 );
-$_GET['author'] = '1';
+$psx_orig_vars = $GLOBALS['wp']->query_vars;
+$GLOBALS['wp']->query_vars = array( 'author' => '1' );
 
 // Throwing from the wp_redirect filter stops wp_safe_redirect() before it
 // can header()+exit and kill the rest of the run.
@@ -680,7 +683,7 @@ $ok( 302 === $psx_redirect_status, 'security: the author-enumeration block redir
 
 remove_filter( 'pre_option_permalink_structure', $psx_pretty_perma );
 remove_filter( 'wp_redirect', $psx_catch_redirect, 1 );
-$_GET = $psx_orig_get;
+$GLOBALS['wp']->query_vars = $psx_orig_vars;
 wp_set_current_user( $psx_orig_user ? $psx_orig_user : 1 );
 
 /* --- cleanup ------------------------------------------------- */
@@ -741,9 +744,7 @@ $psn_lock_keys = function ( $ip ) {
 /* ---------- defaults and keys ---------- */
 $psn_d = Perdita_Security::defaults();
 $ok( false === $psn_d['login_generic_errors'] && false === $psn_d['login_long_lockout'] && false === $psn_d['login_turnstile'] && false === $psn_d['hide_wp_version'] && false === $psn_d['block_uploads_php'] && false === $psn_d['disable_app_passwords'] && false === $psn_d['hsts'] && false === $psn_d['hsts_subdomains'] && false === $psn_d['core_check'] && false === $psn_d['firewall'], 'security suite: every new protection defaults off' );
-$ok( 'off' === $psn_d['restrict_rest'] && 4 === $psn_d['login_long_after'] && 24 === $psn_d['login_long_hours'] && 31536000 === $psn_d['hsts_max_age'] && 'monitor' === $psn_d['firewall_mode'] && 'plugin' === $psn_d['firewall_load'] && 'edit_posts' === $psn_d['fw_trust_roles'], 'security suite: the spec defaults (restrict_rest off, 4 lockouts, 24 hours, HSTS 31536000, firewall monitor and plugin)' );
-$psn_own = Perdita_Security::own_keys();
-$ok( in_array( 'hsts', $psn_own, true ) && ! in_array( 'firewall', $psn_own, true ) && ! in_array( 'fw_rules', $psn_own, true ) && ! in_array( 'firewall_mode', $psn_own, true ), 'security suite: own_keys() leaves the firewall keys to the firewall screen' );
+$ok( 'off' === $psn_d['restrict_rest'] && 4 === $psn_d['login_long_after'] && 24 === $psn_d['login_long_hours'] && 31536000 === $psn_d['hsts_max_age'] && 'monitor' === $psn_d['firewall_mode'] && 'edit_posts' === $psn_d['fw_trust_roles'], 'security suite: the spec defaults (restrict_rest off, 4 lockouts, 24 hours, HSTS 31536000, firewall monitor)' );
 
 /* ---------- allowlist entries ---------- */
 foreach ( array( '203.0.113.7', '10.0.0.0/8', '198.51.100.0/24', '::1', '2001:db8::/32', '2001:db8::1/128', '1.2.3.4/32' ) as $psn_good ) {
@@ -896,16 +897,23 @@ $psn_http  = function ( $pre, $args, $url ) use ( &$psn_calls, &$psn_reply ) {
 	return array( 'headers' => array(), 'body' => $psn_reply['body'], 'response' => array( 'code' => $psn_reply['code'], 'message' => '' ), 'cookies' => array(), 'filename' => null );
 };
 add_filter( 'pre_http_request', $psn_http, 10, 3 );
-$psn_nm = function () use ( $psn_make ) { return $psn_make( array( 'login_turnstile' => true ) ); };
+$psn_tok = '';
+$psn_nm  = function () use ( $psn_make, &$psn_tok ) {
+	$inst = $psn_make( array( 'login_turnstile' => true ) );
+	$prop = new ReflectionProperty( 'Perdita_Security', 'turnstile_token' );
+	if ( PHP_VERSION_ID < 80100 ) { $prop->setAccessible( true ); }
+	$prop->setValue( $inst, $psn_tok );
+	return $inst;
+};
 
 $psn_m = $psn_nm();
 $ok( $psn_m->turnstile_active(), 'login turnstile: active once the setting is on and Forms keys exist' );
 ob_start(); $psn_m->render_turnstile(); $psn_out = ob_get_clean();
 $ok( false !== strpos( $psn_out, 'class="cf-turnstile"' ) && false !== strpos( $psn_out, 'data-sitekey="site-key-1"' ) && false === strpos( $psn_out, 'secret-1' ), 'login turnstile: the widget carries the site key and never the secret' );
-$_POST = array();
 $psn_r = $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' );
 $ok( is_wp_error( $psn_r ) && 'perdita_turnstile' === $psn_r->get_error_code() && 0 === $psn_calls, 'login turnstile: a post with no token is turned away without calling Cloudflare' );
-$_POST['cf-turnstile-response'] = 'tok';
+// tests/smoke-wporg-real-requests.php covers the read from a posted form.
+$psn_tok = 'tok';
 $psn_m = $psn_nm();
 $ok( $psn_u === $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' ) && 1 === $psn_calls, 'login turnstile: a good token lets the login through' );
 $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' );
@@ -943,7 +951,7 @@ $psn_m = $psn_nm();
 $ok( $psn_u === $psn_m->check_login_turnstile( $psn_u, 'admin', 'pw' ), 'login turnstile: a transport error fails open' );
 // Never challenged: other entry points have another pagenow, a GET, or no creds.
 $psn_reply = array( 'code' => 200, 'body' => wp_json_encode( array( 'success' => false ) ) );
-$psn_calls = 0; $_POST = array();
+$psn_calls = 0; $psn_tok = '';
 foreach ( array( 'xmlrpc.php', 'index.php', 'wp-cron.php', 'admin-ajax.php' ) as $psn_pn ) {
 	$GLOBALS['pagenow'] = $psn_pn;
 	$psn_m = $psn_nm();
@@ -1026,7 +1034,9 @@ $psn_ud = function ( $u ) use ( $psn_dir ) {
 	return $u;
 };
 add_filter( 'upload_dir', $psn_ud, 99 );
-$psn_ht = $psn_dir . '/.htaccess';
+$psn_ht         = $psn_dir . '/.htaccess';
+$psn_was_apache = $GLOBALS['is_apache'] ?? false;
+$GLOBALS['is_apache'] = true; // A command line has no server name.
 $ok( true === Perdita_Security::sync_uploads_block( true ) && is_file( $psn_ht ), 'uploads block: ticking the box writes .htaccess when none exists' );
 $psn_c = (string) file_get_contents( $psn_ht );
 $ok( 1 === substr_count( $psn_c, Perdita_Security::UPLOADS_BEGIN ) && 1 === substr_count( $psn_c, Perdita_Security::UPLOADS_END ) && false !== strpos( $psn_c, 'phtml' ) && false !== strpos( $psn_c, 'Require all denied' ) && Perdita_Security::uploads_block_present(), 'uploads block: one marked block that denies php, phtml, and phar' );
@@ -1043,7 +1053,7 @@ foreach ( array( "# keep me\nOptions -Indexes\n", "# keep me\nOptions -Indexes",
 	$ok( $psn_keeps && Perdita_Security::UPLOADS_BEGIN !== '' && false !== strpos( $psn_with, Perdita_Security::UPLOADS_BEGIN ) && ( rtrim( $psn_orig ) === rtrim( $psn_back ) ), 'uploads block: lines outside the block survive a write and a removal (' . strlen( $psn_orig ) . ' bytes of other rules)' );
 	if ( is_file( $psn_ht ) ) { unlink( $psn_ht ); }
 }
-$psn_mid = "A rule\n\n" . Perdita_Security::uploads_block() . "B rule\n";
+$psn_mid = "A rule\n\n" . Perdita_Security::UPLOADS_BEGIN . "\n<FilesMatch x>\n</FilesMatch>\n" . Perdita_Security::UPLOADS_END . "\n" . "B rule\n";
 file_put_contents( $psn_ht, $psn_mid );
 Perdita_Security::sync_uploads_block( false );
 $ok( "A rule\nB rule\n" === file_get_contents( $psn_ht ), 'uploads block: a block between two rules comes out and both rules stay' );
@@ -1331,13 +1341,14 @@ $ok( false === strpos( $psr_m->unlock_login_message( '' ), 'Email me a link to l
 $psr_fail( $psr_m, 2 );
 $psr_form = $psr_m->unlock_login_message( '' );
 $ok( false !== strpos( $psr_form, 'Email me a link to lift the lockout' ) && false !== strpos( $psr_form, 'name="perdita_unlock_user"' ) && false !== strpos( $psr_form, 'action=perdita_unlock' ), 'unlock: a locked address sees the "Email me a link to lift the lockout" form' );
-$_REQUEST = array( 'action' => 'lostpassword' );
+$psr_action_was = $GLOBALS['action'] ?? null;
+$GLOBALS['action'] = 'lostpassword';
 $ok( false === strpos( $psr_m->unlock_login_message( '' ), 'Email me a link to lift the lockout' ), 'unlock: the form shows only on the login screen' );
-$_REQUEST = array();
+$GLOBALS['action'] = $psr_action_was;
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $psr_ask = function ( $who ) use ( $psr_m, $psr_run ) {
-	$_POST = array( 'perdita_unlock_user' => $who );
+	$_POST = array( 'perdita_unlock_user' => $who, '_wpnonce' => wp_create_nonce( 'perdita_unlock_request' ) );
 	return $psr_run( function () use ( $psr_m ) { $psr_m->handle_unlock(); } );
 };
 $psr_mails = array();
@@ -1372,7 +1383,7 @@ $psr_ask( 'perdita_smoke_r2_admin' );
 $ok( 3 === count( $psr_mails ), 'unlock: the fourth ask in the hour is answered the same and sends nothing' );
 $psr_other = $psn_make( array( 'login_limit' => true, 'login_max' => 2 ) );
 $_SERVER['REMOTE_ADDR'] = '203.0.113.61';
-$_POST = array( 'perdita_unlock_user' => 'perdita_smoke_r2_admin' );
+$_POST = array( 'perdita_unlock_user' => 'perdita_smoke_r2_admin', '_wpnonce' => wp_create_nonce( 'perdita_unlock_request' ) );
 $psr_run( function () use ( $psr_other ) { $psr_other->handle_unlock(); } );
 $ok( 4 === count( $psr_mails ), 'unlock: the limit is per address, so another address can still ask' );
 $psr_tokens[] = Perdita_Security::UNLOCK_PREFIX . hash( 'sha256', preg_match( '/key=([A-Za-z0-9]+)/', $psr_mails[3]['message'], $psr_km3 ) ? $psr_km3[1] : '' );
@@ -1405,7 +1416,8 @@ $psr_scan = $psr_get( $psr_key );
 $psr_scan2 = $psr_get( $psr_key );
 $ok( '' === $psr_scan[0] && false !== strpos( $psr_scan[1], 'Lift my lockout' ) && false !== strpos( $psr_scan[1], 'name="perdita_unlock_nonce"' ), 'unlock: a GET shows the "Lift my lockout" button' );
 $ok( $psr_locked( $psr_m ) && is_array( get_transient( $psr_tk ) ) && '' === $psr_scan2[0], 'unlock: a GET alone, even twice, leaves the lockout and the key as they were' );
-preg_match( '/name="perdita_unlock_nonce" value="([a-f0-9]+)"/', $psr_scan[1], $psr_nm );
+preg_match( '/<input\b[^>]*name="perdita_unlock_nonce"[^>]*>/', $psr_scan[1], $psr_nm );
+preg_match( '/value="([a-f0-9]+)"/', isset( $psr_nm[0] ) ? $psr_nm[0] : '', $psr_nm );
 $psr_nonce = isset( $psr_nm[1] ) ? $psr_nm[1] : '';
 $psr_nonce_bad = $psr_post( $psr_key, 'deadbeef' );
 $ok( false !== strpos( $psr_nonce_bad, 'perdita_unlock=invalid' ) && $psr_locked( $psr_m ) && is_array( get_transient( $psr_tk ) ), 'unlock: a POST with a bad nonce does nothing and leaves the key valid' );
@@ -1464,12 +1476,7 @@ $psr_go = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown email redirects to the check-your-email screen' );
 $psr_go = $psr_lp( new WP_Error(), false );
 $ok( false !== strpos( $psr_go, 'checkemail=confirm' ), 'lost password: an unknown login redirects the same way' );
-// Core reads redirect_to from $_REQUEST, so a value in the query string of
-// the POST must steer an unknown account the same way it steers a known one.
-$_REQUEST['redirect_to'] = admin_url( 'profile.php' );
-$psr_go                  = $psr_lp( new WP_Error( 'invalid_email', 'Unknown email.' ), false );
-$ok( false !== strpos( $psr_go, 'profile.php' ), 'lost password: an unknown account follows a redirect_to from the query string, as core does for a known one' );
-$_REQUEST = array();
+// tests/smoke-wporg-real-requests.php covers redirect_to.
 $psr_known = new WP_Error();
 $psr_go    = $psr_lp( $psr_known, get_userdata( $psr_sub_id ) );
 $ok( '' === $psr_go && ! $psr_known->has_errors(), 'lost password: a known user carries on to the real flow' );
@@ -1560,7 +1567,7 @@ $psn_on = array();
 foreach ( $psn_rows as $psn_row ) { if ( $psn_row['on'] ) { $psn_on[] = $psn_row['label']; } }
 $ok( array() === array_diff( $psn_on, array( 'File editor off' ) ) && ( ! in_array( 'File editor off', $psn_on, true ) || ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) ), 'screen: on a fresh site every row reads Off, except the file editor when wp-config already turns it off' );
 $psn_labels = wp_list_pluck( $psn_rows, 'label' );
-$ok( class_exists( 'Perdita_Firewall_Config' ) === in_array( 'Firewall', $psn_labels, true ), 'screen: the firewall row appears exactly when Perdita_Firewall_Config exists' );
+$ok( class_exists( 'Perdita_Core_Firewall' ) && in_array( 'Firewall', $psn_labels, true ), 'screen: the status list has a firewall row' );
 $psn_ts = null;
 foreach ( $psn_rows as $psn_row ) { if ( 'Turnstile on login forms' === $psn_row['label'] ) { $psn_ts = $psn_row; } }
 $ok( $psn_ts && ! $psn_ts['on'] && false !== strpos( $psn_ts['note'], 'Turnstile keys' ), 'screen: the Turnstile row says the keys are missing' );
@@ -1649,6 +1656,7 @@ $ok( $psn_denied && 1 === $psn_cn_calls, 'check now: a request with no nonce is 
 remove_filter( 'wp_die_handler', $psn_dh, 99999 );
 remove_filter( 'wp_redirect', $psn_catch, 1 );
 remove_filter( 'upload_dir', $psn_ud, 99 );
+$GLOBALS['is_apache'] = $psn_was_apache;
 $psn_cc_keys();
 $psn_rm( $psn_dir );
 wp_set_current_user( $psn_orig_user3 ? $psn_orig_user3 : 1 );

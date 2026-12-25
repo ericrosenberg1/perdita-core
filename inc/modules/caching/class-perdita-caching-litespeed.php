@@ -62,7 +62,7 @@ class Perdita_Caching_LiteSpeed {
 	}
 
 	/**
-	 * The request's path, the way the drop-in reads it.
+	 * The request's path.
 	 *
 	 * @return string
 	 */
@@ -84,7 +84,7 @@ class Perdita_Caching_LiteSpeed {
 	}
 
 	/**
-	 * One page's tag. The drop-in builds the same string.
+	 * One page's tag.
 	 *
 	 * @param string $path URL path.
 	 * @return string
@@ -175,38 +175,24 @@ class Perdita_Caching_LiteSpeed {
 	}
 
 	/**
-	 * Whether a request to this site's own address checks the TLS certificate.
-	 * Every request here is a loopback request, so this asks the same filter
-	 * WordPress core asks for its own loopback requests (https_local_ssl_verify).
-	 * It is false by default, because many hosts can't verify their own
-	 * certificate from the server itself. A site that can sets the filter to true.
-	 *
-	 * @return bool
-	 */
-	private static function loopback_ssl_verify() {
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter for loopback requests.
-		return (bool) apply_filters( 'https_local_ssl_verify', false );
-	}
-
-	/**
 	 * Keep tags for the next request, and ask for one.
 	 *
 	 * @param string[] $tags Tags.
 	 */
 	private static function save_pending( array $tags ) {
 		$file = Perdita_Caching::cache_dir() . self::PENDING_FILE;
-		$old  = is_file( $file ) ? (array) json_decode( (string) file_get_contents( $file ), true ) : array(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own small file.
+		$old  = is_file( $file ) ? (array) json_decode( (string) file_get_contents( $file ), true ) : array(); // Our own small file.
 		$all  = array_values( array_unique( array_merge( array_map( 'strval', $old ), $tags ) ) );
 		if ( count( $all ) > 200 ) {
 			$all = array( Perdita_Caching::litespeed_site_tag() );
 		}
-		file_put_contents( $file, (string) wp_json_encode( $all ), LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- our own small file.
+		file_put_contents( $file, (string) wp_json_encode( $all ), LOCK_EX ); // Our own small file.
 		wp_remote_get(
 			add_query_arg( 'perdita_ls_purge', '1', home_url( '/' ) ),
 			array(
 				'blocking'  => false,
 				'timeout'   => 0.5,
-				'sslverify' => self::loopback_ssl_verify(),
+				'sslverify' => Perdita_Core::loopback_ssl_verify(),
 			)
 		);
 	}
@@ -219,7 +205,7 @@ class Perdita_Caching_LiteSpeed {
 		if ( headers_sent() || ! is_file( $file ) ) {
 			return;
 		}
-		$tags = array_filter( array_map( 'strval', (array) json_decode( (string) file_get_contents( $file ), true ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- our own small file.
+		$tags = array_filter( array_map( 'strval', (array) json_decode( (string) file_get_contents( $file ), true ) ) ); // Our own small file.
 		wp_delete_file( $file );
 		if ( $tags ) {
 			header( 'X-LiteSpeed-Purge: ' . self::purge_header( $tags ), false );
@@ -236,7 +222,7 @@ class Perdita_Caching_LiteSpeed {
 	 */
 	public static function htaccess_rules() {
 		$cookies = array();
-		foreach ( array_merge( array( 'wordpress_logged_in', 'wordpress_sec_', 'wp-postpass_', 'comment_author' ), Perdita_Caching::no_cache_cookies() ) as $fragment ) {
+		foreach ( array_merge( array( 'wp-postpass_', 'comment_author' ), Perdita_Caching::no_cache_cookies() ) as $fragment ) {
 			$fragment = trim( (string) $fragment );
 			if ( '' !== $fragment && preg_match( '/^[A-Za-z0-9_.-]+$/', $fragment ) ) {
 				$cookies[ preg_quote( $fragment, '/' ) ] = true;
@@ -250,7 +236,7 @@ class Perdita_Caching_LiteSpeed {
 			'RewriteEngine On',
 			'RewriteCond %{HTTP_COOKIE} (' . implode( '|', array_keys( $cookies ) ) . ') [NC]',
 			'RewriteRule .* - [E=Cache-Control:no-cache]',
-			'RewriteCond %{REQUEST_URI} ^/(wp-admin|wp-login\.php|wp-json|xmlrpc\.php|wp-cron\.php) [NC,OR]',
+			'RewriteCond %{REQUEST_URI} ^/(wp-admin|wp-login\.php|' . preg_quote( rest_get_url_prefix(), '#' ) . '|xmlrpc\.php|wp-cron\.php) [NC,OR]',
 			'RewriteCond %{QUERY_STRING} .',
 			'RewriteRule .* - [E=Cache-Control:no-cache]',
 			'</IfModule>',
@@ -258,61 +244,42 @@ class Perdita_Caching_LiteSpeed {
 	}
 
 	/**
-	 * Write or remove the block. The block goes above WordPress's own
-	 * rules, since their [L] flag ends rewrite processing for every
-	 * permalink and the cookie checks below it would never run. LiteSpeed
-	 * Cache places its block the same way. Every other block stays as it was.
+	 * The rules between Perdita's own markers.
 	 *
-	 * @param bool $on Write it, or remove it.
-	 * @return bool
+	 * @return string
 	 */
-	public static function sync_htaccess( $on ) {
-		$file = Perdita_Caching::htaccess_path();
-		if ( ! $on && ( ! is_file( $file ) || false === strpos( (string) file_get_contents( $file ), '# BEGIN ' . self::MARKER ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-			return true;
-		}
-		if ( ( is_file( $file ) && ! wp_is_writable( $file ) ) || ( ! is_file( $file ) && ! wp_is_writable( dirname( $file ) ) ) ) {
-			return false;
-		}
-		$old  = is_file( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-		$new  = self::without_block( $old );
-		if ( $on ) {
-			$eol   = false !== strpos( $old, "\r\n" ) ? "\r\n" : "\n";
-			$block = '# BEGIN ' . self::MARKER . $eol . implode( $eol, self::htaccess_rules() ) . $eol . '# END ' . self::MARKER . $eol;
-			$at    = strpos( $new, '# BEGIN WordPress' );
-			$new   = false === $at ? $block . ( '' === $new ? '' : $eol . $new ) : substr( $new, 0, $at ) . $block . $eol . substr( $new, $at );
-		}
-		if ( $new === $old ) {
-			return true;
-		}
-		return false !== file_put_contents( $file, $new, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- .htaccess, the same write insert_with_markers() makes.
+	public static function block() {
+		return '# BEGIN ' . self::MARKER . "\n" . implode( "\n", self::htaccess_rules() ) . "\n" . '# END ' . self::MARKER . "\n";
 	}
 
 	/**
-	 * The file's text with Perdita's block, and the blank line after it, cut.
+	 * Write or remove the rules. They have to come before WordPress's own,
+	 * since those end rewrite processing for every permalink. So WordPress
+	 * writes them itself, at the top of its block, through its
+	 * mod_rewrite_rules filter (Perdita_Caching::add_litespeed_rules()). A
+	 * site with plain permalinks has no such block, and gets one of
+	 * Perdita's own.
 	 *
-	 * @param string $text .htaccess text.
-	 * @return string
+	 * @param bool $on Write them, or remove them.
+	 * @return bool
 	 */
-	public static function without_block( $text ) {
-		$start = strpos( $text, '# BEGIN ' . self::MARKER );
-		if ( false === $start ) {
-			return $text;
+	public static function sync_htaccess( $on ) {
+		if ( ! Perdita_Caching::owns_htaccess() ) {
+			return ! $on;
 		}
-		$end = strpos( $text, '# END ' . self::MARKER, $start );
-		if ( false === $end ) {
-			return $text;
+		$file = Perdita_Caching::htaccess_path();
+		if ( ! Perdita_Core_Htaccess::remove( $file, self::MARKER ) ) {
+			return false;
 		}
-		$end += strlen( '# END ' . self::MARKER );
-		// The line break after the END marker, then one blank line.
-		foreach ( array( 0, 1 ) as $unused ) {
-			if ( "\r\n" === substr( $text, $end, 2 ) ) {
-				$end += 2;
-			} elseif ( "\n" === substr( $text, $end, 1 ) ) {
-				$end += 1;
-			}
+		if ( ! $on ) {
+			return true;
 		}
-		return substr( $text, 0, $start ) . substr( $text, $end );
+		update_option( self::STATE_OPTION, array( 'ok' => false, 'rules' => true, 'time' => time() ), false );
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		if ( '' === (string) get_option( 'permalink_structure' ) ) {
+			return Perdita_Core_Htaccess::put( $file, self::MARKER, self::htaccess_rules() );
+		}
+		return true === save_mod_rewrite_rules() && self::htaccess_has_block();
 	}
 
 	/**
@@ -321,8 +288,7 @@ class Perdita_Caching_LiteSpeed {
 	 * @return bool
 	 */
 	public static function htaccess_has_block() {
-		$file = Perdita_Caching::htaccess_path();
-		return is_file( $file ) && false !== strpos( (string) file_get_contents( $file ), '# BEGIN ' . self::MARKER ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
+		return '' !== Perdita_Core_Htaccess::block( Perdita_Caching::htaccess_path(), self::MARKER );
 	}
 
 	/* ---------- live check ---------- */
@@ -354,17 +320,17 @@ class Perdita_Caching_LiteSpeed {
 			return $fail( __( 'Perdita couldn\'t write its block to .htaccess.', 'perdita-core' ) );
 		}
 		// Mark the probe page public for this check only.
-		update_option( self::STATE_OPTION, array( 'ok' => true, 'probing' => true, 'time' => time() ), false );
+		update_option( self::STATE_OPTION, array( 'ok' => true, 'rules' => true, 'probing' => true, 'time' => time() ), false );
 		$url    = home_url( '/' );
-		$first = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 ) );
-		$hit   = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 ) );
+		$first = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => Perdita_Core::loopback_ssl_verify(), 'redirection' => 0 ) );
+		$hit   = wp_remote_get( $url, array( 'timeout' => 10, 'sslverify' => Perdita_Core::loopback_ssl_verify(), 'redirection' => 0 ) );
 		$cookie = wp_remote_get(
 			$url,
 			array(
 				'timeout'     => 10,
-				'sslverify'   => self::loopback_ssl_verify(),
+				'sslverify'   => Perdita_Core::loopback_ssl_verify(),
 				'redirection' => 0,
-				'headers'     => array( 'Cookie' => 'wordpress_logged_in_perditacheck=1' ),
+				'headers'     => array( 'Cookie' => 'wordpress_perditacheck=1' ),
 			)
 		);
 		if ( is_wp_error( $first ) || is_wp_error( $hit ) || is_wp_error( $cookie ) ) {
@@ -392,9 +358,9 @@ class Perdita_Caching_LiteSpeed {
 		);
 		$inner = $posts ? (string) get_permalink( (int) $posts[0] ) : '';
 		if ( '' !== $inner && untrailingslashit( $inner ) !== untrailingslashit( $url ) ) {
-			$args = array( 'timeout' => 10, 'sslverify' => self::loopback_ssl_verify(), 'redirection' => 0 );
+			$args = array( 'timeout' => 10, 'sslverify' => Perdita_Core::loopback_ssl_verify(), 'redirection' => 0 );
 			wp_remote_get( $inner, $args );
-			$args['headers'] = array( 'Cookie' => 'wordpress_logged_in_perditacheck=1' );
+			$args['headers'] = array( 'Cookie' => 'wordpress_perditacheck=1' );
 			$inner_cookie    = wp_remote_get( $inner, $args );
 			if ( is_wp_error( $inner_cookie ) ) {
 				return $fail( __( 'Perdita couldn\'t reach a post to check LiteSpeed.', 'perdita-core' ) );
@@ -406,6 +372,9 @@ class Perdita_Caching_LiteSpeed {
 		$state = array(
 			'ok'      => true,
 			'message' => __( 'LiteSpeed caches your pages and skips signed-in visitors.', 'perdita-core' ),
+			// add_litespeed_rules() reads this, so the rules stay the next time
+			// WordPress writes its block.
+			'rules'   => true,
 			'time'    => time(),
 		);
 		update_option( self::STATE_OPTION, $state, false );

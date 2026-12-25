@@ -75,10 +75,8 @@ $__in_cron_before = $__in_cron_snapshot();
 
 $__in_orig_option = get_option( Perdita_IndexNow::OPTION );
 $__in_orig_public = get_option( 'blog_public' );
-$__in_orig_ping   = get_transient( Perdita_IndexNow::PING_TRANSIENT );
 
 delete_option( Perdita_IndexNow::OPTION );
-delete_transient( Perdita_IndexNow::PING_TRANSIENT );
 update_option( 'blog_public', 1 );
 
 /* ------------------------------------------------------------------ */
@@ -87,7 +85,7 @@ update_option( 'blog_public', 1 );
 
 $__in_desc = include PERDITA_CORE_DIR . 'inc/modules/indexnow/module.php';
 $ok( is_array( $__in_desc ) && 'indexnow' === $__in_desc['id'], 'indexnow: module.php returns a descriptor with id indexnow' );
-$ok( 'seo' === $__in_desc['group'] && true === $__in_desc['default'], 'indexnow: it lands in the seo group and is on out of the box' );
+$ok( 'seo' === $__in_desc['group'] && false === $__in_desc['default'] && true === $__in_desc['self_hosted_default'], 'indexnow: it lands in the seo group, off by default in the directory build and on in the self-hosted one' );
 $ok(
 	array() === array_diff( array( 'front', 'admin', 'rest', 'cron' ), (array) $__in_desc['contexts'] ),
 	'indexnow: it runs in all four contexts, so a WP-CLI publish, a block editor save, and the debounced cron all reach it'
@@ -394,9 +392,7 @@ for ( $__in_i = 0; $__in_i < 70; $__in_i++ ) {
 Perdita_IndexNow::log( $__in_rows );
 $ok( Perdita_IndexNow::LOG_MAX === count( Perdita_IndexNow::settings()['log'] ), 'indexnow: the log is capped at ' . Perdita_IndexNow::LOG_MAX . ' rows however many land at once' );
 
-// The retired Google and Bing sitemap pings make no request at all.
 $__in_requests = array();
-$ok( array() === Perdita_IndexNow::ping_sitemaps( true ) && 0 === count( $__in_requests ), 'indexnow: the retired sitemap ping sends nothing' );
 ( new ReflectionClass( 'Perdita_IndexNow' ) )->newInstanceWithoutConstructor()->run_scheduled( array(), true );
 $ok( 0 === count( $__in_requests ), 'indexnow: an old queued event that asked for a ping sends nothing' );
 
@@ -661,10 +657,6 @@ foreach ( array_diff_key( $__in_cron_snapshot(), $__in_cron_before ) as $__in_le
 }
 $ok( array() === array_diff_key( $__in_cron_snapshot(), $__in_cron_before ), 'indexnow: the suite leaves no submission events of its own on the cron queue' );
 
-delete_transient( Perdita_IndexNow::PING_TRANSIENT );
-if ( false !== $__in_orig_ping ) {
-	set_transient( Perdita_IndexNow::PING_TRANSIENT, $__in_orig_ping, Perdita_IndexNow::PING_THROTTLE );
-}
 if ( false === $__in_orig_option ) {
 	delete_option( Perdita_IndexNow::OPTION );
 } else {

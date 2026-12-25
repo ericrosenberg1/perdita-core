@@ -85,9 +85,12 @@ class Perdita_Analytics_Admin {
 			</div>
 			<?php
 		} elseif ( $this->main->consent_active() ) {
-			// In the directory build, this note has a Dismiss link off the
-			// Analytics screen, since nothing is wrong while it shows.
-			$dismissable = ! $ours && Perdita_Core::is_directory_build();
+			// This note has a Dismiss link off the Analytics screen, since
+			// nothing is wrong while it shows.
+			$dismissable = ! $ours;
+			// wporg-strip:start
+			$dismissable = $dismissable && Perdita_Core::is_directory_build();
+			// wporg-strip:end
 			if ( $dismissable && get_user_meta( get_current_user_id(), self::SCM_DISMISSED_META, true ) ) {
 				return;
 			}
@@ -190,11 +193,11 @@ class Perdita_Analytics_Admin {
 			return;
 		}
 		$s = $this->main->get_settings();
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only notice flags, no state change.
-		$saved     = isset( $_GET['perdita_saved'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_saved'] ) );
-		$bad_id    = isset( $_GET['perdita_bad_id'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_bad_id'] ) );
-		$bad_color = isset( $_GET['perdita_bad_color'] ) && '1' === sanitize_key( wp_unslash( $_GET['perdita_bad_color'] ) );
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$saved     = '1' === perdita_core_notice_text( 'perdita_saved' );
+		$bad_id    = '1' === perdita_core_notice_text( 'perdita_bad_id' );
+		$bad_color = '1' === perdita_core_notice_text( 'perdita_bad_color' );
+		$stored    = Perdita_Analytics::raw_settings();
+		$moved     = isset( $stored['consent_model'] ) && $stored['consent_model'] !== $s['consent_model'];
 		$privacy      = Perdita_Analytics::privacy_url();
 		$scm_fallback = '' === Perdita_Analytics::sanitize_accent_color( $s['accent_color'] ) ? $this->main->accent_color() : '';
 		?>
@@ -211,8 +214,20 @@ class Perdita_Analytics_Admin {
 				<div class="notice notice-warning is-dismissible"><p><?php esc_html_e( 'Settings saved, but the accent color wasn\'t a hex color like #2e6b29, so Perdita cleared the color.', 'perdita-core' ); ?></p></div>
 			<?php endif; ?>
 
+			<?php if ( $moved ) : ?>
+				<div class="notice notice-info"><p><?php esc_html_e( 'Your saved settings measured each visitor until the visitor opted out. Perdita now asks first, and measures nothing until a visitor accepts. Check your banner below, then save.', 'perdita-core' ); ?></p></div>
+			<?php endif; ?>
+
 			<p class="description" style="max-width:720px;">
-				<?php esc_html_e( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner. With opt-in, Perdita measures nothing until a visitor agrees. With opt-out, Perdita measures until a visitor opts out. Perdita always turns measurement off for a Global Privacy Control signal. Perdita can\'t make your site comply with a privacy law, so check your own legal obligations.', 'perdita-core' ); ?>
+				<?php
+				$intro = __( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner, and measures nothing until a visitor accepts. Perdita always turns measurement off for a Global Privacy Control signal. Perdita can\'t make your site comply with a privacy law, so check your own legal obligations.', 'perdita-core' );
+				// wporg-strip:start
+				if ( ! Perdita_Core::is_directory_build() ) {
+					$intro = __( 'Add Google Analytics 4 and a cookie banner. Perdita sets Google Consent Mode v2 through the banner. With opt-in, Perdita measures nothing until a visitor agrees. With opt-out, Perdita measures until a visitor opts out. Perdita always turns measurement off for a Global Privacy Control signal. Perdita can\'t make your site comply with a privacy law, so check your own legal obligations.', 'perdita-core' );
+				}
+				// wporg-strip:end
+				echo esc_html( $intro );
+				?>
 			</p>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -250,6 +265,8 @@ class Perdita_Analytics_Admin {
 						</td>
 					</tr>
 
+<?php // wporg-strip:start ?>
+<?php if ( ! Perdita_Core::is_directory_build() ) : ?>
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Consent model', 'perdita-core' ); ?></th>
 						<td>
@@ -267,6 +284,8 @@ class Perdita_Analytics_Admin {
 							<p class="description"><?php esc_html_e( 'Opt-in is the common choice for visitors in the EU and UK, and opt-out for visitors in the US. Perdita turns measurement off for a Global Privacy Control signal with either one. Perdita can\'t tell you which choice the law asks of your site, so check your own obligations.', 'perdita-core' ); ?></p>
 						</td>
 					</tr>
+<?php endif; ?>
+<?php // wporg-strip:end ?>
 
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Ad signals', 'perdita-core' ); ?></th>

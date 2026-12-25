@@ -43,57 +43,16 @@ abstract class Perdita_Switch_Caching_Source extends Perdita_Switch_Source {
 		return Perdita_Switch_Leftovers::find( $this, $this->dropin_signatures(), $this->htaccess_markers() );
 	}
 
-	/**
-	 * Remove one leftover.
-	 *
-	 * @param string $item Item id from leftovers().
-	 * @return array ok, message.
-	 */
-	public function fix_leftover( $item ) {
-		return Perdita_Switch_Leftovers::fix( $this, $item, $this->dropin_signatures(), $this->htaccess_markers() );
-	}
-
-	/**
-	 * Take Perdita's own drop-in out of the way before the plugin comes back.
-	 * These plugins refuse to write advanced-cache.php over another one, and
-	 * the caching module removes its drop-in as soon as another page cache is
-	 * active, so without this the site ends up with no drop-in at all.
-	 */
-	public function before_reactivate() {
-		if ( ! class_exists( 'Perdita_Caching' ) ) {
-			return;
-		}
-		if ( in_array( Perdita_Caching::dropin_state(), array( 'ours', 'stale' ), true ) ) {
-			$flag = Perdita_Caching::cache_dir() . 'early-serve.on';
-			if ( is_file( $flag ) ) {
-				wp_delete_file( $flag );
-			}
-			wp_delete_file( Perdita_Caching::dropin_path() );
-		}
-	}
-
 	/* ---------- shared offers ---------- */
 
 	/**
-	 * The on switch, and early serving with it: every one of these plugins
-	 * answers before WordPress loads, so Perdita does the same.
+	 * The page cache's on switch.
 	 *
 	 * @param string $setting Setting name.
 	 * @param bool   $on      Whether the cache was on.
 	 */
 	protected function offer_enabled( $setting, $on ) {
 		$this->offer( $setting, $on, 'enabled', (bool) $on, __( 'Page cache', 'perdita-core' ) );
-		if ( $on ) {
-			$this->offer(
-				$setting,
-				$on,
-				'early_serve',
-				true,
-				__( 'Serve before WordPress loads', 'perdita-core' ),
-				/* translators: %s: plugin name. */
-				array( 'note' => sprintf( __( 'You had %s answering cached pages before WordPress loaded, so you get the same from Perdita.', 'perdita-core' ), $this->label() ) )
-			);
-		}
 	}
 
 	/**

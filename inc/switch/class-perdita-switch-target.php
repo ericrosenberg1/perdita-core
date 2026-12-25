@@ -34,10 +34,7 @@ class Perdita_Switch_Target {
 		if ( class_exists( $classes[ $module ] ) ) {
 			return true;
 		}
-		$file = PERDITA_CORE_DIR . 'inc/modules/' . $module . '/class-perdita-' . $module . '.php';
-		if ( is_readable( $file ) ) {
-			require_once $file;
-		}
+		require_once PERDITA_CORE_DIR . 'inc/modules/' . $module . '/class-perdita-' . $module . '.php';
 		return class_exists( $classes[ $module ] );
 	}
 
@@ -56,7 +53,7 @@ class Perdita_Switch_Target {
 			'security'  => array( 'perdita_security_settings' ),
 		);
 		/**
-		 * Filters the options a module's switch import writes, so a Pro
+		 * Filters the options a module's switch import writes, so an add-on's
 		 * module can add its own. Undo restores exactly these.
 		 *
 		 * @param string[] $options Option names.
@@ -257,7 +254,7 @@ class Perdita_Switch_Target {
 				update_option( Perdita_Analytics::OPTION, Perdita_Analytics::sanitize( array_merge( Perdita_Analytics::defaults(), Perdita_Analytics::raw_settings(), $patch ) ) );
 				return true;
 			case 'security':
-				if ( class_exists( 'Perdita_Firewall_Config' ) && Perdita_Firewall_Config::on_sub_site() ) {
+				if ( Perdita_Core_Firewall::on_sub_site() ) {
 					// Perdita never runs a sub-site's own firewall keys.
 					unset( $patch['firewall'], $patch['firewall_mode'], $patch['fw_rules'] );
 					if ( ! $patch ) {
@@ -284,7 +281,6 @@ class Perdita_Switch_Target {
 	 */
 	public static function after_restore( $module ) {
 		if ( 'caching' === $module && self::load( 'caching' ) ) {
-			Perdita_Caching::sync_dropin();
 			Perdita_Caching::sync_schedules();
 		}
 		if ( 'seo' === $module && function_exists( 'perdita_core' ) && isset( perdita_core()->seo ) ) {
@@ -293,20 +289,11 @@ class Perdita_Switch_Target {
 		}
 		if ( 'security' === $module && self::load( 'security' ) ) {
 			// The settings screen's save does the same: the uploads block
-			// follows its switch, and the firewall config follows the settings.
+			// follows its switch.
 			$settings = Perdita_Security::get_settings();
 			$want     = ! empty( $settings['block_uploads_php'] );
 			if ( $want !== Perdita_Security::uploads_block_present() ) {
 				Perdita_Security::sync_uploads_block( $want );
-			}
-			// The quiet compile never touches server config: that stays an owner's click on the firewall screen.
-			$compile = class_exists( 'Perdita_Firewall_Config' ) ? ( method_exists( 'Perdita_Firewall_Config', 'compile_quiet' ) ? 'compile_quiet' : ( method_exists( 'Perdita_Firewall_Config', 'compile' ) ? 'compile' : '' ) ) : '';
-			if ( '' !== $compile ) {
-				try {
-					Perdita_Firewall_Config::$compile();
-				} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- a failed compile must never stop an import or an undo.
-					unset( $e );
-				}
 			}
 		}
 	}

@@ -2,8 +2,8 @@
 /**
  * Moving a live site onto Perdita: the AIOSEO settings import, the AIOSEO tag
  * translator, archive canonicals, manual excerpts, literal titles, the stale
- * llms.txt cleanup, the Cloudflare-aware client IP and the page cache's
- * early-serve drop-in.
+ * llms.txt cleanup, the Cloudflare-aware client IP, and the page cache's
+ * no-cache cookie list.
  *
  * Every case here came from moving hsatracker.org off All in One SEO, WP
  * Super Cache, Akismet and Wordfence on 2026-10-21.
@@ -182,11 +182,8 @@ $_SERVER['HTTP_CF_CONNECTING_IP'] = '198.51.100.7';
 $ok( false === Perdita_Forms::behind_forwarding_proxy(), 'client ip: a verified Cloudflare request counts as having the real address for Forms\' throttle' );
 $_SERVER = $mig_server;
 
-// --- page cache early-serve drop-in ---
+// --- page cache ---
 require_once PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php';
-$mig_src = Perdita_Caching::dropin_source();
-$ok( false !== strpos( $mig_src, Perdita_Caching::DROPIN_MARKER ), 'cache drop-in: the source names itself, so a foreign advanced-cache.php is never overwritten' );
-$ok( 0 === strpos( $mig_src, "<?php\n/**\n * " . Perdita_Caching::DROPIN_MARKER . ' v' . Perdita_Caching::DROPIN_VERSION . ".\n" ) && false === strpos( $mig_src, '%%PERDITA_' ) && "} )();\n" === substr( $mig_src, -7 ), 'cache drop-in: the line template fills every placeholder and keeps the exact file shape' );
 
 // wordpress.org's Plugin Check refuses heredoc and nowdoc, and 0.19.9-beta's
 // drop-in writer used one. Keep every shipped PHP file free of them.
@@ -211,63 +208,6 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 $ok( array() === $mig_script, 'plugin review: no script tag printed from PHP outside a template holder and JSON-LD' . ( $mig_script ? ' (' . implode( ', ', $mig_script ) . ')' : '' ) );
 unset( $mig_script, $mig_f );
 
-$mig_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
-$mig_dir = trailingslashit( get_temp_dir() ) . 'perdita-dropin-' . wp_generate_password( 6, false ) . '/';
-if ( '' !== $mig_php && wp_mkdir_p( $mig_dir ) ) {
-	// The same source, pointed at a scratch cache directory.
-	$mig_src  = str_replace( wp_json_encode( Perdita_Caching::cache_dir(), JSON_UNESCAPED_SLASHES ), wp_json_encode( $mig_dir, JSON_UNESCAPED_SLASHES ), $mig_src );
-	$ok( false !== strpos( $mig_src, $mig_dir ), 'cache drop-in: the scratch directory replaced the real one in the source under test' );
-	$mig_drop = $mig_dir . 'advanced-cache.php';
-	file_put_contents( $mig_drop, $mig_src ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $mig_dir . 'early-serve.on', '1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$mig_host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
-	$mig_key  = 'https://' . strtolower( $mig_host ) . '/smoke-page/';
-	file_put_contents( $mig_dir . sha1( $mig_key ) . '.html', '<!doctype html><p>CACHED</p>' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	file_put_contents( $mig_dir . sha1( $mig_key . '?paged=2' ) . '.html', '<!doctype html><p>PAGE2</p>' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-	$mig_run = function ( array $server, array $get = array(), array $cookie = array(), array $post = array() ) use ( $mig_php, $mig_drop, $mig_host, $mig_dir ) {
-		$server = array_merge(
-			array(
-				'REQUEST_METHOD' => 'GET',
-				'HTTP_HOST'      => $mig_host,
-				'HTTPS'          => 'on',
-				'REQUEST_URI'    => '/smoke-page/',
-			),
-			$server
-		);
-		$wrapper = $mig_dir . 'run-' . wp_generate_password( 6, false ) . '.php';
-		file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			$wrapper,
-			'<?php define( "ABSPATH", "/" ); $_SERVER = array_merge( $_SERVER, ' . var_export( $server, true ) . ' ); $_GET = ' . var_export( $get, true ) . '; $_COOKIE = ' . var_export( $cookie, true ) . '; $_POST = ' . var_export( $post, true ) . '; include ' . var_export( $mig_drop, true ) . '; echo "BYPASS";' // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
-		);
-		$out = shell_exec( escapeshellarg( $mig_php ) . ' -n ' . escapeshellarg( $wrapper ) . ' 2>&1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec -- the only way to run a drop-in before WordPress, in a test.
-		wp_delete_file( $wrapper );
-		return (string) $out;
-	};
-
-	$ok( false !== strpos( $mig_run( array() ), 'CACHED' ), 'cache drop-in: a cached page is served before WordPress loads' );
-	$ok( false !== strpos( $mig_run( array(), array( 'utm_source' => 'mail', 'gclid' => 'x' ) ), 'CACHED' ), 'cache drop-in: tracking arguments are ignored, the same page is served' );
-	$ok( false !== strpos( $mig_run( array( 'REQUEST_URI' => '/smoke-page/?paged=2' ), array( 'paged' => '2' ) ), 'PAGE2' ), 'cache drop-in: a whitelisted pagination argument reaches its own cache entry' );
-	$ok( 'BYPASS' === $mig_run( array(), array( 'preview' => 'true' ) ), 'cache drop-in: any other query argument goes to WordPress' );
-	$ok( 'BYPASS' === $mig_run( array(), array(), array( 'wordpress_logged_in_abc' => '1' ) ), 'cache drop-in: a logged-in visitor goes to WordPress' );
-	$ok( 'BYPASS' === $mig_run( array(), array(), array( 'comment_author_abc' => 'x' ) ), 'cache drop-in: a returning commenter goes to WordPress' );
-	$ok( 'BYPASS' === $mig_run( array( 'REQUEST_METHOD' => 'POST' ), array(), array(), array( 'a' => 'b' ) ), 'cache drop-in: a POST goes to WordPress' );
-	$ok( 'BYPASS' === $mig_run( array( 'HTTP_HOST' => 'evil.example' ) ), 'cache drop-in: a spoofed Host header goes to WordPress' );
-	$ok( 'BYPASS' === $mig_run( array( 'HTTPS' => 'off', 'SERVER_PORT' => '80' ) ), 'cache drop-in: the http copy of an https page is a different entry' );
-	wp_delete_file( $mig_dir . 'early-serve.on' );
-	$ok( 'BYPASS' === $mig_run( array() ), 'cache drop-in: with the switch file gone it serves nothing (module or plugin turned off)' );
-	file_put_contents( $mig_dir . 'early-serve.on', '1' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	touch( $mig_dir . sha1( $mig_key ) . '.html', time() - 100 * DAY_IN_SECONDS );
-	$ok( 'BYPASS' === $mig_run( array() ), 'cache drop-in: a page older than the cache lifetime goes to WordPress to be rebuilt' );
-
-	foreach ( (array) glob( $mig_dir . '*' ) as $mig_f ) {
-		wp_delete_file( $mig_f );
-	}
-	@rmdir( $mig_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-} else {
-	echo "SKIP  cache drop-in: no PHP CLI binary to run the drop-in in its own process\n";
-}
-
 // Another page cache plugin keeps Perdita's out of the way.
 $mig_ap = function ( $plugins ) {
 	return array_merge( (array) $plugins, array( 'wp-super-cache/wp-cache.php' ) );
@@ -276,4 +216,4 @@ add_filter( 'option_active_plugins', $mig_ap );
 $ok( 'WP Super Cache' === Perdita_Caching::other_page_cache(), 'cache: an active WP Super Cache is detected by name' );
 remove_filter( 'option_active_plugins', $mig_ap );
 $ok( '' === Perdita_Caching::other_page_cache() || 'WP Super Cache' !== Perdita_Caching::other_page_cache(), 'cache: without it, no conflict is reported for WP Super Cache' );
-$ok( in_array( 'wordpress_logged_in', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wp-postpass_', Perdita_Caching::no_cache_cookies(), true ), 'cache: the drop-in and the in-WordPress cache share one no-cache cookie list' );
+$ok( in_array( 'wordpress_', Perdita_Caching::no_cache_cookies(), true ) && in_array( 'wp-postpass_', Perdita_Caching::no_cache_cookies(), true ), 'cache: login and post password cookies are on the no-cache cookie list' );

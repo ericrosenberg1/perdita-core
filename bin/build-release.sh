@@ -19,12 +19,13 @@
 # the directory, and a second updater bolted on top of that is both redundant
 # and a guidelines violation. That build gets its own filename and no
 # manifest, so it can never be mistaken for the self-hosted artifact or
-# checked against its checksum. It also declares the release without its
-# pre-release label (0.19.6-beta ships to the directory as 0.19.6): the
+# checked against its checksum. That zip has one version, with no pre-release
+# label: the plugin header, PERDITA_CORE_VERSION, and the Stable tag all say
+# plain X.Y.Z, and the file is <output-dir>/wporg/perdita-core-X.Y.Z.zip. The
 # plugin uploader rejects any Version with characters other than digits and
-# periods. PERDITA_CORE_VERSION keeps the lock-step string, because the
-# theme and Pro compare against it. The readme.txt changelog keeps the
-# current entry only, under the declared version, as the theme's does.
+# periods, and the directory reviewer asked for the same number everywhere.
+# The readme.txt changelog keeps the current entry only, under that version,
+# as the theme's does. We then run bin/wporg-gates.py on the whole tree.
 #
 set -euo pipefail
 
@@ -115,8 +116,13 @@ sign_release() { # slug version checksum updater-file
 # Each build only clears its own artifacts, so making a wordpress.org zip never
 # deletes the self-hosted zip and manifest that still describe a live release.
 mkdir -p "$out_dir"
+# Absolute, since zip runs from inside the staging folder.
+out_dir="$(cd "$out_dir" && pwd)"
+# We give the directory zip its own folder: for a release with no label, we'd
+# name both builds' zips the same.
 if [ "$wporg" = "1" ]; then
-	rm -f "$out_dir"/${slug}-*-wporg.zip
+	mkdir -p "$out_dir/wporg"
+	rm -f "$out_dir"/wporg/${slug}-*.zip "$out_dir"/${slug}-*-wporg.zip
 else
 	find "$out_dir" -maxdepth 1 -name "${slug}-*.zip" ! -name '*-wporg.zip' -delete 2>/dev/null || true
 	rm -f "$out_dir"/${slug}.json
@@ -233,6 +239,11 @@ if [ "$wporg" = "1" ]; then
 	rm -f "$work/$slug/inc/class-perdita-core-updater.php"
 	[ ! -f "$work/$slug/inc/class-perdita-core-updater.php" ] || die "--wporg: the self-hosted updater is still in the staged tree"
 	ok "--wporg: self-hosted updater removed from the staged tree"
+	# We keep the call between strip markers, and we fail the build in
+	# bin/wporg-gates.py on the file or any reference to the class.
+	rm -f "$work/$slug/inc/class-perdita-core-legacy.php"
+	rm -f "$work/$slug/inc/class-perdita-crypto-upgrade.php"
+	ok "--wporg: self-hosted clean-up class removed from the staged tree"
 	# Self-hosted-only regions. An unbalanced or nested marker stops the
 	# build with its file and line, and a clean run lists each file it cut.
 	command -v python3 >/dev/null 2>&1 || die "--wporg: python3 is needed for the strip-marker step"
@@ -249,6 +260,7 @@ if [ "$wporg" = "1" ]; then
 	ok "--wporg: Update URI header removed"
 	perl -pi -e "s/^(\s*\*\s*Version:\s*)\S+/\${1}$declared/" "$work/$slug/$slug.php"
 	perl -pi -e "s/^(Stable tag:\s*)\S+/\${1}$declared/" "$work/$slug/readme.txt"
+	perl -pi -e "s/(define\(\s*'PERDITA_CORE_VERSION',\s*')[^']*(')/\${1}$declared\${2}/" "$work/$slug/$slug.php"
 	# A release whose readme.txt lines only fit the self-hosted build (the
 	# updater, Pro, lock step) can commit the directory's own lines as
 	# bin/wporg-changelog/<version>.txt. bin/ never ships, so the self-hosted
@@ -278,8 +290,11 @@ open(path, 'w', encoding='utf-8').write(text)
 PY
 	header_version="$(sed -n 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*//p' "$work/$slug/$slug.php" | head -1 | tr -d '\r' | sed 's/[[:space:]]*$//')"
 	[ "$header_version" = "$declared" ] || die "--wporg: $slug.php declares '$header_version', expected '$declared'"
-	grep -q "define( 'PERDITA_CORE_VERSION', '$version' );" "$work/$slug/$slug.php" || die "--wporg: PERDITA_CORE_VERSION must stay '$version' for the lock-step check"
-	ok "--wporg: Version and Stable tag $declared, PERDITA_CORE_VERSION $version, changelog trimmed to this release"
+	grep -q "define( 'PERDITA_CORE_VERSION', '$declared' );" "$work/$slug/$slug.php" || die "--wporg: expected '$declared' in PERDITA_CORE_VERSION, as in the plugin header"
+	ok "--wporg: Version, Stable tag, and PERDITA_CORE_VERSION all $declared, changelog trimmed to this release"
+	# Every gate on the whole tree, all failures in one run.
+	python3 "$repo_root/bin/wporg-gates.py" "$work/$slug" || die "--wporg: fix the gate failures above"
+	ok "--wporg: bin/wporg-gates.py passed"
 	# The directory readme: no word of the self-hosted update check, a named
 	# service for every outside request, the theme's download page, and a
 	# size under the directory's 10,000 byte guidance.
@@ -300,6 +315,32 @@ PY
 	hits="$(grep -rnE "\\b(deactivate_plugins|activate_plugins?)[[:space:]]*\\(|update_(site_|network_)?option\\([[:space:]]*'active_(sitewide_)?plugins'" "$work/$slug" --include='*.php' || true)"
 	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree changes another plugin's activation"; }
 	ok "--wporg: no call changes a plugin's activation status"
+	# One behavior: the zip holds no build check, no word of another build,
+	# no consent model that measures first, and no session token (2026-12-20
+	# review). bin/wporg-gates.py covers keys, salts, and cookie names.
+	hits="$(grep -rnE "directory_build|self_hosted|[Ss]elf-hosted (build|copy|source)|directory build|opt_out|OPT_OUT|session_tokens|wp_get_session_token|set_logged_in_cookie|wp_hash\\(|<\\?php exit" "$work/$slug" --include='*.php' --include='*.js' || true)"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed "s|^$work/|    |" >&2; die "--wporg: the stripped tree still holds a build check, an opt-out model, or an authentication hash"; }
+	ok "--wporg: no build check, opt-out model, session token, or authentication hash"
+	# The same for a comment that hints at a cut-down copy, with line breaks
+	# and comment stars folded, since a phrase can sit across two lines. And
+	# no variable a stripped region leaves behind, set and never filled.
+	hits="$(python3 - "$work/$slug" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+phrase = re.compile(r"(?i)\b(?:directory|this|another|other|wordpress\.org|wporg|free|full|self[- ]hosted) build\b|\boutside the directory\b|\bupdate manifest\b|\bself[- ]hosted (?:copy|source|updates?|version)\b|\b(?:those|these|that|this) (?:are|is) (?:in )?pro\b|\bpro-only\b|\bonly (?:in|with) (?:perdita )?pro\b|\bstripped (?:from|out of) (?:the|this) (?:zip|build|copy)\b|\$(?:absent_pro|pro_state|pro_labels)\b|\$locked\s*= array\(|\$pro = ''")
+for base, _, names in os.walk(root):
+    for name in names:
+        if not name.endswith(('.php', '.js', '.css', '.txt')):
+            continue
+        path = os.path.join(base, name)
+        text = open(path, encoding='utf-8', errors='replace').read()
+        flat = re.sub(r'[ \t]*\r?\n[ \t]*(?:\*(?!/)|//|#)?[ \t]*', ' ', text)
+        for m in phrase.finditer(flat):
+            print(os.path.relpath(path, root) + ': ...' + flat[max(0, m.start() - 50):m.end() + 50] + '...')
+PY
+)" || die "--wporg: the folded comment check didn't run"
+	[ -z "$hits" ] || { printf '%s\n' "$hits" | sed 's/^/    /' >&2; die "--wporg: a comment or a leftover variable hints at a cut-down build"; }
+	ok "--wporg: no hint of another build, line breaks folded"
 	# Every JS file still parses once its regions are gone.
 	if command -v node >/dev/null 2>&1; then
 		n=0
@@ -437,7 +478,7 @@ ok "required plugin files present"
 
 # --- 5. emit the zip and, for the self-hosted build, its manifest ------------
 if [ "$wporg" = "1" ]; then
-	zip_name="${slug}-${version}-wporg.zip"
+	zip_name="wporg/${slug}-${declared}.zip"
 else
 	zip_name="${slug}-${version}.zip"
 fi

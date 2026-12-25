@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 return array(
 	'id'          => 'backups',
 	'label'       => 'Backups',
-	'description' => 'On-demand and scheduled backups of your database and files, with one-click restore. Free backups are stored locally.',
+	'description' => 'On-demand and scheduled backups of your database and files, with one-click restore. Perdita keeps them on your server.',
 	'group'       => 'infrastructure',
 	'default'     => false,
 	'contexts'    => array( 'admin', 'cron' ),

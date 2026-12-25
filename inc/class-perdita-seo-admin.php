@@ -114,9 +114,8 @@ class Perdita_SEO_Admin {
 	private function open( $title ) {
 		echo '<div class="wrap"><h1>' . esc_html( $title ) . '</h1>';
 		$this->nav();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect notice, not form data.
-		if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect notice, not form data.
+		if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 		}
 		$other = Perdita_SEO::other_seo_name();
 		if ( '' !== $other ) {
@@ -142,7 +141,8 @@ class Perdita_SEO_Admin {
 	 * Print the tab strip, marking the current screen.
 	 */
 	private function nav() {
-		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'perdita-seo'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- picks which tab to highlight, changes no data.
+		// WordPress sets this to the screen it's about to print.
+		$current = isset( $GLOBALS['plugin_page'] ) && is_string( $GLOBALS['plugin_page'] ) ? $GLOBALS['plugin_page'] : 'perdita-seo';
 		echo '<nav class="nav-tab-wrapper" style="margin-bottom:16px;">';
 		foreach ( $this->tabs() as $slug => $label ) {
 			printf(
@@ -184,27 +184,36 @@ class Perdita_SEO_Admin {
 	}
 
 	/**
-	 * One line about what Perdita Pro adds to SEO.
+	 * One line that names the add-on, hidden once it runs.
 	 */
-	private function premium() {
+	private function addon_note() {
 		// wporg-strip:start
 		if ( ! Perdita_Core::is_directory_build() ) {
 			echo '<p class="description">' . esc_html__( 'Everything on this page is free. With Perdita Pro, you also get a per-post SEO editor, a redirect manager, a 404 log, richer schema, and per-post imports.', 'perdita-core' ) . '</p>';
 			return;
 		}
 		// wporg-strip:end
-		// The directory build's one mention of the add-on on this screen,
+		// The one mention of the add-on on this screen,
 		// and none once the add-on runs.
-		if ( defined( 'PERDITA_PRO_VERSION' ) ) {
+		if ( Perdita_Core::companions() ) {
 			return;
 		}
 		printf(
 			'<p class="description">%s</p>',
-			sprintf(
-				/* translators: %s: link to Perdita Pro. */
-				esc_html__( 'A per-post SEO editor, redirects, and a 404 log are part of %s, a paid add-on.', 'perdita-core' ),
-				'<a href="' . esc_url( 'https://perdita.app' ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Perdita Pro', 'perdita-core' ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- href and link text both escaped here.
-			) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped parts above.
+			wp_kses(
+				sprintf(
+					/* translators: %s: link to Perdita Pro. */
+					__( 'A per-post SEO editor, redirects, and a 404 log are part of %s, a paid add-on.', 'perdita-core' ),
+					'<a href="https://perdita.app" target="_blank" rel="noopener noreferrer">' . __( 'Perdita Pro', 'perdita-core' ) . '</a>'
+				),
+				array(
+					'a' => array(
+						'href'   => true,
+						'target' => true,
+						'rel'    => true,
+					),
+				)
+			)
 		);
 	}
 
@@ -217,17 +226,6 @@ class Perdita_SEO_Admin {
 	private function redirect( $page, $msg ) {
 		wp_safe_redirect( add_query_arg( 'perdita_msg', rawurlencode( $msg ), admin_url( 'admin.php?page=' . $page ) ) );
 		exit;
-	}
-
-	/**
-	 * Stop anyone without manage_options or a valid nonce.
-	 *
-	 * @param string $action Nonce action.
-	 */
-	private function guard( $action ) {
-		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( $action ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
-		}
 	}
 
 	/**
@@ -311,7 +309,7 @@ class Perdita_SEO_Admin {
 			printf( '<li><a href="%s"><strong>%s</strong></a> · %s</li>', esc_url( admin_url( 'admin.php?page=' . $slug ) ), esc_html( $tabs[ $slug ] ), esc_html( $desc ) );
 		}
 		echo '</ul>';
-		$this->premium();
+		$this->addon_note();
 		echo '</div>';
 	}
 
@@ -548,14 +546,8 @@ class Perdita_SEO_Admin {
 
 	/**
 	 * The SEO Tools tab's warning about a physical llms.txt or llms-full.txt
-	 * in the site root. Perdita never deletes a file with no generator mark,
-	 * and the directory build deletes no file at all. The self-hosted build
-	 * deletes a marked file on an admin page load once no other SEO plugin
-	 * is active (Perdita_SEO_Llms::remove_foreign_static_files()), so a
-	 * marked file that still stands there means another SEO plugin is
-	 * active, or Perdita couldn't delete the file (no write access, or a
-	 * failed delete). With no write access, Perdita never will, so that
-	 * case gets the "delete it yourself" wording too.
+	 * in the site root. Perdita leaves the file alone, and says which plugin
+	 * wrote it so the owner can delete it.
 	 *
 	 * @param string $name             File name.
 	 * @param string $generator        The SEO plugin that marked the file, or ''.
@@ -568,6 +560,11 @@ class Perdita_SEO_Admin {
 			return sprintf( __( 'Your site root has a physical %s file. The web server serves that file instead of Perdita\'s. Perdita leaves the file alone, so delete or rename it if you want Perdita to serve its own.', 'perdita-core' ), $name );
 		}
 		// wporg-strip:start
+		// This build deletes a marked file on an admin page load once no
+		// other SEO plugin is active (remove_foreign_static_files()), so one
+		// that still stands there means another SEO plugin is active, or the
+		// delete failed. With no write access it always will, so that case
+		// gets the "delete it yourself" wording.
 		if ( ! Perdita_Core::is_directory_build() ) {
 			return $other_seo_active && wp_is_writable( Perdita_Core::site_root() . $name )
 				/* translators: 1: file name, 2: plugin name. */
@@ -590,8 +587,8 @@ class Perdita_SEO_Admin {
 		$has_genesis = (bool) get_option( 'genesis-seo-settings' );
 		echo '<p>' . esc_html__( 'Bring your global SEO settings over from another plugin or from the Genesis Framework. Perdita imports the separator, home page and post type title and description templates, noindex rules, your organization name and logo, the default share image, social profiles, search engine verification codes, and RSS footers.', 'perdita-core' ) . '</p>';
 		/**
-		 * Where a site imports per-post titles and descriptions, when an
-		 * add-on provides that screen. Empty means nothing does.
+		 * A link to a screen that imports each page's own title and
+		 * description, for a plugin that has one. Empty by default.
 		 *
 		 * @param string $url Admin URL.
 		 */
@@ -720,19 +717,19 @@ class Perdita_SEO_Admin {
 		echo '</td></tr>';
 	}
 
-	// phpcs:disable WordPress.Security.NonceVerification.Missing -- guard() runs check_admin_referer() before every reader below touches $_POST.
-
 	/**
 	 * Read the pt[slug][field] / tax[slug][field] groups from a form into a
 	 * store patch, accepting only known slugs and the named fields. Blank
 	 * templates are stored blank so the fallback applies again.
 	 *
+	 * @param string   $action Nonce action of the form.
 	 * @param string   $key    POST key (pt or tax).
 	 * @param string[] $slugs  Allowed slugs.
 	 * @param string[] $fields Fields to read from each row.
 	 * @return array slug => row.
 	 */
-	private function read_groups( $key, array $slugs, array $fields ) {
+	private function read_groups( $action, $key, array $slugs, array $fields ) {
+		check_admin_referer( $action );
 		$raw = isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'wp_strip_all_tags' ) : array();
 		$out = array();
 		foreach ( $slugs as $slug ) {
@@ -756,7 +753,10 @@ class Perdita_SEO_Admin {
 	 * Save the master switch.
 	 */
 	public function save_general() {
-		$this->guard( 'perdita_seo_general' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_general' );
 		$this->store->save( array( 'enabled' => ! empty( $_POST['enabled'] ) ) );
 		$this->redirect( 'perdita-seo', __( 'Saved.', 'perdita-core' ) );
 	}
@@ -765,7 +765,10 @@ class Perdita_SEO_Admin {
 	 * Save every title and description template, plus the schema identity.
 	 */
 	public function save_titles() {
-		$this->guard( 'perdita_seo_titles' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_titles' );
 		// Templates go through wp_strip_all_tags(), not sanitize_text_field(),
 		// whose %XX octet strip would eat "%ca" out of %category%.
 		$schema_type_in = sanitize_text_field( wp_unslash( $_POST['schema_type'] ?? '' ) ); // Mixed case (Organization, Person), so not sanitize_key().
@@ -782,8 +785,8 @@ class Perdita_SEO_Admin {
 				'schema_type'         => in_array( $schema_type_in, array( 'Organization', 'Person' ), true ) ? $schema_type_in : 'Organization',
 				'org_name'            => sanitize_text_field( wp_unslash( $_POST['org_name'] ?? '' ) ),
 				'org_logo_id'         => absint( $_POST['org_logo_id'] ?? 0 ),
-				'post_types'          => $this->read_groups( 'pt', array_keys( $this->post_types() ), array( 'title', 'description' ) ),
-				'taxonomies'          => $this->read_groups( 'tax', array_keys( $this->taxonomies() ), array( 'title', 'description' ) ),
+				'post_types'          => $this->read_groups( 'perdita_seo_titles', 'pt', array_keys( $this->post_types() ), array( 'title', 'description' ) ),
+				'taxonomies'          => $this->read_groups( 'perdita_seo_titles', 'tax', array_keys( $this->taxonomies() ), array( 'title', 'description' ) ),
 			)
 		);
 		$this->redirect( 'perdita-seo-titles', __( 'Titles and meta saved.', 'perdita-core' ) );
@@ -793,7 +796,10 @@ class Perdita_SEO_Admin {
 	 * Save the indexing rules and the preview limits.
 	 */
 	public function save_robots() {
-		$this->guard( 'perdita_seo_robots' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_robots' );
 		$attachments_in = sanitize_key( wp_unslash( $_POST['attachments'] ?? '' ) );
 		$preview_in     = sanitize_key( wp_unslash( $_POST['max_image_preview'] ?? '' ) );
 		$this->store->save(
@@ -811,8 +817,8 @@ class Perdita_SEO_Admin {
 				'max_snippet'       => max( -1, intval( wp_unslash( $_POST['max_snippet'] ?? -1 ) ) ),
 				'max_image_preview' => in_array( $preview_in, array( 'none', 'standard', 'large' ), true ) ? $preview_in : 'large',
 				'max_video_preview' => max( -1, intval( wp_unslash( $_POST['max_video_preview'] ?? -1 ) ) ),
-				'post_types'        => $this->read_groups( 'pt', array_keys( $this->post_types() ), array( 'noindex' ) ),
-				'taxonomies'        => $this->read_groups( 'tax', array_keys( $this->taxonomies() ), array( 'noindex' ) ),
+				'post_types'        => $this->read_groups( 'perdita_seo_robots', 'pt', array_keys( $this->post_types() ), array( 'noindex' ) ),
+				'taxonomies'        => $this->read_groups( 'perdita_seo_robots', 'tax', array_keys( $this->taxonomies() ), array( 'noindex' ) ),
 			)
 		);
 		$this->redirect( 'perdita-seo-robots', __( 'Robots settings saved.', 'perdita-core' ) );
@@ -822,7 +828,10 @@ class Perdita_SEO_Admin {
 	 * Save the linked profiles, the app id, the card style, and the default image.
 	 */
 	public function save_social() {
-		$this->guard( 'perdita_seo_social' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_social' );
 		$twitter_card_in = sanitize_key( wp_unslash( $_POST['twitter_card'] ?? '' ) );
 		$this->store->save(
 			array(
@@ -845,7 +854,10 @@ class Perdita_SEO_Admin {
 	 * Save the verification tokens.
 	 */
 	public function save_webmaster() {
-		$this->guard( 'perdita_seo_webmaster' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_webmaster' );
 		$patch = array();
 		foreach ( array( 'verify_google', 'verify_bing', 'verify_pinterest', 'verify_yandex', 'verify_baidu' ) as $key ) {
 			// The store's sanitizer pulls the token out of a pasted meta tag,
@@ -861,7 +873,10 @@ class Perdita_SEO_Admin {
 	 * Save the feed footers and the feed off switches.
 	 */
 	public function save_feeds() {
-		$this->guard( 'perdita_seo_feeds' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_feeds' );
 		$this->store->save(
 			array(
 				'rss_before'                => wp_kses_post( wp_unslash( $_POST['rss_before'] ?? '' ) ),
@@ -877,7 +892,10 @@ class Perdita_SEO_Admin {
 	 * Save the robots.txt override and the llms.txt toggles, then drop the llms.txt cache.
 	 */
 	public function save_tools() {
-		$this->guard( 'perdita_seo_tools' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_tools' );
 		$robots = sanitize_textarea_field( wp_unslash( $_POST['robots_txt'] ?? '' ) );
 		// Saving the generated default back unchanged means "no override".
 		if ( trim( str_replace( "\r\n", "\n", $robots ) ) === trim( Perdita_SEO::default_robots_txt() ) ) {
@@ -901,7 +919,10 @@ class Perdita_SEO_Admin {
 	 * Run the requested importer and report how many fields landed.
 	 */
 	public function do_import() {
-		$this->guard( 'perdita_seo_import' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'perdita_seo_import' );
 		$source = sanitize_key( wp_unslash( $_POST['source'] ?? '' ) );
 		$labels = array(
 			'yoast'   => 'Yoast',
@@ -927,12 +948,11 @@ class Perdita_SEO_Admin {
 		if ( $n && 'genesis' !== $source && Perdita_SEO::other_seo_active() ) {
 			$msg .= ' ' . sprintf(
 				/* translators: %s: plugin name. */
-				__( 'Perdita SEO stays quiet while %s is active. Once you import per-post SEO too, deactivate it and Perdita takes over titles, schema, and the sitemap.', 'perdita-core' ),
+				__( 'Perdita SEO stays quiet while %s is active. Once you deactivate it, Perdita takes over titles, schema, and the sitemap.', 'perdita-core' ),
 				$labels[ $source ]
 			);
 		}
 		$this->redirect( 'perdita-seo-import', $msg );
 	}
 
-	// phpcs:enable WordPress.Security.NonceVerification.Missing
 }

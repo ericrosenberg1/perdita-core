@@ -54,9 +54,11 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 		return is_file( self::config_path() );
 	}
 
+	// wporg-strip:start
 	public function reactivate_note() {
 		return __( 'WP Super Cache turned off its own cache when you deactivated the plugin, so switch caching back on under Settings, WP Super Cache.', 'perdita-core' );
 	}
+	// wporg-strip:end
 
 	public function plan() {
 		$this->begin();
@@ -121,7 +123,7 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 			$this->unsupported( __( 'Cache for known users', 'perdita-core' ), __( 'on', 'perdita-core' ), __( 'In Perdita, logged-in visitors and commenters get a freshly built page by default.', 'perdita-core' ) );
 		}
 		if ( ! empty( $c['wp_cache_mod_rewrite'] ) ) {
-			$this->unsupported( __( 'Expert (mod_rewrite) mode', 'perdita-core' ), __( 'on', 'perdita-core' ), __( 'In Perdita, you serve cached pages from the early-serve drop-in instead of rewrite rules.', 'perdita-core' ) );
+			$this->unsupported( __( 'Expert (mod_rewrite) mode', 'perdita-core' ), __( 'on', 'perdita-core' ), __( 'In Perdita, you serve cached pages from PHP, with no rewrite rules.', 'perdita-core' ) );
 		}
 
 		// CDN: on unless switched off, and only when the URL is another host.
@@ -143,7 +145,6 @@ class Perdita_Switch_Source_WP_Super_Cache extends Perdita_Switch_Caching_Source
 			}
 		}
 
-		$this->note( __( 'When you deactivate WP Super Cache, it removes the WP_CACHE line from wp-config.php. You need that line for Perdita\'s early serving, and you can add the line back from this card.', 'perdita-core' ) );
 		return $this->finish();
 	}
 }

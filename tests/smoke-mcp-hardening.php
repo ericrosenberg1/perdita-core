@@ -150,8 +150,10 @@ $ok( 'no-store' === ( $mh_headers['Cache-Control'] ?? '' ), 'mcp-oauth: token re
 wp_delete_post( $mh_post, true );
 wp_delete_user( $mh_contrib );
 
-// OAuth registration bounds (RFC 7591 registration is open to anyone).
+// OAuth registration bounds (RFC 7591 registration takes no login while on).
 if ( isset( $oauth_smoke ) ) {
+	$mh_open_was = get_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, '' );
+	Perdita_MCP_OAuth::set_registration( true );
 	delete_transient( Perdita_MCP::rate_limit_key( Perdita_MCP_OAuth::REGISTER_RATE_LIMIT_PREFIX, Perdita_MCP::client_ip() ) );
 	$mh_reg = function ( array $body ) use ( $oauth_smoke ) {
 		$r = new WP_REST_Request( 'POST', '/perdita/v1/oauth/register' );
@@ -173,18 +175,14 @@ if ( isset( $oauth_smoke ) ) {
 		unset( $mh_clients[ $mh_new_id ] );
 		update_option( Perdita_MCP_OAuth::OPTION_CLIENTS, $mh_clients, false );
 	}
+	if ( '' === $mh_open_was ) {
+		delete_option( Perdita_MCP_OAuth::OPTION_REGISTRATION );
+	} else {
+		update_option( Perdita_MCP_OAuth::OPTION_REGISTRATION, $mh_open_was, false );
+	}
 }
 $ok( Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2:aaaa::1' ) === Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2:bbbb::9' ), 'mcp: rate limits count an IPv6 /64 as one client' );
 $ok( Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2::1' ) !== Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:3::1' ), 'mcp: different IPv6 /64s keep separate limits' );
 $ok( Perdita_MCP::rate_limit_key( 'x_', 'zz::not-an-ip' ) === 'x_' . md5( 'zz::not-an-ip' ) && Perdita_MCP::rate_limit_key( 'x_', '203.0.113.9' ) === 'x_' . md5( '203.0.113.9' ), 'mcp: an invalid IPv6 string and an IPv4 address key on the raw address' );
 $ok( Perdita_MCP::rate_limit_key( 'x_', '::ffff:203.0.113.9' ) === Perdita_MCP::rate_limit_key( 'x_', '203.0.113.9' ) && Perdita_MCP::rate_limit_key( 'x_', '::ffff:203.0.113.9' ) !== Perdita_MCP::rate_limit_key( 'x_', '::ffff:198.51.100.7' ), 'mcp: an IPv4-mapped IPv6 address keys on its own IPv4 address, not one shared bucket' );
 
-// Module toggles that change sign-in or outside access need manage_options.
-$mh_editor = wp_insert_user( array( 'user_login' => 'perdita_smoke_mh_editor_' . wp_rand(), 'user_pass' => wp_generate_password(), 'role' => 'editor' ) );
-( new WP_User( $mh_editor ) )->add_cap( 'edit_theme_options' );
-wp_set_current_user( $mh_editor );
-$ok( false === Perdita_Core_Admin::can_toggle( 'mcp' ) && false === Perdita_Core_Admin::can_toggle( 'security' ) && true === Perdita_Core_Admin::can_toggle( 'breadcrumbs' ), 'modules: an Editor with edit_theme_options cannot switch MCP or Security, only ordinary modules' );
-wp_set_current_user( 1 );
-$ok( true === Perdita_Core_Admin::can_toggle( 'mcp' ), 'modules: an administrator can switch every module' );
-wp_set_current_user( $mh_orig_user );
-wp_delete_user( $mh_editor );
