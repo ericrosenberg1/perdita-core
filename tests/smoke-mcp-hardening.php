@@ -179,12 +179,3 @@ $ok( Perdita_MCP::rate_limit_key( 'x_', '2001:db8:1:2::1' ) !== Perdita_MCP::rat
 $ok( Perdita_MCP::rate_limit_key( 'x_', 'zz::not-an-ip' ) === 'x_' . md5( 'zz::not-an-ip' ) && Perdita_MCP::rate_limit_key( 'x_', '203.0.113.9' ) === 'x_' . md5( '203.0.113.9' ), 'mcp: an invalid IPv6 string and an IPv4 address key on the raw address' );
 $ok( Perdita_MCP::rate_limit_key( 'x_', '::ffff:203.0.113.9' ) === Perdita_MCP::rate_limit_key( 'x_', '203.0.113.9' ) && Perdita_MCP::rate_limit_key( 'x_', '::ffff:203.0.113.9' ) !== Perdita_MCP::rate_limit_key( 'x_', '::ffff:198.51.100.7' ), 'mcp: an IPv4-mapped IPv6 address keys on its own IPv4 address, not one shared bucket' );
 
-// Module toggles that change sign-in or outside access need manage_options.
-$mh_editor = wp_insert_user( array( 'user_login' => 'perdita_smoke_mh_editor_' . wp_rand(), 'user_pass' => wp_generate_password(), 'role' => 'editor' ) );
-( new WP_User( $mh_editor ) )->add_cap( 'edit_theme_options' );
-wp_set_current_user( $mh_editor );
-$ok( false === Perdita_Core_Admin::can_toggle( 'mcp' ) && false === Perdita_Core_Admin::can_toggle( 'security' ) && true === Perdita_Core_Admin::can_toggle( 'breadcrumbs' ), 'modules: an Editor with edit_theme_options cannot switch MCP or Security, only ordinary modules' );
-wp_set_current_user( 1 );
-$ok( true === Perdita_Core_Admin::can_toggle( 'mcp' ), 'modules: an administrator can switch every module' );
-wp_set_current_user( $mh_orig_user );
-wp_delete_user( $mh_editor );

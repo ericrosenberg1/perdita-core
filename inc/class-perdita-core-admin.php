@@ -107,25 +107,14 @@ class Perdita_Core_Admin {
 			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>" />
 			<?php wp_nonce_field( self::ACTION ); ?>
 			<?php $this->render_module_toggles(); ?>
-			<?php submit_button( __( 'Save modules', 'perdita-core' ) ); ?>
+			<?php if ( current_user_can( 'manage_options' ) ) : ?>
+				<?php submit_button( __( 'Save modules', 'perdita-core' ) ); ?>
+			<?php else : ?>
+				<p class="description"><?php esc_html_e( 'Ask an administrator to turn modules on or off.', 'perdita-core' ); ?></p>
+			<?php endif; ?>
 		</form>
 		</div>
 		<?php
-	}
-
-	/**
-	 * Modules whose toggle needs manage_options: they change who can sign
-	 * in, what an outside client can do, or what is written to disk, and
-	 * many sites give Editors edit_theme_options, which opens this screen.
-	 *
-	 * @param string $id Module id.
-	 * @return bool
-	 */
-	public static function can_toggle( $id ) {
-		$restricted = array( 'security', 'backups', 'mcp', 'smtp' );
-		// An add-on's module that extends one of these carries the same id
-		// with a suffix, such as security-extra.
-		return ! in_array( strtok( (string) $id, '-' ), $restricted, true ) || current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -152,6 +141,10 @@ class Perdita_Core_Admin {
 			$by_group[ $group ][ $id ] = $module;
 		}
 
+		// Module switches change what runs on the whole site, so only an
+		// administrator can use them.
+		$locked = current_user_can( 'manage_options' ) ? '' : ' disabled="disabled"';
+
 		foreach ( $group_order as $group => $group_label ) {
 			if ( empty( $by_group[ $group ] ) ) {
 				continue;
@@ -161,7 +154,7 @@ class Perdita_Core_Admin {
 				printf(
 					'<p style="margin:2px 0;"><label><input type="checkbox" name="module_%1$s" value="1" %2$s /> <strong>%3$s</strong>%4$s</label></p>',
 					esc_attr( $id ),
-					checked( $this->core->modules->is_enabled( $id ), true, false ) . ( self::can_toggle( $id ) ? '' : ' disabled="disabled"' ),
+					checked( $this->core->modules->is_enabled( $id ), true, false ) . $locked,
 					esc_html( $module['label'] ),
 					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : ''
 				);
@@ -187,20 +180,13 @@ class Perdita_Core_Admin {
 	 * so a freshly enabled module is ready to use on the next page load.
 	 */
 	public function save_modules() {
-		if ( ! current_user_can( 'edit_theme_options' ) || ! check_admin_referer( self::ACTION ) ) {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( self::ACTION ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 
-		// The modules that change who can sign in, what an outside client
-		// can do, or what is written to disk need manage_options. Many sites
-		// give Editors edit_theme_options, which opens this screen.
 		$modules = $this->core->modules;
 		foreach ( array_keys( $modules->all() ) as $id ) {
-			if ( ! self::can_toggle( $id ) ) {
-				continue; // Left as it is.
-			}
 			$was = $modules->is_enabled( $id );
-			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_admin_referer() above.
 			$now = ! empty( $_POST[ 'module_' . $id ] );
 			$modules->set_module_state( $id, $now );
 			if ( $now && ! $was ) {
