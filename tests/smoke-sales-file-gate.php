@@ -72,7 +72,6 @@ $sfg_private = array(
 	Perdita_Backups::DIR_NAME,
 	Perdita_Switch_Backups::DIR,
 	basename( untrailingslashit( Perdita_Caching::cache_dir() ) ),
-	'perdita-forms-pro-uploads', // Perdita Pro's form uploads (Perdita_Forms_Pro_Uploads::DIR_NAME).
 );
 $sfg_listed = method_exists( 'Perdita_Sales', 'private_upload_dirs' ) ? array_map( 'wp_normalize_path', Perdita_Sales::private_upload_dirs() ) : array();
 $sfg_consts = defined( 'Perdita_Sales::PRIVATE_UPLOAD_DIRS' ) ? Perdita_Sales::PRIVATE_UPLOAD_DIRS : array();
@@ -84,8 +83,8 @@ foreach ( $sfg_private as $sfg_dir ) {
 // Perdita_Sales keeps a fallback name beside each constant, for a request
 // where that module's class isn't loaded. A rename has to change both.
 foreach ( $sfg_consts as $sfg_const => $sfg_fallback ) {
-	if ( '' === $sfg_const || ( 0 === strpos( $sfg_const, 'Perdita_Forms_Pro_' ) && ! defined( $sfg_const ) ) ) {
-		continue; // Perdita Pro isn't loaded in this suite.
+	if ( '' === $sfg_const ) {
+		continue;
 	}
 	$ok( defined( $sfg_const ) && constant( $sfg_const ) === $sfg_fallback, 'sales file gate: the fallback name for ' . $sfg_const . ' matches the constant' );
 }
@@ -115,7 +114,7 @@ $ok( '' !== $sfg_path( 'perdita-smoke-owner-private/payroll.pdf' ), 'sales file 
 
 // A private folder at any depth below uploads. On a network's main site,
 // uploads/sites/<id>/ holds each sub-site's uploads, backups included.
-foreach ( array( 'perdita-smoke-nest/sites/2/' . Perdita_Backups::DIR_NAME . '/x.zip', 'perdita-smoke-nest/some/deep/perdita-cache/page.html', 'perdita-smoke-nest/sites/3/' . Perdita_Switch_Backups::DIR . '/htaccess.bak', 'perdita-smoke-nest/sites/4/perdita-forms-pro-uploads/cv.pdf', 'perdita-smoke-nest/sites/2/' . strtoupper( Perdita_Backups::DIR_NAME ) . '/y.zip' ) as $sfg_rel ) {
+foreach ( array( 'perdita-smoke-nest/sites/2/' . Perdita_Backups::DIR_NAME . '/x.zip', 'perdita-smoke-nest/some/deep/perdita-cache/page.html', 'perdita-smoke-nest/sites/3/' . Perdita_Switch_Backups::DIR . '/htaccess.bak', 'perdita-smoke-nest/sites/2/' . strtoupper( Perdita_Backups::DIR_NAME ) . '/y.zip' ) as $sfg_rel ) {
 	$sfg_write( $sfg_rel );
 	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses ' . $sfg_rel . ', a private folder below the top of uploads' );
 }

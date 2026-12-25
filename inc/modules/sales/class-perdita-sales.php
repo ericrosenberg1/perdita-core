@@ -402,7 +402,7 @@ class Perdita_Sales {
 	}
 
 	/**
-	 * Folders under uploads where Perdita and its add-on keep private files,
+	 * Folders under uploads where Perdita keeps private files,
 	 * keyed by the constant that names each one. The value is the folder name
 	 * to use when that module's class isn't loaded on this request (Switch
 	 * loads only in wp-admin, cron, and WP-CLI, and a module can be off while
@@ -416,15 +416,15 @@ class Perdita_Sales {
 	 * - perdita-core: the firewall's config, trust tokens, and log.
 	 * - perdita-cache: cached pages, a signed-in visitor's copies included,
 	 *   and the cache debug log.
-	 * - perdita-forms-pro-uploads: files visitors sent through the
-	 *   add-on's forms.
+	 *
+	 * An add-on names its own folders through the
+	 * perdita_sales_private_upload_dirs filter.
 	 */
 	const PRIVATE_UPLOAD_DIRS = array(
-		'Perdita_Backups::DIR_NAME'           => 'perdita-backups',
-		'Perdita_Switch_Backups::DIR'         => 'perdita-switch-backups',
-		'Perdita_Firewall_Config::FOLDER'     => 'perdita-core',
-		''                                    => 'perdita-cache',
-		'Perdita_Forms_Pro_Uploads::DIR_NAME' => 'perdita-forms-pro-uploads',
+		'Perdita_Backups::DIR_NAME'       => 'perdita-backups',
+		'Perdita_Switch_Backups::DIR'     => 'perdita-switch-backups',
+		'Perdita_Firewall_Config::FOLDER' => 'perdita-core',
+		''                                => 'perdita-cache',
 	);
 
 	/**
@@ -465,7 +465,9 @@ class Perdita_Sales {
 
 		/**
 		 * Filter the folders a product's file may never come from. Add a folder
-		 * where your site keeps private files under uploads.
+		 * where your site, or an add-on, keeps private files under uploads.
+		 * Register the callback whenever the add-on is active, so its old
+		 * files stay protected while its module is off.
 		 *
 		 * @param string[] $dirs Absolute paths, or folder names relative to the uploads folder.
 		 */
