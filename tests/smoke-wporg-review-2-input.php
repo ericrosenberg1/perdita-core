@@ -28,55 +28,6 @@ $r2i_m     = static function ( $method ) {
 };
 $r2i_cache = ( new ReflectionClass( 'Perdita_Caching' ) )->newInstanceWithoutConstructor();
 
-/* Drop-in sync on admin_init needs the capability ----------------------- */
-$r2i_reads = 0;
-$r2i_count = static function ( $pre ) use ( &$r2i_reads ) {
-	++$r2i_reads;
-	return $pre;
-};
-$r2i_src   = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/caching/class-perdita-caching.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file.
-$ok( false !== strpos( $r2i_src, "add_action( 'admin_init', array( __CLASS__, 'sync_dropin_for_admin' ) );" ) && false === strpos( $r2i_src, "add_action( 'admin_init', array( __CLASS__, 'sync_dropin' ) );" ), 'review 2 input: admin_init reaches sync_dropin() only through the capability gate' );
-$r2i_state = Perdita_Caching::dropin_state();
-$r2i_flag  = Perdita_Caching::cache_dir() . 'early-serve.on';
-if ( in_array( $r2i_state, array( 'ours', 'stale' ), true ) || is_file( $r2i_flag ) ) {
-	// sync_dropin() would change this site's drop-in, so the call checks wait for a clean rig.
-	$ok( true, 'review 2 input: drop-in gate call checks skipped, this site runs Perdita\'s drop-in' );
-} else {
-	add_filter( 'pre_option_' . Perdita_Caching::OPTION, $r2i_count );
-	wp_set_current_user( 0 );
-	Perdita_Caching::sync_dropin_for_admin();
-	$ok( 0 === $r2i_reads, 'review 2 input: a visitor with no login never runs sync_dropin() from admin_init' );
-	$r2i_sub = wp_insert_user(
-		array(
-			'user_login' => 'r2i_sub_' . wp_generate_password( 6, false, false ),
-			'user_pass'  => wp_generate_password( 20 ),
-			'role'       => 'subscriber',
-		)
-	);
-	if ( ! is_wp_error( $r2i_sub ) ) {
-		wp_set_current_user( $r2i_sub );
-		Perdita_Caching::sync_dropin_for_admin();
-		$ok( 0 === $r2i_reads, 'review 2 input: a subscriber\'s admin page never runs sync_dropin()' );
-	}
-	$r2i_admins = get_users(
-		array(
-			'role'   => 'administrator',
-			'number' => 1,
-			'fields' => 'ID',
-		)
-	);
-	if ( $r2i_admins ) {
-		wp_set_current_user( (int) $r2i_admins[0] );
-		Perdita_Caching::sync_dropin_for_admin();
-		$ok( $r2i_reads > 0 && $r2i_state === Perdita_Caching::dropin_state(), 'review 2 input: an administrator\'s admin page still runs sync_dropin()' );
-	}
-	remove_filter( 'pre_option_' . Perdita_Caching::OPTION, $r2i_count );
-	if ( ! is_wp_error( $r2i_sub ) ) {
-		require_once ABSPATH . 'wp-admin/includes/user.php';
-		wp_delete_user( $r2i_sub );
-	}
-}
-
 /* Query args are validated, never rewritten, before the cache keys on them */
 $r2i_lang = static function ( $args ) {
 	$args[] = 'lang';

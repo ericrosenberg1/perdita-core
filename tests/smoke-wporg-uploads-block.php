@@ -80,10 +80,13 @@ $GLOBALS['is_apache'] = true;
 
 /* ---------- module off, and a file Perdita can't change ---------- */
 
-require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php';
 Perdita_Security::sync_uploads_block( true );
-Perdita_Firewall_Config::teardown_security();
-$ok( null === $__ub_read(), 'uploads block: the teardown that module off and deactivation call removes the block' );
+$__ub_down = new ReflectionMethod( 'Perdita_Core', 'shut_down_module' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$__ub_down->setAccessible( true );
+}
+$__ub_down->invoke( $__ub_down->isStatic() ? null : perdita_core(), 'security' );
+$ok( null === $__ub_read(), 'uploads block: the shutdown that module off and deactivation call removes the block' );
 
 file_put_contents( $__ub_ht, "A rule\n" );
 Perdita_Security::sync_uploads_block( true );

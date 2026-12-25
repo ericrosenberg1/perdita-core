@@ -744,7 +744,7 @@ $psn_lock_keys = function ( $ip ) {
 /* ---------- defaults and keys ---------- */
 $psn_d = Perdita_Security::defaults();
 $ok( false === $psn_d['login_generic_errors'] && false === $psn_d['login_long_lockout'] && false === $psn_d['login_turnstile'] && false === $psn_d['hide_wp_version'] && false === $psn_d['block_uploads_php'] && false === $psn_d['disable_app_passwords'] && false === $psn_d['hsts'] && false === $psn_d['hsts_subdomains'] && false === $psn_d['core_check'] && false === $psn_d['firewall'], 'security suite: every new protection defaults off' );
-$ok( 'off' === $psn_d['restrict_rest'] && 4 === $psn_d['login_long_after'] && 24 === $psn_d['login_long_hours'] && 31536000 === $psn_d['hsts_max_age'] && 'monitor' === $psn_d['firewall_mode'] && 'plugin' === $psn_d['firewall_load'] && 'edit_posts' === $psn_d['fw_trust_roles'], 'security suite: the spec defaults (restrict_rest off, 4 lockouts, 24 hours, HSTS 31536000, firewall monitor and plugin)' );
+$ok( 'off' === $psn_d['restrict_rest'] && 4 === $psn_d['login_long_after'] && 24 === $psn_d['login_long_hours'] && 31536000 === $psn_d['hsts_max_age'] && 'monitor' === $psn_d['firewall_mode'] && 'edit_posts' === $psn_d['fw_trust_roles'], 'security suite: the spec defaults (restrict_rest off, 4 lockouts, 24 hours, HSTS 31536000, firewall monitor)' );
 $psn_own = Perdita_Security::own_keys();
 $ok( in_array( 'hsts', $psn_own, true ) && ! in_array( 'firewall', $psn_own, true ) && ! in_array( 'fw_rules', $psn_own, true ) && ! in_array( 'firewall_mode', $psn_own, true ), 'security suite: own_keys() leaves the firewall keys to the firewall screen' );
 
@@ -1566,7 +1566,7 @@ $psn_on = array();
 foreach ( $psn_rows as $psn_row ) { if ( $psn_row['on'] ) { $psn_on[] = $psn_row['label']; } }
 $ok( array() === array_diff( $psn_on, array( 'File editor off' ) ) && ( ! in_array( 'File editor off', $psn_on, true ) || ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) ), 'screen: on a fresh site every row reads Off, except the file editor when wp-config already turns it off' );
 $psn_labels = wp_list_pluck( $psn_rows, 'label' );
-$ok( class_exists( 'Perdita_Firewall_Config' ) === in_array( 'Firewall', $psn_labels, true ), 'screen: the firewall row appears exactly when Perdita_Firewall_Config exists' );
+$ok( class_exists( 'Perdita_Core_Firewall' ) && in_array( 'Firewall', $psn_labels, true ), 'screen: the status list has a firewall row' );
 $psn_ts = null;
 foreach ( $psn_rows as $psn_row ) { if ( 'Turnstile on login forms' === $psn_row['label'] ) { $psn_ts = $psn_row; } }
 $ok( $psn_ts && ! $psn_ts['on'] && false !== strpos( $psn_ts['note'], 'Turnstile keys' ), 'screen: the Turnstile row says the keys are missing' );

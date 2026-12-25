@@ -6,12 +6,11 @@
  * address, REMOTE_ADDR is the proxy for every visitor, so five failed logins
  * from anyone locked everyone out. These cover the shared address warning,
  * the Trust my proxy setting (right-most untrusted X-Forwarded-For entry,
- * never the left-most), the firewall's early path reading the same choice
- * from its compiled config, and the Add my address handler.
+ * never the left-most), the firewall reading the same choice, and the Add my
+ * address handler.
  *
- * Loaded by tests/smoke.php's fragment loop. The firewall compiles into a
- * temp folder through the perdita_firewall_* path filters, and every option
- * and $_SERVER key goes back at the end.
+ * Loaded by tests/smoke.php's fragment loop. Every option and $_SERVER key
+ * goes back at the end.
  *
  * @package Perdita_Core
  */
@@ -23,9 +22,7 @@ echo "\n--- visitor addresses behind a proxy (tests/smoke-client-ip-proxy.php) -
 require_once ABSPATH . 'wp-admin/includes/template.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php';
 require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security-admin.php';
-require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php';
-require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-config.php';
-require_once PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall-loader.php';
+require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-firewall-rules.php';
 if ( is_file( PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security-firewall-admin.php' ) ) {
 	require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security-firewall-admin.php';
 }
@@ -34,7 +31,7 @@ $cip_has_new = method_exists( 'Perdita_Client_IP', 'forwarded_for' ) && method_e
 
 /* ---------- save state ---------- */
 
-$cip_opts = array( 'perdita_security_settings', Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION );
+$cip_opts = array( 'perdita_security_settings' );
 $cip_orig = array();
 foreach ( $cip_opts as $cip_name ) {
 	$cip_orig[ $cip_name ] = get_option( $cip_name, '__cip_absent__' );
@@ -45,43 +42,9 @@ foreach ( $cip_server_keys as $cip_k ) {
 	$cip_server_orig[ $cip_k ] = array_key_exists( $cip_k, $_SERVER ) ? $_SERVER[ $cip_k ] : '__cip_absent__';
 }
 $cip_user_orig  = get_current_user_id();
-$cip_live_cfg   = is_file( WP_CONTENT_DIR . '/perdita-firewall/config.php' ) ? md5_file( WP_CONTENT_DIR . '/perdita-firewall/config.php' ) : '';
-$cip_live_mu    = is_file( WP_CONTENT_DIR . '/mu-plugins/0-perdita-firewall.php' );
 $cip_uploads    = wp_get_upload_dir();
 $cip_uploads_ht = trailingslashit( $cip_uploads['basedir'] ) . '.htaccess';
 $cip_ht_orig    = is_file( $cip_uploads_ht ) ? (string) file_get_contents( $cip_uploads_ht ) : null;
-
-$cip_tmp = trailingslashit( get_temp_dir() ) . 'cip-smoke-' . wp_generate_password( 8, false ) . '/';
-wp_mkdir_p( $cip_tmp . 'root' );
-wp_mkdir_p( $cip_tmp . 'mu' );
-wp_mkdir_p( $cip_tmp . 'docroot' );
-$cip_filters = array(
-	'perdita_firewall_base_dir'       => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'uploads/perdita-core/';
-	},
-	'perdita_firewall_sapi'           => function () {
-		// A web request. The command line leaves a site's first compile to one.
-		return 'cli-server';
-	},
-	'perdita_firewall_old_dir'        => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'content/perdita-firewall/';
-	},
-	'perdita_firewall_old_bootstrap_path' => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'content/perdita-firewall-bootstrap.php';
-	},
-	'perdita_firewall_mu_dir'         => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'mu';
-	},
-	'perdita_firewall_user_ini_path'  => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'root/.user.ini';
-	},
-	'perdita_firewall_htaccess_path'  => function () use ( $cip_tmp ) {
-		return $cip_tmp . 'root/.htaccess';
-	},
-);
-foreach ( $cip_filters as $cip_hook => $cip_cb ) {
-	add_filter( $cip_hook, $cip_cb );
-}
 
 // Set the request: REMOTE_ADDR plus the headers named, every other proxy
 // header gone.
@@ -368,142 +331,31 @@ $cip_unhook( $cip_main );
 /* ---------- the firewall reads the same choice ---------- */
 
 $cip_fw_settings = array_merge(
-	Perdita_Firewall_Config::defaults(),
+	Perdita_Core_Firewall::defaults(),
 	Perdita_Security::defaults(),
 	array(
 		'firewall'      => true,
-		'firewall_mode' => 'monitor',
+		'firewall_mode' => 'block',
 		'trust_proxy'   => true,
 		'ip_allowlist'  => array( '192.0.2.7' ),
 	)
 );
-$cip_cfg_on  = Perdita_Firewall_Config::build( $cip_fw_settings, true );
-$cip_cfg_off = Perdita_Firewall_Config::build( array_merge( $cip_fw_settings, array( 'trust_proxy' => false ) ), true );
-$ok( isset( $cip_cfg_on['trust_proxy'], $cip_cfg_off['trust_proxy'] ) && true === $cip_cfg_on['trust_proxy'] && ! empty( $cip_cfg_on['proxy_ranges']['v4'] ) && ! empty( $cip_cfg_on['proxy_ranges']['v6'] ) && false === $cip_cfg_off['trust_proxy'], 'firewall: the compiled config carries trust_proxy and the parsed proxy ranges' );
-$cip_matrix = array(
-	array( '127.0.0.1', '203.0.113.9', array() ),
-	array( '127.0.0.1', '6.6.6.6, 203.0.113.9', array() ),
-	array( '127.0.0.1', '6.6.6.6, 203.0.113.9, 10.0.0.2, 127.0.0.1', array() ),
-	array( '127.0.0.1', '10.0.0.1, 192.168.1.1', array() ),
-	array( '198.51.100.20', '6.6.6.6', array() ),
-	array( '127.0.0.1', '203.0.113.9, junk', array() ),
-	array( '127.0.0.1', '203.0.113.9:4431', array() ),
-	array( '::1', '[2001:db8::7]:443', array() ),
-	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
-	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
-	array( '127.0.0.1', '', array() ),
-	array( '127.0.0.1', "\xff, 203.0.113.9", array() ),
-	array( '10.0.0.5', "\xff, 203.0.113.9", array() ),
-	array( '127.0.0.1', "6.6.6.6, \xc3\x28, 203.0.113.9", array() ),
-	array( '127.0.0.1', "203.0.113.9, \xff", array() ),
-	array( '127.0.0.1', "203.0.113.9\xff", array() ),
-	array( '127.0.0.1', "\xff, 173.245.48.5", array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77' ) ),
-	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => "198.51.100.77\xff" ) ),
-	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => "\xff198.51.100.77" ) ),
-	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77%20' ) ),
-	array( '173.245.48.5', '6.6.6.6', array( 'HTTP_CF_CONNECTING_IP' => '<b>198.51.100.77</b>' ) ),
-	array( '127.0.0.1', '1.2.3.4, 173.245.48.5', array( 'HTTP_CF_CONNECTING_IP' => '198.51.100.77%20' ) ),
-);
-$cip_drift = array();
-foreach ( $cip_matrix as $cip_case ) {
-	list( $cip_remote, $cip_xff, $cip_more ) = $cip_case;
-	$cip_srv = array_merge( array( 'REMOTE_ADDR' => $cip_remote ), '' === $cip_xff ? array() : array( 'HTTP_X_FORWARDED_FOR' => $cip_xff ), $cip_more );
-	foreach ( array( true, false ) as $cip_on ) {
-		$cip_trust( $cip_on );
-		$cip_req( $cip_remote, array_diff_key( $cip_srv, array( 'REMOTE_ADDR' => 1 ) ) );
-		$cip_want = Perdita_Client_IP::get();
-		$cip_got  = Perdita_Firewall::client_ip( $cip_on ? $cip_cfg_on : $cip_cfg_off, $cip_srv );
-		if ( $cip_want !== $cip_got ) {
-			$cip_drift[] = $cip_remote . ' [' . $cip_xff . '] trust ' . ( $cip_on ? 'on' : 'off' ) . ': WordPress ' . $cip_want . ', firewall ' . $cip_got;
-		}
-	}
-}
-$ok( array() === $cip_drift, 'firewall: Perdita_Firewall::client_ip() picks the same address as Perdita_Client_IP::get() on every case, trust on and off' . ( $cip_drift ? ' (' . implode( '; ', $cip_drift ) . ')' : '' ) );
-$cip_srv = array( 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_FOR' => '6.6.6.6, 203.0.113.9' );
-$ok( '203.0.113.9' === Perdita_Firewall::client_ip( $cip_cfg_on, $cip_srv ) && '127.0.0.1' === Perdita_Firewall::client_ip( $cip_cfg_off, $cip_srv ), 'firewall: trust on reads the right-most untrusted entry, trust off keeps REMOTE_ADDR' );
-$cip_v = Perdita_Firewall::run( $cip_cfg_on, array( 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_FOR' => '192.0.2.7, 203.0.113.9', 'REQUEST_URI' => '/', 'REQUEST_METHOD' => 'GET' ), array(), array(), array(), array(), null );
-$ok( '203.0.113.9' === $cip_v['ip'] && 'allowlist' !== $cip_v['reason'], 'firewall: an allowlisted address forged on the left end gets no allowlist pass' );
-
-// The config file on disk, then the engine before WordPress in a child
-// PHP web server.
-$cip_module_on = function ( $value ) {
-	$value                        = is_array( $value ) ? $value : array();
-	$value['modules']['security'] = true;
-	return $value;
+$cip_verdict = function ( $xff ) use ( $cip_fw_settings, $cip_req ) {
+	$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => $xff ) );
+	return Perdita_Firewall_Rules::run( Perdita_Core_Firewall::config( $cip_fw_settings ), array_merge( Perdita_Core_Firewall::request(), array( 'uri' => '/', 'ua' => 'Mozilla/5.0', 'body' => null ) ) );
 };
-add_filter( 'option_perdita_core', $cip_module_on );
-update_option( 'perdita_security_settings', array_merge( Perdita_Security::defaults(), $cip_fw_settings, array( 'firewall_load' => 'plugin' ) ) );
-Perdita_Firewall_Config::compile();
-$cip_cfg_path = Perdita_Firewall_Config::config_path();
-$cip_disk     = Perdita_Firewall::read_config( $cip_cfg_path );
-$ok( is_array( $cip_disk ) && isset( $cip_disk['trust_proxy'] ) && true === $cip_disk['trust_proxy'] && '203.0.113.9' === Perdita_Firewall::client_ip( $cip_disk, $cip_srv ), 'firewall: config.php on disk carries Trust my proxy, and the engine reads the same address from it' );
-$cip_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
-if ( '' !== $cip_php && function_exists( 'proc_open' ) && is_file( $cip_cfg_path ) ) {
-	$cip_wpc = $cip_tmp . 'wp-config.php';
-	file_put_contents( $cip_wpc, "<?php\ndefine( 'DB_NAME', 'x' );\n" );
-	// The plugin loader keeps no bootstrap, so the test writes its own
-	// after every compile, pointed at a stand-in wp-config.php.
-	$cip_write_boot = function () use ( $cip_wpc ) {
-		$boot = str_replace( var_export( ABSPATH . 'wp-config.php', true ), var_export( $cip_wpc, true ), Perdita_Firewall_Config::bootstrap_source() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- matches the literal.
-		$boot = preg_replace( '/, -?\d+ \);\s*$/', ', 1 );' . "\n", $boot );
-		wp_mkdir_p( dirname( Perdita_Firewall_Config::bootstrap_path() ) );
-		file_put_contents( Perdita_Firewall_Config::bootstrap_path(), $boot );
-	};
-	$cip_write_boot();
-	file_put_contents( $cip_tmp . 'docroot/page.php', "<?php \$v = class_exists( 'Perdita_Firewall' ) ? Perdita_Firewall::last_verdict() : null; echo 'remote=', \$_SERVER['REMOTE_ADDR'], ' ip=', is_array( \$v ) ? \$v['ip'] : 'none', ' reason=', is_array( \$v ) ? \$v['reason'] : 'none';\n" );
-	$cip_sock = stream_socket_server( 'tcp://127.0.0.1:0' );
-	$cip_port = $cip_sock ? (int) substr( strrchr( stream_socket_get_name( $cip_sock, false ), ':' ), 1 ) : 0;
-	if ( $cip_sock ) {
-		fclose( $cip_sock );
-	}
-	$cip_proc = $cip_port ? proc_open( array( $cip_php, '-n', '-d', 'auto_prepend_file=' . Perdita_Firewall_Config::bootstrap_path(), '-S', '127.0.0.1:' . $cip_port, '-t', $cip_tmp . 'docroot' ), array( 0 => array( 'file', '/dev/null', 'r' ), 1 => array( 'file', $cip_tmp . 'server.log', 'a' ), 2 => array( 'file', $cip_tmp . 'server.log', 'a' ) ), $cip_pipes ) : false;
-	$cip_up   = false;
-	for ( $cip_i = 0; $cip_proc && $cip_i < 50 && ! $cip_up; $cip_i++ ) {
-		$cip_fp = @fsockopen( '127.0.0.1', $cip_port, $cip_errno, $cip_errstr, 0.2 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- polling a local test server.
-		if ( $cip_fp ) {
-			fclose( $cip_fp );
-			$cip_up = true;
-		} else {
-			usleep( 100000 );
-		}
-	}
-	$cip_get = function ( $xff ) use ( $cip_port ) {
-		$ctx = stream_context_create(
-			array(
-				'http' => array(
-					'header'        => '' === $xff ? '' : 'X-Forwarded-For: ' . $xff . "\r\n",
-					'timeout'       => 5,
-					'ignore_errors' => true,
-				),
-			)
-		);
-		return trim( (string) @file_get_contents( 'http://127.0.0.1:' . $cip_port . '/page.php', false, $ctx ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local test server.
-	};
-	if ( $cip_up ) {
-		$cip_out = $cip_get( '6.6.6.6, 203.0.113.9' );
-		$ok( 'remote=127.0.0.1 ip=203.0.113.9 reason=' === substr( $cip_out, 0, 39 ), 'firewall early path: before WordPress, the engine takes the right-most untrusted entry, not the forged left one (got ' . $cip_out . ')' );
-		$cip_out = $cip_get( '10.0.0.1, 192.168.1.1' );
-		$ok( 0 === strpos( $cip_out, 'remote=127.0.0.1 ip=127.0.0.1 ' ), 'firewall early path: only private entries keep REMOTE_ADDR (got ' . $cip_out . ')' );
-		$cip_out = $cip_get( '203.0.113.9, 192.0.2.7' );
-		$ok( false !== strpos( $cip_out, 'ip=192.0.2.7 reason=allowlist' ), 'firewall early path: the allowlist matches the address the proxy reported (got ' . $cip_out . ')' );
-		$cip_out = $cip_get( '192.0.2.7, 203.0.113.9' );
-		$ok( false !== strpos( $cip_out, 'ip=203.0.113.9 ' ) && false === strpos( $cip_out, 'reason=allowlist' ), 'firewall early path: an allowlisted address forged on the left gets no pass (got ' . $cip_out . ')' );
-		update_option( 'perdita_security_settings', array_merge( Perdita_Security::defaults(), $cip_fw_settings, array( 'firewall_load' => 'plugin', 'trust_proxy' => false ) ) );
-		Perdita_Firewall_Config::compile();
-		$cip_write_boot();
-		$cip_out = $cip_get( '6.6.6.6, 203.0.113.9' );
-		$ok( 0 === strpos( $cip_out, 'remote=127.0.0.1 ip=127.0.0.1 ' ), 'firewall early path: with Trust my proxy off, the engine keeps REMOTE_ADDR (got ' . $cip_out . ')' );
-	} else {
-		echo 'SKIP  firewall early path child server (php -S did not start: ' . esc_html( substr( (string) @file_get_contents( $cip_tmp . 'server.log' ), 0, 200 ) ) . ")\n"; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- test log.
-	}
-	if ( $cip_proc ) {
-		proc_terminate( $cip_proc );
-		proc_close( $cip_proc );
-	}
-} else {
-	echo "SKIP  firewall early path child server (no CLI PHP binary or proc_open)\n";
-}
-remove_filter( 'option_perdita_core', $cip_module_on );
+$cip_trust( true );
+$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => '6.6.6.6, 203.0.113.9' ) );
+$ok( '203.0.113.9' === Perdita_Core_Firewall::request()['ip'], 'firewall: trust on reads the right-most untrusted entry, not the forged left one' );
+$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => '10.0.0.1, 192.168.1.1' ) );
+$ok( '127.0.0.1' === Perdita_Core_Firewall::request()['ip'], 'firewall: only private entries keep REMOTE_ADDR' );
+$cip_v = $cip_verdict( '203.0.113.9, 192.0.2.7' );
+$ok( 'allowlist' === $cip_v['reason'], 'firewall: the allowlist matches the address the proxy reported' );
+$cip_v = $cip_verdict( '192.0.2.7, 203.0.113.9' );
+$ok( 'allowlist' !== $cip_v['reason'], 'firewall: an allowlisted address forged on the left end gets no allowlist pass' );
+$cip_trust( false );
+$cip_req( '127.0.0.1', array( 'HTTP_X_FORWARDED_FOR' => '6.6.6.6, 203.0.113.9' ) );
+$ok( '127.0.0.1' === Perdita_Core_Firewall::request()['ip'], 'firewall: trust off keeps REMOTE_ADDR' );
 
 /* ---------- restore ---------- */
 
@@ -514,18 +366,6 @@ foreach ( $cip_opts as $cip_name ) {
 		update_option( $cip_name, $cip_orig[ $cip_name ] );
 	}
 }
-// The settings restore recompiles, which may write the key and the state
-// again, so those two go back once more.
-foreach ( array( Perdita_Firewall_Config::KEY_OPTION, Perdita_Firewall_Config::STATE_OPTION, Perdita_Firewall_Config::STORE_OPTION ) as $cip_name ) {
-	if ( '__cip_absent__' === $cip_orig[ $cip_name ] ) {
-		delete_option( $cip_name );
-	} else {
-		update_option( $cip_name, $cip_orig[ $cip_name ] );
-	}
-}
-foreach ( $cip_filters as $cip_hook => $cip_cb ) {
-	remove_filter( $cip_hook, $cip_cb );
-}
 foreach ( $cip_server_orig as $cip_k => $cip_v ) {
 	if ( '__cip_absent__' === $cip_v ) {
 		unset( $_SERVER[ $cip_k ] );
@@ -534,16 +374,7 @@ foreach ( $cip_server_orig as $cip_k => $cip_v ) {
 	}
 }
 wp_set_current_user( $cip_user_orig );
-$cip_rm = function ( $dir ) use ( &$cip_rm ) {
-	foreach ( (array) glob( rtrim( $dir, '/' ) . '/{,.}[!.,!..]*', GLOB_BRACE ) as $cip_f ) {
-		is_dir( $cip_f ) ? $cip_rm( $cip_f ) : unlink( $cip_f );
-	}
-	@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- test cleanup.
-};
-$cip_rm( $cip_tmp );
-$ok( ! is_dir( $cip_tmp ), 'proxy: the test removes its temp folder' );
 foreach ( $cip_opts as $cip_name ) {
 	$ok( get_option( $cip_name, '__cip_absent__' ) === $cip_orig[ $cip_name ], 'proxy: option ' . $cip_name . ' is back to its stored value' );
 }
-$ok( ( is_file( WP_CONTENT_DIR . '/perdita-firewall/config.php' ) ? md5_file( WP_CONTENT_DIR . '/perdita-firewall/config.php' ) : '' ) === $cip_live_cfg && is_file( WP_CONTENT_DIR . '/mu-plugins/0-perdita-firewall.php' ) === $cip_live_mu, 'proxy: the live firewall config and mu-plugin are as they were' );
 $ok( ( is_file( $cip_uploads_ht ) ? (string) file_get_contents( $cip_uploads_ht ) : null ) === $cip_ht_orig, 'proxy: the uploads .htaccess is back byte for byte' );

@@ -39,7 +39,12 @@ $__r4_run = static function ( $fn ) {
 	}
 	return $out;
 };
-$__r4_admin = (int) wp_insert_user( array( 'user_login' => 'perdita_r4_admin', 'user_pass' => wp_generate_password(), 'user_email' => 'perdita-r4@example.com', 'role' => 'administrator' ) );
+// A name of its own each run: one a stopped run left behind would make this
+// a WP_Error, and (int) of that is user 1.
+$__r4_admin = wp_insert_user( array( 'user_login' => 'perdita_r4_' . strtolower( wp_generate_password( 8, false ) ), 'user_pass' => wp_generate_password(), 'role' => 'administrator' ) );
+if ( is_wp_error( $__r4_admin ) ) {
+	throw new RuntimeException( $__r4_admin->get_error_message() );
+}
 wp_set_current_user( $__r4_admin );
 
 /* ---------- the file editors ---------- */
@@ -92,7 +97,7 @@ $wpdb->delete( $__r4_table, array( 'id' => $__r4_id ) );
 /* ---------- the unlock request form ---------- */
 
 $_GET  = array();
-$_POST = array( 'perdita_unlock_user' => 'perdita_r4_admin' );
+$_POST = array( 'perdita_unlock_user' => get_userdata( $__r4_admin )->user_login );
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_SERVER['REMOTE_ADDR']    = '203.0.113.77';
 $__r4_mails = 0;
@@ -107,17 +112,21 @@ $ok( 0 === $__r4_mails && 0 === strpos( $__r4_out, 'redirect:' ) && false === st
 
 /* ---------- the firewall reads two parts of an upload ---------- */
 
-Perdita_Firewall_Config::load_engine();
-$__r4_files = Perdita_Firewall::file_values(
-	array(
-		'one'  => array( 'name' => 'a.jpg', 'type' => 'image/jpeg', 'tmp_name' => '/tmp/x', 'error' => 0, 'size' => 3 ),
-		'many' => array( 'name' => array( 'x' => array( 'b.php' ) ), 'type' => array( 'x' => array( '' ) ), 'tmp_name' => array( 'x' => array( '/tmp/y' ) ) ),
-		'bad'  => 'text',
-	)
+require_once PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-firewall-rules.php';
+$__r4_files_was = $_FILES;
+$_FILES         = array(
+	'one'  => array( 'name' => 'a.jpg', 'type' => 'image/jpeg', 'tmp_name' => '/tmp/x', 'error' => 0, 'size' => 3 ),
+	'many' => array( 'name' => array( 'x' => array( 'b.php' ) ), 'type' => array( 'x' => array( '' ) ), 'tmp_name' => array( 'x' => array( '/tmp/y' ) ) ),
+	'bad'  => 'text',
 );
-$ok( array( 'one' => array( 'name' => 'a.jpg', 'tmp_name' => '/tmp/x' ), 'many' => array( 'name' => array( 'x' => array( 'b.php' ) ), 'tmp_name' => array( 'x' => array( '/tmp/y' ) ) ) ) === $__r4_files, 'review 4: the engine keeps the name and the temp path of each upload, nested ones included' );
-$__r4_cfg = Perdita_Firewall_Config::build( array_merge( Perdita_Firewall_Config::settings(), array( 'firewall' => true, 'firewall_mode' => 'block', 'fw_exclusions' => array(), 'ip_allowlist' => array() ) ), true );
-$__r4_v   = Perdita_Firewall::run( $__r4_cfg, array( 'REQUEST_URI' => '/x', 'REQUEST_METHOD' => 'POST', 'REMOTE_ADDR' => '203.0.113.77', 'HTTP_USER_AGENT' => 'Mozilla/5.0' ), array(), array(), array(), $__r4_files );
+$__r4_files     = Perdita_Core_Firewall::request()['files'];
+$_FILES         = $__r4_files_was;
+$ok( array( 'one' => array( 'name' => 'a.jpg', 'tmp_name' => '/tmp/x' ), 'many' => array( 'name' => array( 'x' => array( 'b.php' ) ), 'tmp_name' => array( 'x' => array( '/tmp/y' ) ) ) ) === $__r4_files, 'review 4: the firewall keeps the name and the temp path of each upload, nested ones included' );
+$__r4_cfg = Perdita_Core_Firewall::config( array_merge( Perdita_Core_Firewall::settings(), array( 'firewall' => true, 'firewall_mode' => 'block', 'fw_exclusions' => array(), 'ip_allowlist' => array() ) ) );
+$__r4_v   = Perdita_Firewall_Rules::run(
+	$__r4_cfg,
+	array( 'uri' => '/x', 'method' => 'POST', 'type' => '', 'ua' => 'Mozilla/5.0', 'ip' => '203.0.113.77', 'server_ip' => '', 'get' => array(), 'post' => array(), 'cookie' => array(), 'files' => $__r4_files, 'body' => null, 'known' => false )
+);
 $ok( 'block' === $__r4_v['action'] && 'upload-001' === $__r4_v['rule'], 'review 4: a nested PHP upload is still blocked' );
 
 /* ---------- MCP: a page needs publish_pages ---------- */

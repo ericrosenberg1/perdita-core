@@ -110,7 +110,7 @@ $__vd = array( 'theme' => '0.18.0-alpha', 'core' => '0.17.1-alpha', 'pro' => '0.
 $ok( $__vd === Perdita_Core::version_drift( $__vd ), 'lock step: version_drift() returns every piece when any one differs' );
 $ok( array() === Perdita_Core::version_drift( array( 'theme' => '1.0.0', 'core' => '1.0.0', 'pro' => '1.0.0' ) ), 'lock step: matching versions are no drift' );
 $ok( array() === Perdita_Core::version_drift( array( 'core' => '0.18.0-alpha' ) ), 'lock step: a lone piece can never be out of step' );
-$ok( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) === Perdita_Core::version_drift( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) ), 'lock step: an -alpha suffix is a different build, not the same version' );
+$ok( array() === Perdita_Core::version_drift( array( 'theme' => '0.18.0', 'core' => '0.18.0-alpha' ) ), 'lock step: a pre-release label alone is no drift' );
 // A221: a piece the perdita_version_drift_exempt filter names stays out of
 // the comparison. Perdita Pro names itself when its license expired and it
 // fell behind, since such a site takes no Pro updates.
