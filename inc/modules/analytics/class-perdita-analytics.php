@@ -159,18 +159,19 @@ class Perdita_Analytics {
 		return self::MODEL_OPT_IN;
 	}
 
+	// wporg-strip:start
 	/**
-	 * Default wording an earlier version stored for a site that measured
-	 * visitors before asking. An unedited copy reads as the current default.
+	 * The default wording for the opt-out model.
 	 *
 	 * @return array message and decline.
 	 */
-	private static function retired_wording() {
+	private static function opt_out_wording() {
 		return array(
 			'message' => __( 'We use cookies to see how visitors use the site. You can opt out at any time.', 'perdita-core' ),
 			'decline' => __( 'Opt out', 'perdita-core' ),
 		);
 	}
+	// wporg-strip:end
 
 	/**
 	 * The default banner message for a consent model.
@@ -181,7 +182,7 @@ class Perdita_Analytics {
 	public static function default_message( $model ) {
 		// wporg-strip:start
 		if ( self::MODEL_OPT_OUT === $model ) {
-			return self::retired_wording()['message'];
+			return self::opt_out_wording()['message'];
 		}
 		// wporg-strip:end
 		unset( $model );
@@ -197,7 +198,7 @@ class Perdita_Analytics {
 	public static function default_decline_label( $model ) {
 		// wporg-strip:start
 		if ( self::MODEL_OPT_OUT === $model ) {
-			return self::retired_wording()['decline'];
+			return self::opt_out_wording()['decline'];
 		}
 		// wporg-strip:end
 		unset( $model );
@@ -220,20 +221,27 @@ class Perdita_Analytics {
 		if ( isset( $stored['banner_message'] ) && in_array( trim( (string) $stored['banner_message'] ), self::LEGACY_BANNER_MESSAGES, true ) ) {
 			unset( $stored['banner_message'] );
 		}
+		// The banner's words go with its consent model. For a stored model
+		// that reads as another one, the default words replace the stored
+		// ones, so the banner says what it does.
+		if ( isset( $stored['consent_model'] ) && self::consent_model( $stored['consent_model'] ) !== $stored['consent_model'] ) {
+			unset( $stored['banner_message'], $stored['decline_label'] );
+		}
 		$s = array_merge( self::defaults(), $stored );
 
 		$s['consent_model'] = self::consent_model( $s['consent_model'] );
 
+		// wporg-strip:start
 		// The message and decline label default per model. A stored copy of
-		// another model's unedited default follows the current model, so the
-		// banner's words always match what it does.
-		$retired = self::retired_wording();
-		if ( in_array( trim( (string) $s['banner_message'] ), array( self::default_message( self::MODEL_OPT_IN ), $retired['message'] ), true ) ) {
+		// the other model's unedited default follows the current model.
+		$opt_out = self::opt_out_wording();
+		if ( in_array( trim( (string) $s['banner_message'] ), array( self::default_message( self::MODEL_OPT_IN ), $opt_out['message'] ), true ) ) {
 			$s['banner_message'] = self::default_message( $s['consent_model'] );
 		}
-		if ( in_array( trim( (string) $s['decline_label'] ), array( self::default_decline_label( self::MODEL_OPT_IN ), $retired['decline'] ), true ) ) {
+		if ( in_array( trim( (string) $s['decline_label'] ), array( self::default_decline_label( self::MODEL_OPT_IN ), $opt_out['decline'] ), true ) ) {
 			$s['decline_label'] = self::default_decline_label( $s['consent_model'] );
 		}
+		// wporg-strip:end
 		return $s;
 	}
 
