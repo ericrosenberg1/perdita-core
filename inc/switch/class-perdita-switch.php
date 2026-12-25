@@ -448,13 +448,9 @@ class Perdita_Switch {
 				$state = Perdita_Core::state();
 				unset( $state['modules'][ $module ] );
 				Perdita_Core::save_state( $state );
-				if ( 'caching' === $module ) {
-					Perdita_Core::remove_cache_dropin();
-				}
 			}
 		}
 		Perdita_Switch_Target::after_restore( $module );
-		$config_note = 'caching' === $module ? Perdita_Switch_Leftovers::undo_wp_cache( $id ) : '';
 
 		$all = get_option( self::SNAPSHOTS, array() );
 		unset( $all[ $id ] );
@@ -474,7 +470,7 @@ class Perdita_Switch {
 		}
 		$out['ok'] = true;
 		/* translators: %s: plugin name. */
-		$out['message'] = trim( sprintf( __( 'Undid the import from %s. You have Perdita\'s settings back the way they were before the import.', 'perdita-core' ), $source->label() ) . ' ' . $config_note );
+		$out['message'] = sprintf( __( 'Undid the import from %s. You have Perdita\'s settings back the way they were before the import.', 'perdita-core' ), $source->label() );
 		return $out;
 	}
 

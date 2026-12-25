@@ -19,7 +19,6 @@ echo "\n--- Switch to Perdita: Contact Form 7 and the Pro catalog (tests/smoke-s
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-catalog.php';

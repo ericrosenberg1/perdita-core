@@ -1,7 +1,7 @@
 <?php
 /**
  * Perdita Core smoke tests: Switch to Perdita, the registry, the PHP config
- * reader, the page cache sources, leftovers, deactivate and reactivate, the
+ * reader, the page cache sources leftovers, deactivate and reactivate, the
  * screen's handler and notices.
  *
  * Loaded by tests/smoke.php. Every option, file, plugin and cron event this
@@ -18,7 +18,6 @@ echo "\n--- Switch to Perdita: registry, page cache, leftovers and the screen (t
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-source.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-target.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-php-config.php';
-require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-leftovers.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch.php';
 require_once PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-admin.php';
@@ -31,28 +30,22 @@ Perdita_Switch_Target::load( 'caching' );
 
 /* ---------- sandbox: never the live wp-config.php or .htaccess ---------- */
 
-// Every edit this file makes to wp-config.php and .htaccess lands on copies
-// in a temp folder, through the plugin's own path filters, so a failed run
-// can't break the site the suite runs on.
-$pdsw_live_cfg = Perdita_Switch_Leftovers::config_path();
+// Switch only reads. wp-config.php, .htaccess, and advanced-cache.php are
+// hashed here and again at the end. The .htaccess it reads is a copy in a
+// temp folder, through the plugin's own path filter.
+$pdsw_live_cfg = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
 $pdsw_live_ht  = trailingslashit( get_home_path() ) . '.htaccess';
-$pdsw_live_was = array(
-	$pdsw_live_cfg => is_file( $pdsw_live_cfg ) ? md5_file( $pdsw_live_cfg ) : null,
-	$pdsw_live_ht  => is_file( $pdsw_live_ht ) ? md5_file( $pdsw_live_ht ) : null,
-);
-$pdsw_sandbox  = trailingslashit( get_temp_dir() ) . 'pdsw-files-' . wp_generate_password( 10, false );
+$pdsw_live_was = array();
+foreach ( array( $pdsw_live_cfg, $pdsw_live_ht, Perdita_Switch_Leftovers::dropin_path() ) as $pdsw_p ) {
+	$pdsw_live_was[ $pdsw_p ] = is_file( $pdsw_p ) ? md5_file( $pdsw_p ) : null;
+}
+$pdsw_sandbox = trailingslashit( get_temp_dir() ) . 'pdsw-files-' . wp_generate_password( 10, false );
 wp_mkdir_p( $pdsw_sandbox );
-$pdsw_cfg_copy = $pdsw_sandbox . '/wp-config.php';
-$pdsw_ht_copy  = $pdsw_sandbox . '/.htaccess';
-copy( $pdsw_live_cfg, $pdsw_cfg_copy );
+$pdsw_ht_copy = $pdsw_sandbox . '/.htaccess';
 file_put_contents( $pdsw_ht_copy, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-$pdsw_cfg_filter = static function () use ( $pdsw_cfg_copy ) {
-	return $pdsw_cfg_copy;
-};
-$pdsw_ht_filter  = static function () use ( $pdsw_ht_copy ) {
+$pdsw_ht_filter = static function () use ( $pdsw_ht_copy ) {
 	return $pdsw_ht_copy;
 };
-add_filter( 'perdita_switch_wp_config_path', $pdsw_cfg_filter );
 add_filter( 'perdita_switch_htaccess_path', $pdsw_ht_filter );
 register_shutdown_function(
 	static function () use ( $pdsw_sandbox ) {
@@ -108,27 +101,18 @@ $pdsw_files    = array(
 	$pdsw_w3_dir . '/master.php',
 	Perdita_Switch_Leftovers::dropin_path(),
 	$pdsw_ht_copy,
-	$pdsw_cfg_copy,
-	Perdita_Caching::cache_dir() . 'early-serve.on',
 );
 $pdsw_file_was = array();
 foreach ( $pdsw_files as $pdsw_f ) {
 	$pdsw_file_was[ $pdsw_f ] = is_file( $pdsw_f ) ? (string) file_get_contents( $pdsw_f ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 }
 $pdsw_had_w3_dir = is_dir( $pdsw_w3_dir );
-// Backup copies: the folder, and the copies already in it, before the run.
-$pdsw_bk_dir     = Perdita_Switch_Backups::dir();
-$pdsw_bk_had_dir = is_dir( $pdsw_bk_dir );
-$pdsw_bk_before  = wp_list_pluck( Perdita_Switch_Backups::all(), 'name' );
-$pdsw_bks        = static function ( $kind ) {
-	return (array) glob( Perdita_Switch_Backups::dir() . $kind . '-*.bak' );
-};
 $pdsw_stub_dirs  = array();
 $pdsw_users      = array();
 $pdsw_user_was   = get_current_user_id();
 
 $GLOBALS['pdsw_cleanup_done'] = false;
-$pdsw_cleanup                 = static function () use ( $pdsw_saved, $pdsw_missing, $pdsw_file_was, $pdsw_had_w3_dir, $pdsw_w3_dir, &$pdsw_stub_dirs, &$pdsw_users, $pdsw_user_was, $pdsw_bk_dir, $pdsw_bk_had_dir, $pdsw_bk_before ) {
+$pdsw_cleanup                 = static function () use ( $pdsw_saved, $pdsw_missing, $pdsw_file_was, $pdsw_had_w3_dir, $pdsw_w3_dir, &$pdsw_stub_dirs, &$pdsw_users, $pdsw_user_was ) {
 	if ( $GLOBALS['pdsw_cleanup_done'] ) {
 		return;
 	}
@@ -149,29 +133,6 @@ $pdsw_cleanup                 = static function () use ( $pdsw_saved, $pdsw_miss
 		} elseif ( ! is_file( $path ) || (string) file_get_contents( $path ) !== $body ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 			file_put_contents( $path, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		}
-	}
-	// Backup copies this run made, and the folder when it made that too.
-	foreach ( Perdita_Switch_Backups::all() as $backup ) {
-		$path = $pdsw_bk_dir . $backup['name'];
-		if ( in_array( $backup['name'], $pdsw_bk_before, true ) ) {
-			continue;
-		}
-		if ( is_dir( $path ) ) {
-			foreach ( (array) glob( $path . '/*' ) as $inner ) {
-				unlink( $inner ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-			}
-			rmdir( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-		} elseif ( is_file( $path ) ) {
-			unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-		}
-	}
-	if ( ! $pdsw_bk_had_dir && is_dir( $pdsw_bk_dir ) ) {
-		foreach ( array( 'index.php', 'index.html', '.htaccess', 'web.config' ) as $guard ) {
-			if ( is_file( $pdsw_bk_dir . $guard ) ) {
-				unlink( $pdsw_bk_dir . $guard ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-			}
-		}
-		rmdir( $pdsw_bk_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
 	}
 	if ( ! $pdsw_had_w3_dir && is_dir( $pdsw_w3_dir ) ) {
 		rmdir( $pdsw_w3_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
@@ -314,7 +275,7 @@ $pdsw_put(
 );
 $pdsw_p     = $pdsw_plan( 'wp-super-cache' );
 $pdsw_patch = $pdsw_p['patch'];
-$ok( true === $pdsw_patch['enabled'] && true === $pdsw_patch['early_serve'] && 2 === $pdsw_patch['ttl_hours'], 'wpsc: on, early serving, and 5,400 seconds rounds to 2 hours' );
+$ok( true === $pdsw_patch['enabled'] && ! isset( $pdsw_patch['early_serve'] ) && 2 === $pdsw_patch['ttl_hours'], 'wpsc: on, and 5,400 seconds rounds to 2 hours' );
 $ok( 'hourly' === $pdsw_patch['gc_schedule'], 'wpsc: a 10 minute sweep maps to hourly' );
 $ok( array( '/cart/', '/checkout/' ) === $pdsw_patch['exclude_paths'], 'wpsc: plain paths import, with escaped slashes unescaped and WordPress\'s defaults left out' );
 $ok( 2 === count( $pdsw_rows( $pdsw_p, 'Never cache these paths', 'skip' ) ), 'wpsc: a pattern and a path without a leading slash show as refused' );
@@ -564,7 +525,7 @@ if ( $pdsw_stub_exists ) {
 	$pdsw_cfg_now = (string) file_get_contents( $pdsw_wpsc_cfg ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	$pdsw_put( $pdsw_wpsc_cfg, preg_replace( '/^\$cache_enabled = [^;]*;/m', '$cache_enabled = false;', $pdsw_cfg_now ) );
 	$pdsw_p = Perdita_Switch::get( 'wp-super-cache' )->plan();
-	$ok( ! array_key_exists( 'enabled', $pdsw_p['patch'] ) && ! array_key_exists( 'early_serve', $pdsw_p['patch'] ) && (bool) $pdsw_rows( $pdsw_p, 'Page cache', 'skip' ), 'wpsc: "off" on an inactive copy leaves Perdita\'s cache switch alone' );
+	$ok( ! array_key_exists( 'enabled', $pdsw_p['patch'] ) && (bool) $pdsw_rows( $pdsw_p, 'Page cache', 'skip' ), 'wpsc: "off" on an inactive copy leaves Perdita\'s cache switch alone' );
 	$pdsw_put( $pdsw_wpsc_cfg, $pdsw_cfg_now );
 
 	// Rendering: the screen escapes what the other plugin stored.
@@ -577,131 +538,35 @@ if ( $pdsw_stub_exists ) {
 	$ok( 1 >= substr_count( $pdsw_html, 'W3 Total Cache, ' ), 'screen: a plugin is named once across both lists' );
 	$ok( false === strpos( $pdsw_html, '<img src=x' ) && false === strpos( $pdsw_html, 'onerror=alert(1)>' ), 'screen: a hostile value from the other plugin is never printed as markup' );
 
-	// Leftovers after deactivation.
+	// Leftovers after deactivation: steps for the owner, and no writes.
 	$pdsw_put( Perdita_Switch_Leftovers::dropin_path(), "<?php\n# WP SUPER CACHE 1.2\nreturn;\n" );
 	$pdsw_ht = Perdita_Switch_Leftovers::htaccess_path();
 	$pdsw_put( $pdsw_ht, "# BEGIN WPSuperCache\nRewriteEngine On\n# END WPSuperCache\n# BEGIN WordPress\nkeep me\n# END WordPress\n" );
-	$pdsw_left = Perdita_Switch::get( 'wp-super-cache' )->leftovers();
-	$pdsw_ids  = wp_list_pluck( $pdsw_left, 'id' );
-	$ok( in_array( 'dropin', $pdsw_ids, true ) && in_array( 'htaccess:WPSuperCache', $pdsw_ids, true ), 'leftovers: its advanced-cache.php and .htaccess block show once it\'s inactive' );
-	$pdsw_conf = wp_list_pluck( $pdsw_left, 'confirm', 'id' );
-	$ok( isset( $pdsw_conf['dropin'], $pdsw_conf['htaccess:WPSuperCache'] ) && false !== strpos( $pdsw_conf['dropin'], Perdita_Switch_Backups::display_dir() ) && false !== strpos( $pdsw_conf['htaccess:WPSuperCache'], Perdita_Switch_Backups::display_dir() ) && false === strpos( implode( ' ', $pdsw_conf ), 'beside' ), 'leftovers: each confirmation box names the backup folder, never "beside the file"' );
-	$pdsw_d_on  = Perdita_Switch_Leftovers::dropin_detail( 'WP Super Cache', true );
-	$pdsw_d_off = Perdita_Switch_Leftovers::dropin_detail( 'WP Super Cache', false );
-	$ok( false !== strpos( $pdsw_d_on, 'WP_CACHE is on' ) && false !== strpos( $pdsw_d_on, 'on every request' ) && false !== strpos( $pdsw_d_off, 'WP_CACHE is off' ) && false !== strpos( $pdsw_d_off, 'skips the file' ) && $pdsw_d_on !== $pdsw_d_off, 'leftovers: the drop-in text says what WordPress does with WP_CACHE on and with it off' );
-	$pdsw_bk_n = count( $pdsw_bks( 'htaccess' ) );
-	$pdsw_fix  = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'htaccess:WPSuperCache' );
-	$pdsw_hb   = (string) file_get_contents( $pdsw_ht ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_hbk  = $pdsw_bks( 'htaccess' );
-	$ok( $pdsw_fix['ok'] && false === strpos( $pdsw_hb, 'WPSuperCache' ) && false !== strpos( $pdsw_hb, "# BEGIN WordPress\nkeep me" ) && count( $pdsw_hbk ) === $pdsw_bk_n + 1, 'leftovers: the block goes, the rest stays, and a backup copy lands in the backup folder' );
-	$ok( ! glob( dirname( $pdsw_ht ) . '/.htaccess.perdita-*' ) && ! glob( dirname( $pdsw_ht ) . '/.htaccess*.bak' ) && ! glob( dirname( $pdsw_ht ) . '/.*.tmp' ), 'leftovers: no backup copy or temp file sits beside .htaccess' );
-	$pdsw_hbk_last = (string) end( $pdsw_hbk );
-	$ok( '' !== $pdsw_hbk_last && false !== strpos( (string) file_get_contents( $pdsw_hbk_last ), '# BEGIN WPSuperCache' ) && '0600' === substr( sprintf( '%o', fileperms( $pdsw_hbk_last ) ), -4 ) && false !== strpos( $pdsw_fix['message'], basename( $pdsw_hbk_last ) ), 'leftovers: the .htaccess copy is the old file, 0600, and the message names it' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$ok( '' !== $pdsw_hbk_last && false === strpos( (string) file_get_contents( $pdsw_hbk_last ), 'keep me' ) && false !== strpos( basename( $pdsw_hbk_last ), 'htaccess-block-' ), 'leftovers: the backup holds only the removed block, never the rest of .htaccess' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_fix = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'htaccess:WordPress' );
-	$ok( ! $pdsw_fix['ok'] && false !== strpos( (string) file_get_contents( $pdsw_ht ), '# BEGIN WordPress' ), 'leftovers: a block the plugin doesn\'t own is refused' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	$pdsw_hashes = static function () use ( $pdsw_live_cfg, $pdsw_ht ) {
+		return array( md5_file( $pdsw_live_cfg ), md5_file( $pdsw_ht ), md5_file( Perdita_Switch_Leftovers::dropin_path() ) );
+	};
+	$pdsw_before = $pdsw_hashes();
+	$pdsw_left   = Perdita_Switch::get( 'wp-super-cache' )->leftovers();
+	$pdsw_items  = array_column( $pdsw_left, null, 'id' );
+	$ok( isset( $pdsw_items['dropin'], $pdsw_items['htaccess:WPSuperCache'] ) && 2 === count( $pdsw_left ), 'leftovers: its advanced-cache.php and .htaccess block show once it\'s inactive' );
+	$pdsw_drop = isset( $pdsw_items['dropin'] ) ? $pdsw_items['dropin'] : array( 'label' => '', 'detail' => '' );
+	$pdsw_blk  = isset( $pdsw_items['htaccess:WPSuperCache'] ) ? $pdsw_items['htaccess:WPSuperCache'] : array( 'line' => '', 'detail' => '' );
+	$ok( 'wp-content/advanced-cache.php' === $pdsw_drop['label'] && false !== strpos( $pdsw_drop['detail'], 'delete the file yourself' ), 'leftovers: the drop-in item names the file, relative to the site, and says the owner deletes it' );
+	$ok( "# BEGIN WPSuperCache\n# END WPSuperCache" === $pdsw_blk['line'] && false !== strpos( $pdsw_blk['detail'], 'old cached files' ), 'leftovers: the .htaccess item gives the exact BEGIN and END lines to look for' );
+	ob_start();
+	$pdsw_admin_ui->page();
+	$pdsw_html = (string) ob_get_clean();
+	$ok( false !== strpos( $pdsw_html, 'Left behind' ) && false !== strpos( $pdsw_html, '<pre class="pds-lines"># BEGIN WPSuperCache' ) && false === strpos( $pdsw_html, 'value="leftover"' ) && false === strpos( $pdsw_html, 'pds-backups' ), 'screen: leftovers show as steps, with no button and no backup list' );
+	$pdsw_out = $pdsw_call( array( 'do' => 'leftover', 'item' => 'dropin', 'confirm' => '1', 'source' => 'wp-super-cache', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'leftover', 'wp-super-cache' ) ) ) );
+	$ok( false !== strpos( $pdsw_out, 'perdita_err' ) && $pdsw_hashes() === $pdsw_before, 'handler: no leftover action is left, and wp-config.php, .htaccess, and advanced-cache.php stay as they were' );
 	// A plugin that empties its block on deactivation leaves the markers.
 	$pdsw_put( $pdsw_ht, "# BEGIN WPSuperCache\n# The directives here are written by WP Super Cache.\n\n# END WPSuperCache\n# BEGIN WordPress\nkeep me\n# END WordPress\n" );
 	$pdsw_det = wp_list_pluck( Perdita_Switch::get( 'wp-super-cache' )->leftovers(), 'detail', 'id' );
 	$ok( isset( $pdsw_det['htaccess:WPSuperCache'] ) && false !== strpos( $pdsw_det['htaccess:WPSuperCache'], 'empty block' ) && false === strpos( $pdsw_det['htaccess:WPSuperCache'], 'old cached files' ), 'leftovers: an empty block says it has no rules, not that visitors get old cached files' );
-	$pdsw_fix = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'htaccess:WPSuperCache' );
-	$ok( $pdsw_fix['ok'] && false === strpos( (string) file_get_contents( $pdsw_ht ), 'WPSuperCache' ), 'leftovers: the empty block can be removed' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_fix = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'dropin' );
-	$ok( $pdsw_fix['ok'] && ( ! is_file( Perdita_Switch_Leftovers::dropin_path() ) || false === strpos( (string) file_get_contents( Perdita_Switch_Leftovers::dropin_path() ), 'WP SUPER CACHE' ) ), 'leftovers: its drop-in is removed' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_dbk = $pdsw_bks( 'advanced-cache' );
-	$ok( $pdsw_dbk && false !== strpos( (string) file_get_contents( (string) end( $pdsw_dbk ) ), 'WP SUPER CACHE' ), 'leftovers: the removed drop-in has a backup copy in the backup folder' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_put( Perdita_Switch_Leftovers::dropin_path(), "<?php\n// " . Perdita_Caching::DROPIN_MARKER . "\n// WP SUPER CACHE mentioned in a comment\n" );
-	$ok( ! Perdita_Switch_Leftovers::dropin_is( array( 'WP SUPER CACHE' ) ), 'leftovers: Perdita\'s own drop-in never counts as another plugin\'s' );
+	$pdsw_put( $pdsw_ht, "# BEGIN WPSuperCacheX\nA\n# END WPSuperCacheX\n" );
+	$ok( ! in_array( 'htaccess:WPSuperCache', wp_list_pluck( Perdita_Switch::get( 'wp-super-cache' )->leftovers(), 'id' ), true ), 'leftovers: a marker that only starts with the name isn\'t the block' );
 
-	// WP_CACHE: the line goes in only with a backup beside wp-config.php.
-	update_option( 'perdita_caching_settings', array_merge( Perdita_Caching::settings(), array( 'enabled' => true, 'early_serve' => true ) ) );
-	$pdsw_item = Perdita_Switch_Leftovers::wp_cache_item();
-	$pdsw_cfgp = Perdita_Switch_Leftovers::config_path();
-	if ( defined( 'WP_CACHE' ) && WP_CACHE ) {
-		echo "SKIP  WP_CACHE line (WP_CACHE is on here)\n";
-	} elseif ( ! $pdsw_item || empty( $pdsw_item['removable'] ) ) {
-		$ok( $pdsw_item && "define( 'WP_CACHE', true );" === $pdsw_item['line'], 'leftovers: an unwritable wp-config.php gets the one line to add' );
-	} else {
-		$pdsw_fix  = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'wp_cache' );
-		$pdsw_body = (string) file_get_contents( $pdsw_cfgp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$pdsw_bk   = $pdsw_bks( 'wp-config' );
-		$pdsw_note = (array) glob( Perdita_Switch_Backups::dir() . 'wp-config-line-*.bak' );
-		$pdsw_nb   = $pdsw_note ? (string) file_get_contents( (string) end( $pdsw_note ) ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$ok( $pdsw_fix['ok'] && false !== strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) && $pdsw_note && false !== strpos( $pdsw_fix['message'], 'Added by Perdita' ), 'leftovers: WP_CACHE added, and the message says which line to delete to undo it' );
-		// A line-by-line check, so a database named "wp" never matches the "wp-config.php" in the note's own text (A168).
-		$pdsw_shared = static function ( $note, $config ) {
-			$lines = static function ( $text ) {
-				return array_filter( array_map( 'trim', explode( "\n", (string) $text ) ), 'strlen' );
-			};
-			return array_values( array_diff( array_intersect( $lines( $note ), $lines( $config ) ), array( Perdita_Switch_Leftovers::WP_CACHE_LINE ) ) );
-		};
-		$ok( ! preg_grep( '/wp-config-\d{8}-/', $pdsw_bk ) && false !== strpos( $pdsw_nb, Perdita_Switch_Leftovers::WP_CACHE_LINE ) && false === strpos( $pdsw_nb, 'DB_PASSWORD' ) && false === strpos( $pdsw_nb, 'AUTH_KEY' ) && array() === $pdsw_shared( $pdsw_nb, $pdsw_body ) && false === strpos( $pdsw_nb, 'DB_NAME' ) && '0600' === substr( sprintf( '%o', fileperms( (string) end( $pdsw_note ) ) ), -4 ), 'leftovers: no copy of wp-config.php lands under uploads, only a 0600 note with the one line' );
-		$ok( ! glob( dirname( $pdsw_cfgp ) . '/wp-config-perdita-backup-*' ) && ! glob( dirname( $pdsw_cfgp ) . '/*.bak' ) && ! glob( dirname( $pdsw_cfgp ) . '/.*.tmp' ), 'leftovers: no backup copy or temp file sits beside wp-config.php' );
-		$ok( $pdsw_body === substr( $pdsw_file_was[ $pdsw_cfgp ], 0, strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) ) . Perdita_Switch_Leftovers::WP_CACHE_LINE . "\n" . substr( $pdsw_file_was[ $pdsw_cfgp ], strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) ), 'leftovers: the edit adds exactly the one line and keeps every other byte' );
-		$ok( strpos( $pdsw_body, Perdita_Switch_Leftovers::WP_CACHE_LINE ) < strpos( $pdsw_body, 'wp-settings.php' ), 'leftovers: the line sits above wp-settings.php' );
-		$ok( isset( get_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, array() )['wp-super-cache'] ), 'leftovers: Perdita records which card added the WP_CACHE line' );
-
-		// Undo takes the line back out, only when Perdita added it and early serving no longer needs it.
-		if ( Perdita_Switch::module_on( 'caching' ) ) {
-			$pdsw_un = Perdita_Switch_Leftovers::undo_wp_cache( 'wp-super-cache' );
-			$ok( false !== strpos( $pdsw_un, 'early serving on' ) && (string) file_get_contents( $pdsw_cfgp ) === $pdsw_body, 'undo: with early serving still on, the WP_CACHE line stays and the message says why' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		}
-		update_option( 'perdita_caching_settings', array_merge( Perdita_Caching::settings(), array( 'early_serve' => false ) ) );
-		$pdsw_added = get_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, array() );
-		update_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, array( 'w3-total-cache' => time() ), false );
-		$ok( '' === Perdita_Switch_Leftovers::undo_wp_cache( 'wp-super-cache' ) && (string) file_get_contents( $pdsw_cfgp ) === $pdsw_body, 'undo: a line another card added stays' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		update_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED, $pdsw_added, false );
-		$pdsw_un = Perdita_Switch_Leftovers::undo_wp_cache( 'wp-super-cache' );
-		$ok( false !== strpos( $pdsw_un, 'Removed the WP_CACHE line' ) && (string) file_get_contents( $pdsw_cfgp ) === $pdsw_file_was[ $pdsw_cfgp ] && false === get_option( Perdita_Switch_Leftovers::WP_CACHE_ADDED ), 'undo: the WP_CACHE line Perdita added comes back out, byte for byte, and the record goes' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$ok( '' === Perdita_Switch_Leftovers::undo_wp_cache( 'wp-super-cache' ), 'undo: a second undo finds nothing to take out' );
-		$pdsw_put( $pdsw_cfgp, $pdsw_file_was[ $pdsw_cfgp ] );
-	}
-	$pdsw_php = defined( 'PHP_BINARY' ) && is_executable( PHP_BINARY ) && 'cli' === PHP_SAPI ? PHP_BINARY : '';
-	if ( $pdsw_php && function_exists( 'shell_exec' ) ) {
-		$pdsw_tmp = tempnam( get_temp_dir(), 'pdsw' );
-		$pdsw_src = array(
-			'<?php',
-			"define( 'WP_CACHE', true );",
-			'$_SERVER["HTTP_HOST"] = "localhost";',
-			'require ' . var_export( ABSPATH . 'wp-load.php', true ) . ';',
-			"require_once PERDITA_CORE_DIR . 'inc/switch/switch.php';",
-			"\$r = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'wp_cache' );",
-			"echo ( \$r['ok'] ? 'OK:' : 'NO:' ) . \$r['message'];",
-		);
-		file_put_contents( $pdsw_tmp, implode( "\n", $pdsw_src ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		$pdsw_cfg_before = (string) file_get_contents( $pdsw_cfgp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		$pdsw_bk_was     = count( $pdsw_bks( 'wp-config' ) );
-		$pdsw_child      = (string) shell_exec( escapeshellarg( $pdsw_php ) . ' ' . escapeshellarg( $pdsw_tmp ) . ' 2>/dev/null' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.shell_exec_shell_exec
-		unlink( $pdsw_tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-		$ok( false !== strpos( $pdsw_child, 'OK:WP_CACHE is already on' ) && (string) file_get_contents( $pdsw_cfgp ) === $pdsw_cfg_before && count( $pdsw_bks( 'wp-config' ) ) === $pdsw_bk_was, 'leftovers: with WP_CACHE already on, Add the line says so and leaves wp-config.php alone' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	} else {
-		echo "SKIP  WP_CACHE already on (no CLI PHP)\n";
-	}
-
-	// Backup copies: the folder, the names, and the screen's list.
-	$pdsw_bdir = Perdita_Switch_Backups::dir();
-	$ok( 0 === strpos( wp_normalize_path( $pdsw_bdir ), wp_normalize_path( trailingslashit( wp_get_upload_dir()['basedir'] ) ) ) && 'perdita-switch-backups/' === substr( $pdsw_bdir, -23 ), 'backups: the folder is perdita-switch-backups/ under the uploads base' );
-	$ok( is_file( $pdsw_bdir . 'index.html' ) && is_file( $pdsw_bdir . 'web.config' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Require all denied' ) && false !== strpos( (string) file_get_contents( $pdsw_bdir . '.htaccess' ), 'Deny from all' ), 'backups: the folder carries an index.php, a deny-all .htaccess for Apache 2.2 and 2.4, and a web.config' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	$pdsw_all = Perdita_Switch_Backups::all();
-	$pdsw_bad = array();
-	foreach ( $pdsw_all as $pdsw_b ) {
-		if ( false !== stripos( $pdsw_b['name'], '.php' ) || ( ! $pdsw_b['dir'] && '.bak' !== substr( $pdsw_b['name'], -4 ) ) || ! preg_match( '/-[a-f0-9]{20}(\.bak)?$/', $pdsw_b['name'] ) ) {
-			$pdsw_bad[] = $pdsw_b['name'];
-		}
-	}
-	$ok( count( $pdsw_all ) >= 3 && ! $pdsw_bad, 'backups: every copy ends in .bak with a 20-character token and never carries .php (' . implode( ', ', $pdsw_bad ) . ')' );
-	$ok( Perdita_Switch_Backups::name( 'wp-config' ) !== Perdita_Switch_Backups::name( 'wp-config' ) && 0 === strpos( Perdita_Switch_Backups::name( 'WP Config.PHP' ), 'wp-config-php-' ), 'backups: two names for the same kind differ, and a kind is slugged' );
-	$pdsw_src_dir = trailingslashit( get_temp_dir() ) . 'pdsw-dir-' . wp_generate_password( 6, false );
-	wp_mkdir_p( $pdsw_src_dir );
-	file_put_contents( $pdsw_src_dir . '/example.com.php', "<?php\n\$secret = 'x';\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-	$pdsw_dcopy = Perdita_Switch_Backups::save_dir( $pdsw_src_dir, 'wp-rocket-config' );
-	$pdsw_dlist = '' !== $pdsw_dcopy ? array_map( 'basename', (array) glob( $pdsw_bdir . $pdsw_dcopy . '/*' ) ) : array();
-	$ok( '' !== $pdsw_dcopy && array( 'example-com-php.bak' ) === $pdsw_dlist && '0700' === substr( sprintf( '%o', fileperms( $pdsw_bdir . $pdsw_dcopy ) ), -4 ) && "<?php\n\$secret = 'x';\n" === file_get_contents( $pdsw_bdir . $pdsw_dcopy . '/example-com-php.bak' ), 'backups: a folder copy keeps each file\'s bytes under a .bak name, in a 0700 folder' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-	unlink( $pdsw_src_dir . '/example.com.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
-	rmdir( $pdsw_src_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-	$ok( '' === Perdita_Switch_Backups::save_file( $pdsw_bdir . 'no-such-file', 'x' ), 'backups: a missing file saves nothing' );
-
-	// The screen lists the copies and fires the three hooks in place.
+	// The screen fires the three hooks in place.
 	$pdsw_hooks = array();
 	$pdsw_h_before = static function ( $sources ) use ( &$pdsw_hooks ) {
 		$pdsw_hooks[] = array( 'before', is_array( $sources ) && isset( $sources['wp-super-cache'] ) );
@@ -730,35 +595,21 @@ if ( $pdsw_stub_exists ) {
 	$pdsw_card_ok = false !== $pdsw_card_at && false !== $pdsw_hook_at && $pdsw_hook_at > $pdsw_card_at && ( false === $pdsw_next_at || $pdsw_hook_at < $pdsw_next_at );
 	$ok( $pdsw_card_ok && $pdsw_hook_at > strpos( $pdsw_html, 'Reactivate WP Super Cache', (int) $pdsw_card_at ) && '</div>' === substr( $pdsw_html, $pdsw_hook_at + strlen( '<div class="pdsw-hook-card" data-id="wp-super-cache"></div>' ), 6 ), 'hooks: perdita_switch_card_after fires after the card\'s own controls and inside its wrapper' );
 	$pdsw_cards = array_values( array_filter( $pdsw_hooks, static function ( $h ) { return 'card' === $h[0]; } ) );
-	$ok( $pdsw_cards && ! array_filter( $pdsw_cards, static function ( $h ) { return '' === $h[1] || ! $h[2]; } ) && substr_count( $pdsw_html, '<div class="pds-card" id="pds-' ) - substr_count( $pdsw_html, 'id="pds-job"' ) - substr_count( $pdsw_html, 'id="pds-backups"' ) === count( $pdsw_cards ), 'hooks: perdita_switch_card_after passes ( Perdita_Switch_Source, state array ) once per card' );
+	$ok( $pdsw_cards && ! array_filter( $pdsw_cards, static function ( $h ) { return '' === $h[1] || ! $h[2]; } ) && substr_count( $pdsw_html, '<div class="pds-card" id="pds-' ) - substr_count( $pdsw_html, 'id="pds-job"' ) === count( $pdsw_cards ), 'hooks: perdita_switch_card_after passes ( Perdita_Switch_Source, state array ) once per card' );
 	$pdsw_b_at = strpos( $pdsw_html, '<div id="pdsw-hook-before">' );
 	$pdsw_a_at = strpos( $pdsw_html, '<div id="pdsw-hook-after">' );
 	$ok( false !== $pdsw_b_at && $pdsw_b_at > strpos( $pdsw_html, 'class="pds-intro"' ) && $pdsw_b_at < strpos( $pdsw_html, '<div class="pds-card"' ) && array( 'before', true ) === $pdsw_hooks[0], 'hooks: perdita_switch_screen_before fires after the introduction and before the first card, with the sources' );
-	$ok( false !== $pdsw_a_at && $pdsw_a_at > strpos( $pdsw_html, 'id="pds-backups"' ) && '</div>' === substr( rtrim( $pdsw_html ), -6 ) && array( 'after', true ) === end( $pdsw_hooks ), 'hooks: perdita_switch_screen_after fires after the cards and the backup copies, inside the screen' );
-	$ok( false !== strpos( $pdsw_html, 'id="pds-backups"' ) && false !== strpos( $pdsw_html, 'Delete backup copies' ) && false !== strpos( $pdsw_html, esc_html( $pdsw_all[0]['name'] ) ) && false !== strpos( $pdsw_html, Perdita_Switch_Backups::display_dir() ), 'screen: Backup copies lists each copy, names the folder, and offers Delete backup copies' );
-	$ok( false === strpos( $pdsw_html, 'beside any file' ) && false === strpos( $pdsw_html, 'still loads on every request' ), 'screen: no leftover text claims a copy sits beside the file or that the drop-in always loads' );
-	if ( ! $pdsw_bk_before ) {
-		$pdsw_out = $pdsw_call( array( 'do' => 'delete_backups', 'source' => 'all', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'delete_backups', 'wp-super-cache' ) ) ) );
-		$ok( 0 === strpos( $pdsw_out, 'die:' ) && Perdita_Switch_Backups::all(), 'backups: Delete backup copies needs its own nonce' );
-		$pdsw_out = $pdsw_call( array( 'do' => 'delete_backups', 'source' => 'all', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'delete_backups', 'all' ) ) ) );
-		$ok( 0 === strpos( $pdsw_out, 'redirect:' ) && false !== strpos( $pdsw_out, '#pds-backups' ) && ! Perdita_Switch_Backups::all() && is_file( $pdsw_bdir . '.htaccess' ) && is_file( $pdsw_bdir . 'index.html' ), 'backups: Delete backup copies deletes every copy and keeps the folder closed' );
-		ob_start();
-		$pdsw_admin_ui->page();
-		$ok( false === strpos( (string) ob_get_clean(), 'id="pds-backups"' ), 'screen: Backup copies hides once no copy is left' );
-	} else {
-		echo "SKIP  Delete backup copies (this site already had backup copies)\n";
-	}
+	$ok( false !== $pdsw_a_at && $pdsw_a_at > $pdsw_hook_at && '</div>' === substr( rtrim( $pdsw_html ), -6 ) && array( 'after', true ) === end( $pdsw_hooks ), 'hooks: perdita_switch_screen_after fires after the cards, inside the screen' );
 
 	// Reactivate.
-	$pdsw_put( Perdita_Switch_Leftovers::dropin_path(), "<?php\n/**\n * " . Perdita_Caching::DROPIN_MARKER . "\n */\n" );
-	$pdsw_ours = in_array( Perdita_Caching::dropin_state(), array( 'ours', 'stale' ), true );
-	$pdsw_out  = $pdsw_call( array( 'do' => 'reactivate', 'source' => 'wp-super-cache', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'reactivate', 'wp-super-cache' ) ) ) );
+	$pdsw_put( Perdita_Switch_Leftovers::dropin_path(), "<?php\n# WP SUPER CACHE 1.2\nreturn;\n" );
+	$pdsw_md5 = md5_file( Perdita_Switch_Leftovers::dropin_path() );
+	$pdsw_out = $pdsw_call( array( 'do' => 'reactivate', 'source' => 'wp-super-cache', '_wpnonce' => wp_create_nonce( Perdita_Switch_Admin::nonce( 'reactivate', 'wp-super-cache' ) ) ) );
 	$ok( is_plugin_active( 'wp-super-cache/wp-cache.php' ) && Perdita_Switch::state( 'wp-super-cache' )['reactivated'], 'handler: Reactivate turns it back on' );
 	$ok( is_plugin_active( 'pdsw-addon-stub/pdsw-addon-stub.php' ) && false !== strpos( rawurldecode( str_replace( '+', ' ', $pdsw_out ) ), 'Reactivated WP Super Cache and Pdsw Addon Stub.' ), 'reactivate: the add-on comes back on with the plugin, and the message names both' );
-	$ok( $pdsw_ours && ! is_file( Perdita_Switch_Leftovers::dropin_path() ), 'reactivate: Perdita\'s drop-in steps aside first, so the plugin can write its own' );
+	$ok( md5_file( Perdita_Switch_Leftovers::dropin_path() ) === $pdsw_md5, 'reactivate: advanced-cache.php stays as it was' );
 	$ok( false !== strpos( rawurldecode( str_replace( '+', ' ', $pdsw_out ) ), 'turned off its own cache when you deactivated' ), 'reactivate: the message says to switch WP Super Cache\'s cache back on' );
-	$pdsw_fix = Perdita_Switch::get( 'wp-super-cache' )->fix_leftover( 'dropin' );
-	$ok( ! $pdsw_fix['ok'], 'leftovers: nothing is removed while the plugin is active again' );
+	$ok( array() === Perdita_Switch::get( 'wp-super-cache' )->leftovers(), 'leftovers: nothing is listed while the plugin is active again' );
 
 	remove_filter( 'wp_die_handler', $pdsw_die );
 	remove_filter( 'wp_redirect', $pdsw_redirect, 1 );
@@ -792,9 +643,26 @@ foreach ( $pdsw_live_was as $pdsw_path => $pdsw_md5 ) {
 		$pdsw_live_same = false;
 	}
 }
-$ok( $pdsw_live_same, 'switch: the live wp-config.php and .htaccess were never touched (every edit went to a temp copy)' );
-remove_filter( 'perdita_switch_wp_config_path', $pdsw_cfg_filter );
+$ok( $pdsw_live_same, 'switch: the whole flow leaves wp-config.php, .htaccess, and advanced-cache.php as they were' );
 remove_filter( 'perdita_switch_htaccess_path', $pdsw_ht_filter );
+
+// The Switch code has no way to write a file or to touch wp-config.php.
+$pdsw_writes = array();
+$pdsw_scan   = array_merge( (array) glob( PERDITA_CORE_DIR . 'inc/switch/*.php' ), (array) glob( PERDITA_CORE_DIR . 'inc/switch/sources/*.php' ) );
+foreach ( $pdsw_scan as $pdsw_src ) {
+	$pdsw_code = '';
+	foreach ( token_get_all( (string) file_get_contents( $pdsw_src ) ) as $pdsw_tok ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( ! is_array( $pdsw_tok ) ) {
+			$pdsw_code .= $pdsw_tok;
+		} elseif ( ! in_array( $pdsw_tok[0], array( T_COMMENT, T_DOC_COMMENT, T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE ), true ) ) {
+			$pdsw_code .= $pdsw_tok[1];
+		}
+	}
+	if ( preg_match( '/\b(file_put_contents|fwrite|fopen|copy|rename|unlink|rmdir|mkdir|wp_mkdir_p|chmod|touch|symlink|wp_delete_file|insert_with_markers|save_mod_rewrite_rules|WP_Filesystem)\s*\(/', $pdsw_code ) || preg_match( '/WP_CACHE\b|wp_config|sync_dropin|cache_dropin|DROPIN_MARKER/', $pdsw_code ) ) {
+		$pdsw_writes[] = basename( $pdsw_src );
+	}
+}
+$ok( $pdsw_scan && ! $pdsw_writes && ! is_file( PERDITA_CORE_DIR . 'inc/switch/class-perdita-switch-backups.php' ), 'switch: no file in inc/switch writes, renames, or deletes a file (' . implode( ', ', $pdsw_writes ) . ')' );
 
 // Singular and plural forms use each placeholder the same number of times, so a translator never loses a name.
 $pdsw_plural_ok = true;

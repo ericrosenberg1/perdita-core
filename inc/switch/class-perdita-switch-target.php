@@ -284,7 +284,6 @@ class Perdita_Switch_Target {
 	 */
 	public static function after_restore( $module ) {
 		if ( 'caching' === $module && self::load( 'caching' ) ) {
-			Perdita_Caching::sync_dropin();
 			Perdita_Caching::sync_schedules();
 		}
 		if ( 'seo' === $module && function_exists( 'perdita_core' ) && isset( perdita_core()->seo ) ) {

@@ -137,8 +137,10 @@ abstract class Perdita_Switch_Security_Source extends Perdita_Switch_Source {
 	 * @return string The address, or the block ("10.0.0.0/8"), or '' when the range isn't one exact block.
 	 */
 	public static function range_to_cidr( $start, $end ) {
-		$a = @inet_pton( trim( (string) $start ) );
-		$b = @inet_pton( trim( (string) $end ) );
+		$start = trim( (string) $start );
+		$end   = trim( (string) $end );
+		$a     = filter_var( $start, FILTER_VALIDATE_IP ) ? inet_pton( $start ) : false;
+		$b     = filter_var( $end, FILTER_VALIDATE_IP ) ? inet_pton( $end ) : false;
 		if ( false === $a || false === $b || strlen( $a ) !== strlen( $b ) ) {
 			return '';
 		}

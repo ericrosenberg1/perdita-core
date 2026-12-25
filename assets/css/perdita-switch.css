@@ -99,16 +99,10 @@
 	margin-top: 12px;
 	padding-top: 8px;
 }
-.perdita-switch .pds-backups {
-	margin: 8px 0;
-	padding: 0;
-	list-style: none;
-}
-.perdita-switch .pds-backups li {
-	margin: 0 0 6px;
-}
-.perdita-switch .pds-backups .pds-meta {
-	margin: 0;
+.perdita-switch .pds-lines {
+	margin: 0 0 8px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 .perdita-switch code {
 	overflow-wrap: anywhere;

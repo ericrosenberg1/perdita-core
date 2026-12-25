@@ -148,11 +148,6 @@ class Perdita_Switch_Admin {
 			wp_safe_redirect( $back ? $back : admin_url( 'admin.php?page=' . self::PAGE ) );
 			exit;
 		}
-		if ( 'delete_backups' === $do && 'all' === $id ) {
-			$n = Perdita_Switch_Backups::delete_all();
-			/* translators: %s: number of backup copies deleted. */
-			$this->back( 'backups', sprintf( _n( 'Deleted %s backup copy.', 'Deleted %s backup copies.', $n, 'perdita-core' ), number_format_i18n( $n ) ) );
-		}
 		$source = Perdita_Switch::get( $id );
 		if ( ! $source ) {
 			$this->back( '', __( 'You can\'t switch from that plugin.', 'perdita-core' ), false );
@@ -162,9 +157,6 @@ class Perdita_Switch_Admin {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
 		}
 		// wporg-strip:end
-		if ( 'leftover' === $do && is_multisite() && ! current_user_can( 'manage_network_options' ) ) {
-			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ), '', array( 'response' => 403 ) );
-		}
 		switch ( $do ) {
 			case 'import':
 				$res = Perdita_Switch::import( $id, array( 'enable_module' => ! empty( $_POST['enable_module'] ) ) );
@@ -192,17 +184,6 @@ class Perdita_Switch_Admin {
 				$this->back( $id, $res['message'], $res['ok'] );
 				break;
 			// wporg-strip:end
-			case 'leftover':
-				$item = isset( $_POST['item'] ) ? sanitize_text_field( wp_unslash( $_POST['item'] ) ) : '';
-				if ( empty( $_POST['confirm'] ) ) {
-					$this->back( $id, __( 'Tick the box to confirm, then try again.', 'perdita-core' ), false );
-				}
-				if ( ! method_exists( $source, 'fix_leftover' ) ) {
-					$this->back( $id, __( 'That plugin has no leftovers to clean up.', 'perdita-core' ), false );
-				}
-				$res = $source->fix_leftover( $item );
-				$this->back( $id, $res['message'], $res['ok'] );
-				break;
 			case 'batch':
 				$done = Perdita_Switch::run_batch( 8 );
 				$this->back( $id, $done ? __( 'Finished the term titles and descriptions.', 'perdita-core' ) : '' );
@@ -383,41 +364,13 @@ class Perdita_Switch_Admin {
 			echo '<p class="pds-meta">' . esc_html( sprintf( __( 'With Perdita Pro, you can also switch from %s.', 'perdita-core' ), implode( ', ', $absent_pro ) ) ) . '</p>';
 		}
 		// wporg-strip:end
-		$this->render_backups();
-
 		/**
 		 * Fires at the bottom of the Switch to Perdita screen, after the
-		 * cards and the backup copies, inside the screen's wrapper.
+		 * cards, inside the screen's wrapper.
 		 *
 		 * @param Perdita_Switch_Source[] $sources Every registered source, keyed by id().
 		 */
 		do_action( 'perdita_switch_screen_after', $sources );
-		echo '</div>';
-	}
-
-	/**
-	 * The backup copies of edited files, with one button that deletes them
-	 * all. Shown only while a copy exists.
-	 */
-	private function render_backups() {
-		$items = Perdita_Switch_Backups::all();
-		if ( ! $items ) {
-			return;
-		}
-		echo '<div class="pds-card" id="pds-backups">';
-		echo '<h2 class="pds-card-title">' . esc_html__( 'Backup copies', 'perdita-core' ) . '</h2>';
-		/* translators: %s: backup folder, such as wp-content/uploads/perdita-switch-backups/. */
-		echo '<p>' . esc_html( sprintf( __( 'Perdita saves a copy of each file in %s before this screen changes it. Each copy has a name nobody can guess, and on Apache and IIS, visitors can\'t open the folder at all. Perdita never copies wp-config.php. You get a note with the one line Perdita added instead. Delete the copies once your site works.', 'perdita-core' ), Perdita_Switch_Backups::display_dir() ) ) . '</p>';
-		echo '<ul class="pds-backups">';
-		foreach ( $items as $item ) {
-			echo '<li><code>' . esc_html( $item['name'] . ( $item['dir'] ? '/' : '' ) ) . '</code> <span class="pds-meta perdita-num">' . esc_html( self::when( $item['time'] ) . ' · ' . size_format( $item['size'], 1 ) ) . '</span></li>';
-		}
-		echo '</ul>';
-		/* translators: %s: number of backup copies. */
-		$ask = sprintf( _n( 'Delete %s backup copy for good?', 'Delete all %s backup copies for good?', count( $items ), 'perdita-core' ), number_format_i18n( count( $items ) ) );
-		echo '<div class="pds-actions">';
-		self::form( 'delete_backups', 'all', get_submit_button( __( 'Delete backup copies', 'perdita-core' ), 'delete', '', false ), array( 'data-confirm' => $ask ) );
-		echo '</div>';
 		echo '</div>';
 	}
 
@@ -529,7 +482,13 @@ class Perdita_Switch_Admin {
 		$this->render_preview( $scan, $counts );
 		$this->render_actions( $id, $source, $det, $state, $snapshot, $counts );
 		if ( method_exists( $source, 'leftovers' ) ) {
-			$this->render_leftovers( $id, $source->leftovers() );
+			try {
+				$left = $source->leftovers();
+			} catch ( \Error $e ) {
+				// An older add-on can call a method this version no longer has.
+				$left = array();
+			}
+			$this->render_leftovers( $left );
 		}
 
 		/**
@@ -750,35 +709,21 @@ class Perdita_Switch_Admin {
 	}
 
 	/**
-	 * Files the plugin left behind, each with its own confirmed fix.
+	 * Files the plugin left behind, each with what the owner does by hand.
 	 *
-	 * @param string  $id    Source id.
 	 * @param array[] $items From leftovers().
 	 */
-	private function render_leftovers( $id, array $items ) {
+	private function render_leftovers( array $items ) {
 		if ( ! $items ) {
 			return;
 		}
 		echo '<div class="pds-left"><p><strong>' . esc_html__( 'Left behind', 'perdita-core' ) . '</strong></p>';
-		$locked = ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) || ( is_multisite() && ! current_user_can( 'manage_network_options' ) );
+		echo '<p class="pds-meta">' . esc_html__( 'We only read these files, so make each change yourself.', 'perdita-core' ) . '</p>';
 		foreach ( $items as $item ) {
 			echo '<p><code>' . esc_html( $item['label'] ) . '</code> ' . esc_html( $item['detail'] ) . '</p>';
-			if ( '' !== $item['line'] ) {
-				echo '<p><code>' . esc_html( $item['line'] ) . '</code></p>';
+			if ( ! empty( $item['line'] ) ) {
+				echo '<pre class="pds-lines">' . esc_html( $item['line'] ) . '</pre>';
 			}
-			if ( empty( $item['removable'] ) || $locked ) {
-				echo '<p class="pds-meta">' . esc_html__( 'Make this change yourself. We can\'t safely change the file here, this site has file changes from plugins turned off, or the file covers a whole network.', 'perdita-core' ) . '</p>';
-				continue;
-			}
-			$is_add  = 'wp_cache' === $item['id'];
-			$confirm = isset( $item['confirm'] ) && '' !== (string) $item['confirm'] ? (string) $item['confirm'] : __( 'Remove this leftover. You\'ll get a backup copy first.', 'perdita-core' );
-			$inner   = '<input type="hidden" name="item" value="' . esc_attr( $item['id'] ) . '" />'
-				. '<label><input type="checkbox" name="confirm" value="1" required="required" /> '
-				. esc_html( $confirm ) . '</label>'
-				. get_submit_button( $is_add ? __( 'Add the line', 'perdita-core' ) : __( 'Remove', 'perdita-core' ), 'secondary', '', false );
-			echo '<div class="pds-actions">';
-			self::form( 'leftover', $id, $inner );
-			echo '</div>';
 		}
 		echo '</div>';
 	}
