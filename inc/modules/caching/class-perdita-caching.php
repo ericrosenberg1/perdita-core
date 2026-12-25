@@ -2096,9 +2096,7 @@ class Perdita_Caching {
 	 * visitor, on purpose: the very first hit gets the page as WordPress
 	 * actually generated it, and every request from here on (a cache HIT,
 	 * which reads this file back verbatim with no further processing) gets
-	 * whatever this filter returns. This is the extension point for a minification plugin, so caching
-	 * behavior is unchanged when nothing hooks it (nothing hooks this by
-	 * default).
+	 * whatever this filter returns. A minification plugin can hook here.
 	 *
 	 * @param string $html The captured, unmodified page HTML.
 	 * @return string The HTML to store, guaranteed to be a real, non-empty string.

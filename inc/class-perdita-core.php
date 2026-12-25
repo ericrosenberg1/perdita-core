@@ -998,13 +998,13 @@ final class Perdita_Core {
 		$this->modules->discover();
 
 		/**
-		 * Fires once per request, after this plugin's own free modules are
+		 * Fires once per request, after this plugin's own modules are
 		 * registered and discovered but before anything boots. A companion
 		 * plugin hooks this to register its own additional
 		 * modules into this SAME registry via
 		 * $modules->register( $descriptor ), with 'path' pointing into the
 		 * plugin's own directory rather than inc/modules/. From here on such a
-		 * module behaves exactly like a free folder module (Modules screen
+		 * module behaves exactly like a folder module (Modules screen
 		 * listing, enable/disable toggle, activate() lifecycle, lazy
 		 * require/instantiate), with no changes needed to Perdita_Modules
 		 * itself: register()/boot()/activate() only ever use $d['path'] to
