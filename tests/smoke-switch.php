@@ -147,6 +147,9 @@ $pdsw_cleanup                 = static function () use ( $pdsw_saved, $pdsw_miss
 	}
 	wp_clean_plugins_cache( false );
 	foreach ( $pdsw_users as $uid ) {
+		if ( is_multisite() ) {
+			revoke_super_admin( $uid );
+		}
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		wp_delete_user( $uid );
 	}
@@ -439,6 +442,9 @@ if ( $pdsw_stub_exists ) {
 			'role'       => 'administrator',
 		)
 	);
+	if ( is_multisite() ) {
+		grant_super_admin( $pdsw_admin ); // A network gives plugin and file work to super admins alone.
+	}
 	$pdsw_sub   = wp_insert_user(
 		array(
 			'user_login' => 'pdsw_sub_' . wp_generate_password( 6, false ),

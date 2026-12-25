@@ -45,6 +45,9 @@ $__r4_admin = wp_insert_user( array( 'user_login' => 'perdita_r4_' . strtolower(
 if ( is_wp_error( $__r4_admin ) ) {
 	throw new RuntimeException( $__r4_admin->get_error_message() );
 }
+if ( is_multisite() ) {
+	grant_super_admin( $__r4_admin ); // A network keeps the file editors for super admins, and one passes every user_has_cap filter, so this ends below.
+}
 wp_set_current_user( $__r4_admin );
 
 /* ---------- the file editors ---------- */
@@ -56,6 +59,9 @@ add_filter( 'map_meta_cap', array( $__r4_sec, 'block_file_editors' ), 10, 2 );
 $ok( ! current_user_can( 'edit_plugins' ) && ! current_user_can( 'edit_themes' ) && ! current_user_can( 'edit_files' ) && current_user_can( 'manage_options' ) && current_user_can( 'activate_plugins' ), 'review 4: the editor switch denies the three file editor capabilities and no other' );
 remove_filter( 'map_meta_cap', array( $__r4_sec, 'block_file_editors' ), 10 );
 $ok( $__r4_had === current_user_can( 'edit_plugins' ), 'review 4: with the switch off, the capability is as it was' );
+if ( is_multisite() ) {
+	revoke_super_admin( $__r4_admin );
+}
 $ok( false === strpos( (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/class-perdita-security.php' ), "define( 'DISALLOW_FILE_EDIT'" ), 'review 4: no core constant gets defined' );
 
 /* ---------- every save handler checks its own nonce ---------- */

@@ -831,7 +831,7 @@ $ok( false === apply_filters( 'perdita_mcp_validate_oauth_token', false, 'some-o
 // Capability enforcement: the core safety property this whole feature rests
 // on. A Contributor-bound key must never be able to publish, only draft,
 // even when it explicitly asks to.
-$mcp_contrib_id = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_contrib', 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
+$mcp_contrib_id = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_contrib_' . strtolower( wp_generate_password( 8, false ) ), 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
 Perdita_MCP::generate_api_key( $mcp_contrib_id );
 wp_set_current_user( $mcp_contrib_id );
 
@@ -1073,7 +1073,7 @@ $delete_grant->invoke( $oauth_smoke, $wrong_audience_token );
 
 // Connections list: what the admin screen (and my profile.php self-service
 // fix) render and revoke by.
-$oauth_smoke_contrib = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_oauth_contrib', 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
+$oauth_smoke_contrib = wp_insert_user( array( 'user_login' => 'perdita_smoke_mcp_oauth_contrib_' . strtolower( wp_generate_password( 8, false ) ), 'user_pass' => wp_generate_password(), 'role' => 'contributor' ) );
 $record_connection = $oauth_ref->getMethod( 'record_connection' );
 if ( PHP_VERSION_ID < 80100 ) { $record_connection->setAccessible( true ); }
 $record_connection->invoke( $oauth_smoke, $oauth_smoke_contrib, $oauth_smoke_client_id );

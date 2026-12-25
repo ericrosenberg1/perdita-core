@@ -133,7 +133,7 @@ if ( $pdss_php && function_exists( 'shell_exec' ) ) {
 		$src = array(
 			'<?php',
 			$define ? "define( 'SEOPRESS_VERSION', '9.0' );" : '',
-			'$_SERVER["HTTP_HOST"] = "localhost";',
+			'$_SERVER["HTTP_HOST"] = ' . var_export( (string) wp_parse_url( home_url(), PHP_URL_HOST ), true ) . ';', // A network finds its site by host.
 			'require ' . var_export( ABSPATH . 'wp-load.php', true ) . ';',
 			"if ( ! class_exists( 'Perdita_SEO' ) ) { require_once PERDITA_CORE_DIR . 'inc/class-perdita-seo.php'; }",
 			"echo Perdita_SEO::other_seo_active() ? 'YES' : 'NO';",
