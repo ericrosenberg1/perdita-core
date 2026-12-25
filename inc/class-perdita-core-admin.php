@@ -143,7 +143,7 @@ class Perdita_Core_Admin {
 
 		// Module switches change what runs on the whole site, so only an
 		// administrator can use them.
-		$locked = current_user_can( 'manage_options' ) ? '' : ' disabled="disabled"';
+		$locked = ! current_user_can( 'manage_options' );
 
 		foreach ( $group_order as $group => $group_label ) {
 			if ( empty( $by_group[ $group ] ) ) {
@@ -152,11 +152,12 @@ class Perdita_Core_Admin {
 			echo '<h3 style="margin:14px 0 4px;">' . esc_html( $group_label ) . '</h3>';
 			foreach ( $by_group[ $group ] as $id => $module ) {
 				printf(
-					'<p style="margin:2px 0;"><label><input type="checkbox" name="module_%1$s" value="1" %2$s /> <strong>%3$s</strong>%4$s</label></p>',
+					'<p style="margin:2px 0;"><label><input type="checkbox" name="module_%1$s" value="1" %2$s %5$s /> <strong>%3$s</strong>%4$s</label></p>',
 					esc_attr( $id ),
-					checked( $this->core->modules->is_enabled( $id ), true, false ) . $locked,
+					checked( $this->core->modules->is_enabled( $id ), true, false ),
 					esc_html( $module['label'] ),
-					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : ''
+					$module['description'] ? ' &middot; ' . esc_html( $module['description'] ) : '',
+					disabled( $locked, true, false )
 				);
 				$disclose = ! empty( $module['disclosure']['text'] );
 				// wporg-strip:start
