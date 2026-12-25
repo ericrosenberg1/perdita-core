@@ -85,7 +85,7 @@ class Perdita_Backups_Admin {
 		$uploads  = wp_upload_dir( null, false );
 		$url_path = trailingslashit( (string) wp_parse_url( $uploads['baseurl'], PHP_URL_PATH ) ) . Perdita_Backups::DIR_NAME . '/';
 
-		$status = perdita_notice_text( 'perdita_backups' );
+		$status = perdita_core_notice_text( 'perdita_backups' );
 		$detail = get_transient( 'perdita_backups_notice_' . get_current_user_id() );
 		if ( false !== $detail ) {
 			delete_transient( 'perdita_backups_notice_' . get_current_user_id() );

@@ -397,7 +397,7 @@ class Perdita_Caching_Admin {
 		$cfg_path  = class_exists( 'Perdita_Switch_Leftovers' ) ? Perdita_Switch_Leftovers::config_path() : '';
 		$cfg_body  = '' !== $cfg_path && is_readable( $cfg_path ) ? (string) file_get_contents( $cfg_path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local wp-config.php, read only.
 		$line_ours = $wp_cache && '' !== $cfg_body && false !== strpos( $cfg_body, Perdita_Switch_Leftovers::WP_CACHE_LINE );
-		$show_line = '' !== perdita_notice_text( 'perdita_wpc' ) && class_exists( 'Perdita_Switch_Leftovers' );
+		$show_line = '' !== perdita_core_notice_text( 'perdita_wpc' ) && class_exists( 'Perdita_Switch_Leftovers' );
 		$probe     = Perdita_Caching_Tools::last_probe();
 		$no_apache = ! $apache && ! $litespeed;
 		$edge_ages = array(
@@ -438,8 +438,8 @@ class Perdita_Caching_Admin {
 			<h1><?php esc_html_e( 'Caching', 'perdita-core' ); ?></h1>
 
 			<?php
-			if ( '' !== perdita_notice_text( 'perdita_msg' ) ) {
-				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_notice_text( 'perdita_msg' ) ) . '</p></div>';
+			if ( '' !== perdita_core_notice_text( 'perdita_msg' ) ) {
+				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( perdita_core_notice_text( 'perdita_msg' ) ) . '</p></div>';
 			}
 			?>
 

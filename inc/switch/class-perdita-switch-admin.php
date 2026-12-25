@@ -267,8 +267,8 @@ class Perdita_Switch_Admin {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		echo '<div class="wrap perdita-switch"><h1>' . esc_html__( 'Switch to Perdita', 'perdita-core' ) . '</h1>';
-		$msg = perdita_notice_text( 'perdita_msg' );
-		$err = perdita_notice_text( 'perdita_err' );
+		$msg = perdita_core_notice_text( 'perdita_msg' );
+		$err = perdita_core_notice_text( 'perdita_err' );
 		if ( '' !== $msg ) {
 			echo '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>';
 		}
