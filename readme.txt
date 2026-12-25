@@ -12,7 +12,7 @@ The free companion plugin for the Perdita theme. SEO, forms, caching, security, 
 
 == Description ==
 
-Perdita Core adds the site features the Perdita theme leaves out. WordPress theme rules keep SEO output, contact forms, page caching, and custom post types out of a theme, so they live in this plugin. You set your site's design in the theme and your site's features in Perdita Core.
+Perdita Core adds the site features the Perdita theme leaves out. You set your site's design in the theme and your site's features in Perdita Core.
 
 **Perdita Core needs the free Perdita theme.** The theme is GPL, and it isn't in the WordPress.org theme directory yet. Download the zip at https://perdita.app/download (no account, no key), upload it under Appearance, Themes, and activate the theme. With any other theme active, Perdita Core loads no module and tells you why in a notice. A firewall you turned on keeps running.
 
@@ -96,7 +96,7 @@ Perdita Core contacts an outside service for the update check and for a module y
 Perdita Core contacts an outside service only for a module you turned on, and Forms only after you enter your own Turnstile keys. A fresh install contacts no outside service.
 
 wporg-only:end -->
-* **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org, or each hostname you enter in the Engines box, your site's hostname, your IndexNow key, the address of your key file, and the addresses of the post, its archive pages, and your home page. The request's user agent names Perdita Core's version and your site address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms, with a privacy section: https://www.indexnow.org/terms
+* **IndexNow** (IndexNow module). When you publish, update, or remove a public post, your site sends api.indexnow.org, or each hostname you enter in the Engines box, your site's hostname, your IndexNow key, the address of your key file, and the addresses of the post, its archive pages, and your home page. The request's user agent names Perdita Core's version and your site address. Your site sends nothing while WordPress discourages search engines. Service: https://www.indexnow.org/ Terms: https://www.indexnow.org/terms Privacy: the Privacy section of that page.
 * **Cloudflare Turnstile** (Forms and Security modules, after you enter your own Turnstile keys). Visitors' browsers load the Turnstile script from challenges.cloudflare.com on your contact form and on the login, registration, and lost password forms. Your site sends challenges.cloudflare.com your Turnstile secret key, each visitor's Turnstile token, and the visitor's IP address to check the answer. Service: https://www.cloudflare.com/products/turnstile/ Terms: https://www.cloudflare.com/website-terms/ Privacy: https://www.cloudflare.com/turnstile-privacy-policy/
 <!-- wporg-strip:start -->
 * **Google Analytics** (Analytics module, after you enter a measurement ID). Visitors' browsers load gtag.js from www.googletagmanager.com, and Google receives data about each visit. In opt-in mode, the default, Perdita Core loads gtag.js only after a visitor accepts the banner, and Google receives nothing before that. In opt-out mode, Perdita Core loads it until a visitor opts out. With Global Privacy Control, Perdita Core never loads gtag.js. Service: https://developers.google.com/analytics Terms: https://policies.google.com/terms Privacy: https://policies.google.com/privacy

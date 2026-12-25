@@ -151,7 +151,7 @@ $wr_short = preg_match( '/^License URI:.*\n\n(.+)\n/m', $wr_readme, $wr_m ) ? $w
 $ok( '' !== $wr_short && strlen( $wr_short ) <= 150 && false === strpos( $wr_short, '*' ) && false === strpos( $wr_short, '`' ), 'wporg readme: the short description is 150 characters or fewer with no markup (' . strlen( $wr_short ) . ')' );
 
 $ok( false !== strpos( $wr_dir, 'https://perdita.app/download' ), 'wporg readme: the directory variant says where to get the Perdita theme' );
-$ok( false !== stripos( $wr_dir, 'public beta' ), 'wporg readme: the directory variant says the plugin is in public beta' );
+$ok( false === stripos( $wr_dir, 'beta' ), 'wporg readme: the directory variant has a plain version, so it never says beta' );
 $ok( (bool) preg_match( '/^= Where do I get help\? =\n\n.*support forum/m', $wr_dir ), 'wporg readme: the directory variant says how to get support' );
 
 // Each variant tells the truth about its own defaults.
