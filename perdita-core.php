@@ -197,7 +197,7 @@ function perdita_core_render_version_notice( array $drift ) {
 	echo '<div class="notice notice-warning"><p>';
 	echo esc_html(
 		sprintf(
-			/* translators: %s: list like "Perdita theme 0.18.0-alpha, Perdita Core 0.17.1-alpha" */
+			/* translators: %s: list like "Perdita theme 0.18.0, Perdita Core 0.17.1" */
 			__( 'Perdita versions are out of step: %s.', 'perdita-core' ),
 			implode( ', ', $parts )
 		)
@@ -243,8 +243,9 @@ function perdita_core_version_notice_dismiss_link( array $drift ) {
 function perdita_core_version_actions( array $drift ) {
 	$top = '';
 	foreach ( $drift as $version ) {
-		if ( '' === $top || version_compare( (string) $version, $top, '>' ) ) {
-			$top = (string) $version;
+		$version = Perdita_Core::release_number( $version );
+		if ( '' === $top || version_compare( $version, $top, '>' ) ) {
+			$top = $version;
 		}
 	}
 	$labels  = array(
@@ -254,7 +255,7 @@ function perdita_core_version_actions( array $drift ) {
 	);
 	$actions = array();
 	foreach ( $drift as $slug => $version ) {
-		if ( ! isset( $labels[ $slug ] ) || version_compare( (string) $version, $top, '>=' ) ) {
+		if ( ! isset( $labels[ $slug ] ) || version_compare( Perdita_Core::release_number( $version ), $top, '>=' ) ) {
 			continue;
 		}
 		$actions[] = array(

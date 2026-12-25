@@ -336,14 +336,14 @@ final class Perdita_Core {
 	}
 
 	/**
-	 * The theme has to be 0.17.0-alpha or newer, the first version that no
+	 * The theme has to be 0.17.0 or newer, the first version that no
 	 * longer declares Perdita_Modules, Perdita_SEO_Store, Perdita_Shortcodes
 	 * and Perdita_Section itself. Booting this plugin against an older theme
 	 * would redeclare those classes and fatal on every request, so a site
 	 * that activates the plugin first (the safe upgrade order) stays inert
 	 * until the theme is updated, and then boots on the next request.
 	 */
-	const MIN_THEME = '0.17.0-alpha';
+	const MIN_THEME = '0.17.0';
 
 	/**
 	 * Why the plugin cannot boot right now, or 'ok'.
@@ -354,7 +354,7 @@ final class Perdita_Core {
 		if ( ! function_exists( 'perdita' ) || ! class_exists( 'Perdita_Settings' ) || 'perdita' !== wp_get_theme()->get_template() ) {
 			return 'missing';
 		}
-		if ( ! defined( 'PERDITA_VERSION' ) || version_compare( PERDITA_VERSION, self::MIN_THEME, '<' ) ) {
+		if ( ! defined( 'PERDITA_VERSION' ) || version_compare( self::release_number( PERDITA_VERSION ), self::MIN_THEME, '<' ) ) {
 			return 'old';
 		}
 		return 'ok';
@@ -379,6 +379,19 @@ final class Perdita_Core {
 	}
 
 	/**
+	 * A version without its pre-release label, for comparisons between the
+	 * theme, this plugin, and Perdita Pro. We drop the label because in
+	 * version_compare() a labelled version is below the plain one, though
+	 * both are the same release.
+	 *
+	 * @param string $version Such as "1.2.3" with or without a label.
+	 * @return string X.Y.Z.
+	 */
+	public static function release_number( $version ) {
+		return (string) preg_replace( '/-(?:alpha|beta|rc)(?:[.-]?\d+)*$/i', '', trim( (string) $version ) );
+	}
+
+	/**
 	 * The theme, this plugin, and Perdita Pro ship together under one
 	 * version number (bin/bump-version.sh in the theme repo moves all of
 	 * them at once, and every build script refuses a version the others do
@@ -386,8 +399,9 @@ final class Perdita_Core {
 	 * do not all agree, and an empty array when they do, or when only one
 	 * piece is installed, which cannot disagree with anything.
 	 *
-	 * Agreement is version_compare() equality: "0.18.0-alpha" and
-	 * "0.18.0" are different builds, not the same version.
+	 * Agreement is version_compare() equality of the release numbers, so a
+	 * pre-release label alone is no drift: we ship the wordpress.org
+	 * copy of one piece as X.Y.Z beside a labelled sibling.
 	 *
 	 * A piece named by the perdita_version_drift_exempt filter stays out of
 	 * the comparison. A piece that stopped taking updates names itself here when it
@@ -412,9 +426,9 @@ final class Perdita_Core {
 		if ( count( $v ) < 2 ) {
 			return array();
 		}
-		$first = (string) reset( $v );
+		$first = self::release_number( reset( $v ) );
 		foreach ( $v as $version ) {
-			if ( 0 !== version_compare( (string) $version, $first ) ) {
+			if ( 0 !== version_compare( self::release_number( $version ), $first ) ) {
 				return $v;
 			}
 		}
