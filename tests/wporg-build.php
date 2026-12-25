@@ -42,7 +42,11 @@ foreach ( array( 'tests', 'bin', 'README.md', 'CLAUDE.md' ) as $wc_path ) {
 $wc_header = get_file_data( PERDITA_CORE_DIR . 'perdita-core.php', array( 'v' => 'Version', 'u' => 'Update URI' ) );
 $wc_ok( 1 === preg_match( '/^\d+\.\d+\.\d+$/', $wc_header['v'] ), 'the plugin header declares a plain X.Y.Z version (' . $wc_header['v'] . ')' );
 $wc_ok( '' === $wc_header['u'], 'the plugin header has no Update URI' );
-$wc_ok( 0 === strpos( PERDITA_CORE_VERSION, $wc_header['v'] ), 'PERDITA_CORE_VERSION keeps the lock-step string (' . PERDITA_CORE_VERSION . ')' );
+$wc_ok( PERDITA_CORE_VERSION === $wc_header['v'], 'PERDITA_CORE_VERSION matches the plugin header (' . PERDITA_CORE_VERSION . ')' );
+$wc_stable = get_file_data( PERDITA_CORE_DIR . 'readme.txt', array( 's' => 'Stable tag' ) );
+$wc_ok( PERDITA_CORE_VERSION === $wc_stable['s'], 'the readme Stable tag matches too (' . $wc_stable['s'] . ')' );
+$wc_ok( array() === Perdita_Core::version_drift( array( 'theme' => $wc_header['v'] . '-' . 'beta', 'core' => $wc_header['v'], 'pro' => $wc_header['v'] . '-' . 'beta' ) ), 'lock step: a labelled theme and add-on beside this Core are in step' );
+$wc_ok( ! file_exists( PERDITA_CORE_DIR . 'inc/class-perdita-core-legacy.php' ) && ! class_exists( 'Perdita_Core_Legacy' ), 'stripped: the self-hosted clean-up file and class' );
 
 // Every PHP, JS, and CSS file: no marker text, no updater name, no call that
 // changes a plugin's activation, no Pro-only catalog.
@@ -85,7 +89,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 	if ( preg_match( '/\b(?:free backups|slim build|trial version|upgrade to|without Pro|premium\(\)|left for later|Nothing hooks this)\b/i', $wc_src ) ) {
 		$wc_hits['trialware'][] = $wc_rel;
 	}
-	if ( preg_match( '/\b(?:wp_salt|AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT)\b/', $wc_src ) ) {
+	if ( preg_match( '/\b(?:wp_salt|AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|[A-Z0-9_]*_SALT)\b/', $wc_src ) ) {
 		$wc_hits['salt'][] = $wc_rel;
 	}
 	if ( preg_match( '/\b(?:AUTH_COOKIE|SECURE_AUTH_COOKIE|LOGGED_IN_COOKIE)\b|wp_parse_auth_cookie|wp_validate_auth_cookie|\$_SERVER\[\s*[\'"]HTTP_COOKIE/', $wc_src ) ) {
@@ -102,7 +106,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( PERDITA
 }
 $wc_ok( ! $wc_hits['switch'], 'build: Switch has no code that turns a plugin off or on (' . implode( ', ', $wc_hits['switch'] ) . ')' );
 $wc_ok( ! $wc_hits['trialware'], 'build: no wording that reads like a limited version (' . implode( ', ', $wc_hits['trialware'] ) . ')' );
-$wc_ok( ! array_diff( $wc_hits['salt'], array( 'inc/class-perdita-crypto.php' ) ), 'build: only Perdita_Crypto names a WordPress salt (' . implode( ', ', $wc_hits['salt'] ) . ')' );
+$wc_ok( ! $wc_hits['salt'], 'build: no file names a WordPress key or salt (' . implode( ', ', $wc_hits['salt'] ) . ')' );
 $wc_ok( ! $wc_hits['cookie'], 'build: no code names or reads a WordPress sign-in cookie (' . implode( ', ', $wc_hits['cookie'] ) . ')' );
 $wc_ok( ! $wc_hits['phpfile'], 'build: no guard file is PHP (' . implode( ', ', $wc_hits['phpfile'] ) . ')' );
 // Two version labels, and one pointer each on SEO, Subscriptions, and Caching.
