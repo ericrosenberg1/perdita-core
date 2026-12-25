@@ -429,6 +429,33 @@ final class Perdita_Core {
 		$this->init();
 	}
 
+	/**
+	 * A folder for this plugin's own files: uploads/perdita-core/<name>/.
+	 * Every file the plugin writes goes under that one folder, wherever the
+	 * site keeps its uploads. On multisite each site has its own.
+	 *
+	 * @param string $name Subfolder, such as 'backups'. '' for the folder itself.
+	 * @return string Absolute path with a trailing slash. Nothing is created.
+	 */
+	public static function data_dir( $name = '' ) {
+		$uploads = wp_upload_dir( null, false );
+		$dir     = trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) . 'perdita-core/';
+		return '' === $name ? $dir : $dir . trim( (string) $name, '/' ) . '/';
+	}
+
+	/**
+	 * The public address of data_dir(), to check whether a server hands out
+	 * the files in it.
+	 *
+	 * @param string $name Subfolder.
+	 * @return string URL with a trailing slash.
+	 */
+	public static function data_url( $name = '' ) {
+		$uploads = wp_upload_dir( null, false );
+		$url     = trailingslashit( (string) $uploads['baseurl'] ) . 'perdita-core/';
+		return '' === $name ? $url : $url . trim( (string) $name, '/' ) . '/';
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Plugin option: module enable state
 	 * ------------------------------------------------------------------- */
