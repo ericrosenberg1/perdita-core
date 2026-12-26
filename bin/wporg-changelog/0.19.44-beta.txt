@@ -1,0 +1,1 @@
+* Fix: with Trust my proxy already on and no X-Forwarded-For on your request, the Security screen tells you to ask your host for the header, not to turn the box on.

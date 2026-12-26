@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.43-beta
+Stable tag: 0.19.44-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,10 @@ With the MCP module, you open an authenticated API on your own site to an AI cli
 Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
+
+= 0.19.44-beta =
+* Fix: with Trust my proxy already on and no X-Forwarded-For on your request, the Security screen tells you to ask your host for the header, not to turn the box on.
+* Fix: when Perdita Core can't fetch its update manifest, the error tells you to click Check again on Dashboard, Updates, since Perdita remembers a failed fetch for 2 hours.
 
 = 0.19.43-beta =
 * Change: Perdita Core needs WordPress 6.9 or later. The page cache and the CDN rewrite now work inside WordPress's own template output buffer and open no buffer of their own.
