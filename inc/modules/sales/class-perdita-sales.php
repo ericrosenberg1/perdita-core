@@ -429,18 +429,20 @@ class Perdita_Sales {
 
 	/**
 	 * File name parts a product may never deliver from any place after the
-	 * first dot: PHP, which the server would run, and SQL dumps, which hand a
-	 * buyer the site's data. So shell.php.pdf, wp-config.php.bak, dump.sql,
-	 * and dump.sql.gz are all refused.
+	 * first dot: PHP, which the server would run, and SQL dumps and SQLite
+	 * databases, which hand a buyer the site's data. So shell.php.pdf,
+	 * wp-config.php.bak, dump.sql, dump.sql.gz, and site.sqlite are all
+	 * refused.
 	 */
-	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'sql' );
+	const REFUSED_FILE_EXTENSIONS = array( 'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'pht', 'phps', 'sql', 'sqlite', 'sqlite3' );
 
 	/**
-	 * Final extensions a product may never deliver: logs and server config.
-	 * Only the last part counts, so a real product such as error.log.pdf
-	 * still delivers.
+	 * Final extensions a product may never deliver: logs, server config, and
+	 * PEM files, which can hold a private key. Only the last part counts, so a
+	 * real product such as error.log.pdf still delivers. is_refused_file_name()
+	 * also refuses a rotated log, and is_refused_key_file() covers .key.
 	 */
-	const REFUSED_FINAL_EXTENSIONS = array( 'log', 'ini', 'htaccess', 'htpasswd' );
+	const REFUSED_FINAL_EXTENSIONS = array( 'log', 'ini', 'htaccess', 'htpasswd', 'pem' );
 
 	/**
 	 * Absolute paths, with a trailing slash, of the folders under uploads
@@ -488,17 +490,22 @@ class Perdita_Sales {
 	/**
 	 * Whether a file's name marks it as something no product may deliver: a
 	 * dotfile (.htaccess, .user.ini, .env), a PHP or SQL part anywhere after
-	 * the first dot (REFUSED_FILE_EXTENSIONS), or a log or server config
-	 * final extension (REFUSED_FINAL_EXTENSIONS). Script types such as .pl,
-	 * .py, and .sh deliver, since sellers ship tools and manuals with those
-	 * names (manual.pl.pdf is a Polish manual).
+	 * the first dot (REFUSED_FILE_EXTENSIONS), a log, server config, or PEM
+	 * final extension (REFUSED_FINAL_EXTENSIONS), or a rotated log (debug.log.1,
+	 * debug.log.2.gz, debug.log-20261229). An editor's backup copy counts as
+	 * the file it copies, so wp-config.php~ is refused. Script types such as
+	 * .pl, .py, and .sh deliver, since sellers ship tools and manuals with
+	 * those names (manual.pl.pdf is a Polish manual).
 	 *
 	 * @param string $path File path or name.
 	 * @return bool
 	 */
 	public static function is_refused_file_name( $path ) {
-		$name = strtolower( wp_basename( (string) $path ) );
+		$name = rtrim( strtolower( wp_basename( (string) $path ) ), '~' );
 		if ( '' === $name || '.' === $name[0] ) {
+			return true;
+		}
+		if ( preg_match( '/\.log(?:[.-]\d+)+(?:\.(?:gz|bz2|xz|zst))?$/', $name ) || preg_match( '/\.log\.(?:gz|bz2|xz|zst|old|bak)$/', $name ) ) {
 			return true;
 		}
 		$parts = explode( '.', $name );
@@ -507,6 +514,22 @@ class Perdita_Sales {
 			return true;
 		}
 		return $parts && in_array( end( $parts ), self::REFUSED_FINAL_EXTENSIONS, true );
+	}
+
+	/**
+	 * Whether a .key file is something other than an Apple Keynote deck. TLS
+	 * and SSH private keys share that extension with Keynote, and sellers do
+	 * ship Keynote templates, so the first bytes decide: a deck is a zip file.
+	 * A .key file Perdita can't read is refused.
+	 *
+	 * @param string $real The file's resolved absolute path.
+	 * @return bool
+	 */
+	private static function is_refused_key_file( $real ) {
+		if ( '.key' !== substr( rtrim( strtolower( $real ), '~' ), -4 ) ) {
+			return false;
+		}
+		return 'PK' !== (string) @file_get_contents( $real, false, null, 0, 2 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- Two bytes of a local file, and an unreadable file counts as refused.
 	}
 
 	/**
@@ -572,7 +595,7 @@ class Perdita_Sales {
 
 		// The name as stored and the name it resolves to: a symlink called
 		// book.pdf that points at dump.sql is refused, and so is the reverse.
-		$refused = self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real );
+		$refused = self::is_refused_file_name( $candidate ) || self::is_refused_file_name( $real ) || self::is_refused_key_file( $real );
 
 		/**
 		 * Filter the name check's verdict for a product's file. Return false

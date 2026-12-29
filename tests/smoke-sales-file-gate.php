@@ -143,17 +143,23 @@ remove_filter( 'perdita_sales_private_upload_dirs', $sfg_extra2 );
 // File types that are never a product and are dangerous to hand out: PHP
 // or SQL anywhere after the first dot, a log or server config as the last
 // extension, and any dotfile.
-foreach ( array( 'shell.php', 'shell.PHP', 'old.php5', 'page.phtml', 'lib.phar', 'shell.php.pdf', 'wp-config.php.bak', 'dump.sql', 'dump.sql.gz', 'dump.sql.zip', 'debug.log', 'error.log', 'debug.log.php', 'php.ini', 'site.htaccess', 'users.htpasswd', '.htaccess', '.user.ini', '.env', '.secret.pdf' ) as $sfg_name ) {
+foreach ( array( 'shell.php', 'shell.PHP', 'old.php5', 'page.phtml', 'lib.phar', 'shell.php.pdf', 'wp-config.php.bak', 'dump.sql', 'dump.sql.gz', 'dump.sql.zip', 'debug.log', 'error.log', 'debug.log.php', 'php.ini', 'site.htaccess', 'users.htpasswd', '.htaccess', '.user.ini', '.env', '.secret.pdf', 'wp-config.php~', 'dump.sql~', 'debug.log~', 'debug.log.1', 'debug.log.2.gz', 'debug.log.gz', 'debug.log.old', 'debug.log-20261229', 'debug.log-20261229.gz', 'site.sqlite', 'site.sqlite3', 'site.sqlite.zip', 'server.pem', 'server.PEM', 'server.key', 'server.key~' ) as $sfg_name ) {
 	$sfg_rel = $sfg_write( 'perdita-smoke-dl/' . $sfg_name );
 	$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses a ' . $sfg_name . ' file' );
 }
 
 // Real products whose names share a part with a script type, a log, or
 // server config still deliver.
-foreach ( array( 'manual.pl.pdf', 'tool.py', 'setup.sh', 'run.cgi', 'page.shtml', 'app.jsp', 'site.asp', 'site.aspx', 'error.log.pdf', 'config.ini.txt' ) as $sfg_name ) {
+foreach ( array( 'manual.pl.pdf', 'tool.py', 'setup.sh', 'run.cgi', 'page.shtml', 'app.jsp', 'site.asp', 'site.aspx', 'error.log.pdf', 'config.ini.txt', 'captains.log.1.pdf', 'photo.1.zip', 'dialog.1.zip', 'keyboard.zip' ) as $sfg_name ) {
 	$sfg_rel = $sfg_write( 'perdita-smoke-dl/' . $sfg_name );
 	$ok( realpath( $sfg_base . $sfg_rel ) === $sfg_path( $sfg_rel ), 'sales file gate: delivers a ' . $sfg_name . ' file' );
 }
+
+// Apple Keynote decks share .key with private keys. A deck is a zip file.
+$sfg_rel = $sfg_write( 'perdita-smoke-dl/deck.key', "PK\x03\x04smoke" );
+$ok( realpath( $sfg_base . $sfg_rel ) === $sfg_path( $sfg_rel ), 'sales file gate: delivers a Keynote deck named deck.key' );
+$sfg_rel = $sfg_write( 'perdita-smoke-dl/empty.key', '' );
+$ok( '' === $sfg_path( $sfg_rel ), 'sales file gate: refuses an empty .key file' );
 
 // perdita_sales_refuse_file overturns the name check, and nothing else.
 $sfg_sqlzip = $sfg_write( 'perdita-smoke-dl/catalog.sql.zip' );
