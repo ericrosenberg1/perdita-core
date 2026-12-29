@@ -55,7 +55,7 @@ class Perdita_Backups_Admin {
 			'perdita',
 			__( 'Backups', 'perdita-core' ),
 			__( 'Backups', 'perdita-core' ),
-			'manage_options',
+			Perdita_Backups::capability(),
 			self::PAGE,
 			array( $this, 'render' )
 		);
@@ -75,7 +75,7 @@ class Perdita_Backups_Admin {
 	 * Render the Backups screen.
 	 */
 	public function render() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( Perdita_Backups::capability() ) ) {
 			return;
 		}
 
