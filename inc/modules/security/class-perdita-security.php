@@ -534,9 +534,12 @@ class Perdita_Security {
 	/**
 	 * On a failed login: increment the failure counter for the IP, and start a
 	 * lockout once it crosses the configured maximum. Allowlisted IPs are never
-	 * counted or locked out.
+	 * counted or locked out. The record also counts failures per username
+	 * tried, so clear_failures() can take back one user's own typos.
+	 *
+	 * @param string $username Username or email tried.
 	 */
-	public function record_failure() {
+	public function record_failure( $username = '' ) {
 		$ip = $this->client_ip();
 		if ( '' === $ip || $this->is_allowlisted( $ip ) ) {
 			return;
@@ -562,6 +565,10 @@ class Perdita_Security {
 			return;
 		}
 		$record['count'] = (int) $record['count'] + 1;
+		$name            = self::name_key( $username );
+		$record['names'] = isset( $record['names'] ) && is_array( $record['names'] ) ? $record['names'] : array();
+		$record['names'][ $name ] = ( isset( $record['names'][ $name ] ) ? (int) $record['names'][ $name ] : 0 ) + 1;
+		$record['expires']        = $now + $window;
 
 		if ( $record['count'] >= $max ) {
 			// A new lockout. Count it, and once enough have piled up inside
@@ -571,7 +578,8 @@ class Perdita_Security {
 			$length                 = $this->next_lockout_length( $ip, $lockout );
 			$until                  = $now + $length;
 			$record['locked_until'] = $until;
-			set_transient( $key, $record, max( $window, $until - $now ) );
+			$record['expires']      = max( $record['expires'], $until );
+			set_transient( $key, $record, $record['expires'] - $now );
 			return;
 		}
 
@@ -619,18 +627,57 @@ class Perdita_Security {
 	}
 
 	/**
-	 * On a successful login: clear the failure counter for the IP so a real user
-	 * starts clean.
+	 * The key a tried username counts under: a hash, so no name lands in the
+	 * options table.
 	 *
-	 * @param string       $user_login Username (unused).
-	 * @param WP_User|null $user       The user (unused).
+	 * @param string $username Username or email.
+	 * @return string
+	 */
+	private static function name_key( $username ) {
+		return md5( strtolower( trim( is_scalar( $username ) ? (string) $username : '' ) ) );
+	}
+
+	/**
+	 * On a successful login: take this user's own failures (by username and by
+	 * email) off the address's count. Failures for any other username stay, so
+	 * signing in to one account never buys more guesses at another. The record
+	 * keeps its expiry, and a lockout ends early only when no failure is left.
+	 *
+	 * @param string       $user_login Username.
+	 * @param WP_User|null $user       The user.
 	 */
 	public function clear_failures( $user_login = '', $user = null ) {
 		$ip = $this->client_ip();
 		if ( '' === $ip ) {
 			return;
 		}
-		delete_transient( $this->transient_key( $ip ) );
+		$key    = $this->transient_key( $ip );
+		$record = get_transient( $key );
+		if ( ! is_array( $record ) || empty( $record['names'] ) || ! is_array( $record['names'] ) ) {
+			return;
+		}
+		$names = array( self::name_key( $user_login ) );
+		if ( $user instanceof WP_User ) {
+			$names[] = self::name_key( $user->user_login );
+			$names[] = self::name_key( $user->user_email );
+		}
+		$cleared = 0;
+		foreach ( array_unique( $names ) as $name ) {
+			if ( isset( $record['names'][ $name ] ) ) {
+				$cleared += (int) $record['names'][ $name ];
+				unset( $record['names'][ $name ] );
+			}
+		}
+		if ( ! $cleared ) {
+			return;
+		}
+		$record['count'] = (int) $record['count'] - $cleared;
+		$ttl             = ( isset( $record['expires'] ) ? (int) $record['expires'] : 0 ) - time();
+		if ( $record['count'] <= 0 || $ttl <= 0 ) {
+			delete_transient( $key );
+			return;
+		}
+		set_transient( $key, $record, $ttl );
 	}
 
 	/* ---------- 2. security headers ---------- */
