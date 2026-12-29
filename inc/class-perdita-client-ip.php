@@ -135,6 +135,41 @@ class Perdita_Client_IP {
 	}
 
 	/**
+	 * One visitor's address for a counter. An IPv6 visitor usually has a
+	 * whole /64, so every address in it shares one counter. An IPv4-mapped
+	 * address counts as its IPv4 address.
+	 *
+	 * @param string $ip Address.
+	 * @return string The IPv4 address, the /64, or the input when it isn't an address.
+	 */
+	public static function bucket( $ip ) {
+		$ip     = trim( (string) $ip );
+		$packed = false !== strpos( $ip, ':' ) ? @inet_pton( $ip ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- anything that isn't an address keeps its raw text.
+		if ( false === $packed || 16 !== strlen( $packed ) ) {
+			return $ip;
+		}
+		if ( str_repeat( "\0", 10 ) . "\xff\xff" === substr( $packed, 0, 12 ) ) {
+			return (string) inet_ntop( substr( $packed, 12 ) );
+		}
+		return bin2hex( substr( $packed, 0, 8 ) ) . '::/64';
+	}
+
+	/**
+	 * Whether this request came through a proxy Perdita can't identify, so
+	 * get() may be the same address for every visitor. A counter keyed on
+	 * the address needs a much higher limit then. Reads only whether a
+	 * header is there, never its value.
+	 *
+	 * @return bool
+	 */
+	public static function behind_unknown_proxy() {
+		if ( '' !== self::from_cloudflare() || '' !== self::from_proxy() ) {
+			return false;
+		}
+		return ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) || ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- presence check only.
+	}
+
+	/**
 	 * Most X-Forwarded-For entries Perdita reads, from the right.
 	 */
 	const MAX_HOPS = 32;
