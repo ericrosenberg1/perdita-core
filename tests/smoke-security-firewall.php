@@ -74,8 +74,8 @@ foreach ( glob( PERDITA_CORE_DIR . 'inc/modules/security/firewall/*.php' ) as $p
 $pfw_engine_src = (string) file_get_contents( PERDITA_CORE_DIR . 'inc/modules/security/firewall/class-perdita-firewall.php' );
 // settle() runs inside WordPress and defer() may, so those two calls sit
 // behind function_exists() guards.
-$ok( false !== strpos( $pfw_engine_src, "if ( function_exists( 'add_action' ) ) {\n\t\t\tadd_action( \$tag, \$callback" ) && false !== strpos( $pfw_engine_src, "function_exists( 'current_user_can' ) && current_user_can( \$cap )" ), 'firewall: the engine guards its two WordPress calls with function_exists()' );
-$pfw_engine_bare = str_replace( array( "add_action( \$tag, \$callback", 'current_user_can( $cap )' ), '', $pfw_engine_src );
+$ok( false !== strpos( $pfw_engine_src, "if ( function_exists( 'add_action' ) ) {\n\t\t\tadd_action( \$tag, \$callback" ) && false !== strpos( $pfw_engine_src, "function_exists( 'current_user_can' ) && current_user_can( \$cap )" ) && false !== strpos( $pfw_engine_src, "! function_exists( 'wp_validate_application_password' )" ), 'firewall: the engine guards its WordPress calls with function_exists()' );
+$pfw_engine_bare = str_replace( array( "add_action( \$tag, \$callback", 'current_user_can( $cap )', 'wp_validate_application_password( false )' ), '', $pfw_engine_src );
 $ok( ! preg_match( '/\b(?:get_option|apply_filters|add_action|current_user_can|esc_html|wp_[a-z_]+)\s*\(/', $pfw_engine_bare ), 'firewall: the engine calls no other WordPress function, so it runs before WordPress loads' );
 
 /* ---------- engine config for the corpus ---------- */
@@ -115,9 +115,8 @@ $pfw_li    = array( 'wordpress_logged_in_' . md5( 'smoke' ) => 'admin|' . ( time
 $pfw_trust = array( Perdita_Firewall::TRUST_COOKIE => Perdita_Firewall::trust_value( 1, time() + 3600, $pfw_cfg['key'], $pfw_token ) ) + $pfw_li;
 $pfw_unhook = function () {
 	remove_action( 'init', array( 'Perdita_Firewall', 'settle' ), Perdita_Firewall::SETTLE_PRIORITY );
-	remove_action( 'init', array( 'Perdita_Firewall', 'settle_if_trusted' ), Perdita_Firewall::SETTLE_PRIORITY );
+	remove_action( 'init', array( 'Perdita_Firewall', 'settle_early' ), Perdita_Firewall::SETTLE_PRIORITY );
 	remove_action( 'wp', array( 'Perdita_Firewall', 'settle' ), Perdita_Firewall::SETTLE_PRIORITY );
-	remove_action( 'xmlrpc_call', array( 'Perdita_Firewall', 'settle' ), Perdita_Firewall::SETTLE_PRIORITY );
 	remove_filter( 'rest_authentication_errors', array( 'Perdita_Firewall', 'settle_rest' ), Perdita_Firewall::REST_SETTLE_PRIORITY );
 };
 $pfw_run   = function ( $req ) use ( $pfw_cfg, $pfw_server ) {
@@ -1199,7 +1198,7 @@ $ok( 'anomaly-003' === $pfw_apv['rule'] && Perdita_Firewall::should_defer( $pfw_
 $pfw_xssv = Perdita_Firewall::run( $pfw_cfg, $pfw_apsrv, array(), array(), array(), array(), wp_json_encode( array( 'title' => 'Embed', 'content' => '<script src="https://example.test/embed.js"></script>' ) ) );
 $ok( 'xss' === $pfw_xssv['category'] && Perdita_Firewall::should_defer( $pfw_xssv, $pfw_cfg, array(), $pfw_apsrv, 'plugin' ), 'firewall app passwords: an Authorization header defers a content block in any category' );
 $ok( ! Perdita_Firewall::should_defer( array_merge( $pfw_xssv, array( 'category' => 'ip_blocklist' ) ), $pfw_cfg, array(), $pfw_apsrv, 'plugin' ), 'firewall app passwords: an Authorization header never defers an IP block' );
-$ok( 'rest' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_apsrv ) && 'rest' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/?rest_route=/wp/v2/posts', array( 'QUERY_STRING' => 'rest_route=/wp/v2/posts' ) ) ) && 'rest' === Perdita_Firewall::settle_point( array_merge( $pfw_cfg, array( 'rest_prefix' => 'api' ) ), $pfw_server( '/blog/api/wp/v2/posts' ) ) && 'xmlrpc' === Perdita_Firewall::settle_point( $pfw_cfg, array( 'SCRIPT_FILENAME' => ABSPATH . 'xmlrpc.php', 'REQUEST_URI' => '/xmlrpc.php' ) ) && 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-admin/post.php' ) ) && 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-jsonx/' ) ), 'firewall anomaly-003: deferred verdicts settle on the REST hook, XML-RPC\'s own hook, or init' );
+$ok( 'rest' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_apsrv ) && 'rest' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/?rest_route=/wp/v2/posts', array( 'QUERY_STRING' => 'rest_route=/wp/v2/posts' ) ) ) && 'rest' === Perdita_Firewall::settle_point( array_merge( $pfw_cfg, array( 'rest_prefix' => 'api' ) ), $pfw_server( '/blog/api/wp/v2/posts' ) ) && 'init' === Perdita_Firewall::settle_point( $pfw_cfg, array( 'SCRIPT_FILENAME' => ABSPATH . 'xmlrpc.php', 'REQUEST_URI' => '/xmlrpc.php' ) ) && 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-admin/post.php' ) ) && 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-jsonx/' ) ), 'firewall anomaly-003: deferred verdicts settle on the REST hook or init' );
 $ok( ( function_exists( 'rest_get_url_prefix' ) ? rest_get_url_prefix() : 'wp-json' ) === $pfw_cfg['rest_prefix'], 'firewall anomaly-003: the config carries the REST prefix' );
 $pfw_prev_user = get_current_user_id();
 $pfw_ap_users  = array();
@@ -1208,7 +1207,7 @@ foreach ( array( 'editor', 'subscriber' ) as $pfw_role ) {
 }
 if ( ! is_wp_error( $pfw_ap_users['editor'] ) && ! is_wp_error( $pfw_ap_users['subscriber'] ) ) {
 	Perdita_Firewall::defer( $pfw_cfg, $pfw_apv, $pfw_apsrv );
-	$ok( Perdita_Firewall::REST_SETTLE_PRIORITY === has_filter( 'rest_authentication_errors', array( 'Perdita_Firewall', 'settle_rest' ) ) && false !== has_action( 'wp', array( 'Perdita_Firewall', 'settle' ) ) && false === has_action( 'init', array( 'Perdita_Firewall', 'settle' ) ), 'firewall anomaly-003: a REST verdict skips init, where application passwords are still unknown' );
+	$ok( Perdita_Firewall::REST_SETTLE_PRIORITY === has_filter( 'rest_authentication_errors', array( 'Perdita_Firewall', 'settle_rest' ) ) && false !== has_action( 'wp', array( 'Perdita_Firewall', 'settle' ) ) && false !== has_action( 'init', array( 'Perdita_Firewall', 'settle_early' ) ), 'firewall anomaly-003: a REST verdict checks the user on init and settles on the REST hook' );
 	wp_set_current_user( $pfw_ap_users['editor'] );
 	$pfw_v = Perdita_Firewall::resolve_pending();
 	$ok( 'allow' === $pfw_v['action'] && 'trusted_user' === $pfw_v['reason'], 'firewall anomaly-003: an application password REST post of 1.5 MB from an editor passes' );
@@ -1230,15 +1229,108 @@ if ( ! is_wp_error( $pfw_ap_users['editor'] ) && ! is_wp_error( $pfw_ap_users['s
 	$pfw_unhook();
 	$pfw_xsrv = array( 'SCRIPT_FILENAME' => ABSPATH . 'xmlrpc.php', 'REQUEST_URI' => '/xmlrpc.php', 'REQUEST_METHOD' => 'POST' );
 	Perdita_Firewall::defer( $pfw_cfg, $pfw_apv, $pfw_xsrv );
-	$ok( false !== has_action( 'xmlrpc_call', array( 'Perdita_Firewall', 'settle' ) ) && false !== has_action( 'init', array( 'Perdita_Firewall', 'settle_if_trusted' ) ), 'firewall anomaly-003: an XML-RPC verdict settles on xmlrpc_call, after XML-RPC logs the user in' );
-	wp_set_current_user( $pfw_ap_users['subscriber'] );
-	Perdita_Firewall::settle_if_trusted();
-	$ok( Perdita_Firewall::has_pending(), 'firewall anomaly-003: at init, an XML-RPC user without the capability still waits for xmlrpc_call' );
-	wp_set_current_user( $pfw_ap_users['editor'] );
-	Perdita_Firewall::settle_if_trusted();
-	$ok( ! Perdita_Firewall::has_pending() && 'allow' === Perdita_Firewall::last_verdict()['action'], 'firewall anomaly-003: an XML-RPC user WordPress already knows at init passes' );
+	$ok( false !== has_action( 'init', array( 'Perdita_Firewall', 'settle' ) ) && false === has_action( 'xmlrpc_call', array( 'Perdita_Firewall', 'settle' ) ), 'firewall: an XML-RPC verdict settles on init, since we never scan the XML body and a method may skip xmlrpc_call' );
+	Perdita_Firewall::resolve_pending( true );
 	$pfw_unhook();
 }
+
+/* ---------- 2026-12-29: linear rules, script-based settling, and form bodies ---------- */
+
+// Each rule against 200,000 bytes built to make a backtracking pattern
+// quadratic. Before this, 100,000 spaces after a quote took seconds.
+$pfw_slow = array(
+	'quote, spaces'       => "'" . str_repeat( ' ', 200000 ) . 'x--',
+	'quote, spaces, by'   => "'" . str_repeat( ' ', 200000 ) . 'x by --',
+	'union#'              => str_repeat( 'union#', 33000 ),
+	'union, spaces'       => 'union' . str_repeat( ' ', 200000 ),
+	'open comments'       => str_repeat( '/*', 100000 ),
+	'stacked selects'     => str_repeat( '1;select ', 22000 ),
+	'concat, spaces'      => 'concat(' . str_repeat( ' ', 200000 ),
+	'extractvalue, space' => 'extractvalue(' . str_repeat( ' ', 200000 ),
+	'href, spaces'        => 'href=' . str_repeat( ' ', 200000 ) . ':',
+	'alert, spaces'       => 'alert(' . str_repeat( ' ', 200000 ),
+	'script, spaces'      => '<' . str_repeat( ' ', 200000 ) . 'script_',
+	'link, spaces'        => '<link rel=' . str_repeat( ' ', 200000 ),
+	'style, spaces'       => 'style=url(' . str_repeat( ' ', 200000 ) . 'javascript',
+	'char list'           => 'char(' . str_repeat( '1,', 100000 ),
+	'open tags'           => str_repeat( '<a', 100000 ) . '=',
+);
+foreach ( $pfw_slow as $pfw_label => $pfw_text ) {
+	$pfw_worst = 0;
+	$pfw_error = '';
+	foreach ( Perdita_Firewall::rules() as $pfw_set ) {
+		foreach ( $pfw_set as $pfw_id => $pfw_pattern ) {
+			$pfw_t = microtime( true );
+			if ( false === preg_match( '~' . $pfw_pattern . '~s', $pfw_text ) ) {
+				$pfw_error = $pfw_id . ' ' . preg_last_error_msg();
+			}
+			$pfw_worst = max( $pfw_worst, microtime( true ) - $pfw_t );
+		}
+	}
+	$pfw_t = microtime( true );
+	$pfw_run( array( 'server' => array( 'REQUEST_METHOD' => 'POST' ), 'post' => array( 'q' => $pfw_text ) ) );
+	$pfw_all = microtime( true ) - $pfw_t;
+	$ok( '' === $pfw_error && $pfw_worst < 0.5 && $pfw_all < 1.5, 'firewall timing: ' . $pfw_label . ' runs in linear time (' . round( $pfw_all * 1000 ) . ' ms)' . $pfw_error );
+}
+$ok( 'trav-001' === $pfw_run( array( 'server' => array( 'REQUEST_METHOD' => 'POST' ), 'post' => array( 'q' => str_repeat( '../', 300000 ) ) ) )['rule'], 'firewall timing: 300,000 ../ in a row block, where PHP used to run out of regex stack and pass them' );
+foreach ( array( "x' ) --", "x'))/*", "x'   -- -", "x' order by 5--", "x') group by 3#" ) as $pfw_text ) {
+	$ok( 'block' === $pfw_run( array( 'get' => array( 'id' => $pfw_text ) ) )['action'], 'firewall timing: the linear rules still block ' . $pfw_text );
+}
+$ok( 'block' === $pfw_run( array( 'get' => array( 'id' => "1 union # union x\n select 1,2" ) ) )['action'] && 'block' === $pfw_run( array( 'get' => array( 'id' => "1 union#union#\nselect null" ) ) )['action'], 'firewall timing: UNION, a # comment that names UNION, then SELECT still blocks' );
+$ok( 'a b c /*d' === Perdita_Firewall::normalize( 'a/*x*/b*/c /*d' ) && ' union select ' === Perdita_Firewall::normalize( '/*!50000union*/select/**/' ), 'firewall timing: normalize() strips closed comments, keeps version comment content, and leaves an open comment' );
+
+// A made-up header or cookie, with a REST-looking query, on scripts that
+// never answer REST.
+foreach ( array( 'wp-admin/admin-ajax.php', 'wp-admin/admin-post.php', 'wp-admin/index.php', 'wp-login.php', 'wp-comments-post.php', 'xmlrpc.php' ) as $pfw_script ) {
+	$pfw_s = $pfw_server( '/' . $pfw_script . '?rest_route=/', array( 'SCRIPT_FILENAME' => ABSPATH . $pfw_script, 'QUERY_STRING' => 'rest_route=/', 'HTTP_AUTHORIZATION' => 'x' ) );
+	$ok( 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_s ), 'firewall bypass: ' . $pfw_script . ' settles on init, whatever its query string says' );
+}
+$ok( 'init' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-admin/admin-ajax.php/wp-json/', array( 'SCRIPT_FILENAME' => ABSPATH . 'wp-admin/admin-ajax.php' ) ) ), 'firewall bypass: a REST path after admin-ajax.php changes nothing' );
+$ok( 'rest' === Perdita_Firewall::settle_point( $pfw_cfg, $pfw_server( '/wp-json/wp/v2/posts/42', array( 'SCRIPT_FILENAME' => ABSPATH . 'index.php' ) ) ), 'firewall bypass: a block editor save to index.php still settles on the REST hook' );
+
+// A real application password, checked on init.
+$pfw_auth_keep = array_intersect_key( $_SERVER, array( 'PHP_AUTH_USER' => 1, 'PHP_AUTH_PW' => 1 ) );
+$pfw_early     = new ReflectionMethod( 'Perdita_Firewall', 'app_password_trusted' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$pfw_early->setAccessible( true );
+}
+add_filter( 'wp_is_application_passwords_available', '__return_true', 99 );
+wp_set_current_user( 0 );
+foreach ( array( 'editor' => true, 'subscriber' => false ) as $pfw_role => $pfw_want ) {
+	if ( is_wp_error( $pfw_ap_users[ $pfw_role ] ) ) {
+		continue;
+	}
+	$pfw_made                 = WP_Application_Passwords::create_new_application_password( $pfw_ap_users[ $pfw_role ], array( 'name' => 'pfw' ) );
+	$_SERVER['PHP_AUTH_USER'] = get_userdata( $pfw_ap_users[ $pfw_role ] )->user_login;
+	$_SERVER['PHP_AUTH_PW']   = $pfw_made[0];
+	$ok( $pfw_want === $pfw_early->invoke( null, $pfw_cfg ), 'firewall bypass: on init, a valid application password from ' . $pfw_role . ( $pfw_want ? ' keeps waiting for REST' : ' gets the 403' ) );
+	$_SERVER['PHP_AUTH_PW'] = 'not the password';
+	$ok( false === $pfw_early->invoke( null, $pfw_cfg ), 'firewall bypass: on init, a wrong application password for ' . $pfw_role . ' gets the 403' );
+}
+$ok( false === has_filter( 'application_password_is_api_request', array( 'Perdita_Firewall', 'answer_yes' ) ), 'firewall bypass: the application password check leaves no filter behind' );
+remove_filter( 'wp_is_application_passwords_available', '__return_true', 99 );
+unset( $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
+$_SERVER = array_merge( $_SERVER, $pfw_auth_keep );
+if ( ! is_wp_error( $pfw_ap_users['editor'] ) ) {
+	wp_set_current_user( $pfw_ap_users['editor'] );
+	Perdita_Firewall::defer( $pfw_cfg, $pfw_editor, $pfw_jsrv_full );
+	Perdita_Firewall::settle_early();
+	$ok( Perdita_Firewall::has_pending(), 'firewall bypass: a signed-in editor\'s REST save passes init and waits for the REST nonce check' );
+	Perdita_Firewall::settle_rest( null );
+	$ok( ! Perdita_Firewall::has_pending() && 'allow' === Perdita_Firewall::last_verdict()['action'], 'firewall bypass: the REST hook then lets the editor save' );
+	$pfw_unhook();
+}
+
+// Form bodies PHP leaves unparsed.
+$pfw_form = 'title=ok&meta%5Bx%5D=' . rawurlencode( "1' OR '1'='1" );
+foreach ( array( 'PUT', 'PATCH', 'DELETE' ) as $pfw_method ) {
+	$pfw_v = $pfw_run( array( 'uri' => '/wp-json/x/v1/y', 'server' => array( 'REQUEST_METHOD' => $pfw_method, 'CONTENT_TYPE' => 'application/x-www-form-urlencoded; charset=UTF-8' ), 'body' => $pfw_form ) );
+	$ok( 'block' === $pfw_v['action'] && 'post:meta' === $pfw_v['field'], 'firewall forms: a ' . $pfw_method . ' form body is scanned like a POST' );
+	$ok( 'allow' === $pfw_run( array( 'uri' => '/wp-json/x/v1/y', 'server' => array( 'REQUEST_METHOD' => $pfw_method, 'CONTENT_TYPE' => 'application/x-www-form-urlencoded' ), 'body' => 'title=Hello+there&pass=' . rawurlencode( "' or 1=1--" ) ) )['action'], 'firewall forms: an ordinary ' . $pfw_method . ' form passes, and a password field is skipped' );
+}
+$ok( 'block' === $pfw_run( array( 'server' => array( 'REQUEST_METHOD' => 'POST' ), 'body' => $pfw_form ) )['action'] && 'block' === $pfw_run( array( 'server' => array( 'REQUEST_METHOD' => 'POST', 'CONTENT_TYPE' => 'json' ), 'body' => $pfw_form ) )['action'], 'firewall forms: a missing or malformed content type counts as a form, the way the REST API reads it' );
+$ok( '' === Perdita_Firewall::body_kind( array( 'CONTENT_TYPE' => 'image/png' ) ) && '' === Perdita_Firewall::body_kind( array( 'CONTENT_TYPE' => 'multipart/form-data; boundary=x' ) ) && 'json' === Perdita_Firewall::body_kind( array( 'CONTENT_TYPE' => 'application/ld+json' ) ), 'firewall forms: an upload body is never read' );
+
 $ok( 'kept' === Perdita_Firewall::settle_rest( 'kept' ), 'firewall anomaly-003: settle_rest() passes the REST auth value on' );
 wp_set_current_user( $pfw_prev_user );
 require_once ABSPATH . 'wp-admin/includes/user.php';

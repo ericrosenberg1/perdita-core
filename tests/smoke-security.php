@@ -1300,6 +1300,34 @@ $_SERVER['REMOTE_ADDR'] = '::ffff:203.0.113.60';
 $ok( $psr_locked( $psr_m2 ), 'ipv6: an IPv4-mapped address counts as its IPv4 address' );
 $psr_clean();
 
+/* ---------- 4b. a good sign-in clears its own username only ---------- */
+$_SERVER['REMOTE_ADDR'] = '203.0.113.60';
+$psr_m3 = $psn_make( array( 'login_limit' => true, 'login_max' => 5 ) );
+$psr_me = new WP_User( (object) array( 'ID' => 987654, 'user_login' => 'Mallory', 'user_email' => 'mallory@example.test' ) );
+$psr_ct = function () use ( $psn_lock_keys ) {
+	$r = get_transient( $psn_lock_keys( '203.0.113.60' )[0] );
+	return is_array( $r ) ? (int) $r['count'] : 0;
+};
+$psr_clean();
+for ( $psr_i = 0; $psr_i < 4; $psr_i++ ) { $psr_m3->record_failure( 'admin' ); }
+$psr_m3->clear_failures( 'Mallory', $psr_me );
+$ok( 4 === $psr_ct(), 'limiter: signing in to one account leaves the failures for another in place' );
+$psr_m3->record_failure( 'admin' );
+$ok( $psr_locked( $psr_m3 ), 'limiter: the fifth guess at admin still locks the address after that sign-in' );
+$psr_m3->clear_failures( 'Mallory', $psr_me );
+$ok( $psr_locked( $psr_m3 ), 'limiter: signing in to another account never lifts a lockout' );
+$psr_clean();
+$psr_m3->record_failure( 'admin' );
+$psr_m3->record_failure( 'mallory' );
+$psr_m3->record_failure( 'MALLORY@example.test' );
+$psr_m3->clear_failures( 'Mallory', $psr_me );
+$ok( 1 === $psr_ct(), 'limiter: a sign-in clears that user\'s own failures, by username and by email, in any case' );
+$psr_clean();
+$psr_m3->record_failure( 'mallory' );
+$psr_m3->clear_failures( 'Mallory', $psr_me );
+$ok( false === get_transient( $psn_lock_keys( '203.0.113.60' )[0] ), 'limiter: a user with only their own typos starts clean' );
+$psr_clean();
+
 /* ---------- 5. a lockout is never stretched ---------- */
 $_SERVER['REMOTE_ADDR'] = '203.0.113.60';
 list( $psr_rk, $psr_hk ) = $psn_lock_keys( '203.0.113.60' );

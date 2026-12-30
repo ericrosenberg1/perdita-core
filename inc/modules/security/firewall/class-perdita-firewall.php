@@ -18,12 +18,15 @@
  * Deferred verdicts: a content block (sqli, xss, traversal, rfi, php_upload,
  * anomaly) on a request that carries a wordpress_logged_in_* cookie but no
  * valid trust cookie isn't answered before WordPress loads. A request with an
- * Authorization header (application passwords) defers the same way. boot() keeps the verdict
- * and settles it once WordPress knows the user: on rest_authentication_errors
- * for a REST request (application passwords resolve only there), on
- * xmlrpc_call for XML-RPC (after its own login), and on init for the rest. A
- * user with the trust capability gets through, and anyone else gets the
- * same 403 and the same log line. Before WordPress (auto_prepend_file), only
+ * Authorization header (application passwords) defers the same way. The
+ * cookie name and the header prove nothing, so boot() keeps the verdict and
+ * settles it on init, before any other init callback, against the user
+ * WordPress resolved. A user with the trust capability gets through, and
+ * anyone else gets the same 403 and the same log line. A REST request to
+ * index.php settles twice: on init, where WordPress checks an application
+ * password for us, and again on rest_authentication_errors, where a cookie
+ * with no REST nonce stops counting. A wp-admin script (admin-ajax.php,
+ * admin-post.php) and xmlrpc.php settle on init for good. Before WordPress (auto_prepend_file), only
  * a request for one of WordPress's own entry points defers, so a direct hit
  * on a plugin file still blocks at once. Monitor mode never defers.
  *
@@ -241,49 +244,59 @@ class Perdita_Firewall {
 	 * number) and never for a bare keyword, so "1 Union Select Rd" and a
 	 * product named "Drop Table" pass.
 	 *
+	 * Every pattern has to run in linear time, since one field can hold 1 MB
+	 * of anything. Write a run of spaces as \s*+ (possessive), never put two
+	 * runs that match the same character side by side (\s*x?\s*), and never
+	 * scan from every start further than a fixed cap (xss-002 stops at 500).
+	 * tests/smoke-security-firewall.php times each rule.
+	 *
 	 * @return array category => array( id => pattern without delimiters ).
 	 */
 	public static function rules() {
 		$q = '[\'"`]';
+		// What may sit between UNION and SELECT: spaces, parens, and # comments.
+		// A comment stops at the next UNION with its own # comment, since that
+		// one reaches the same line end. Every byte is then read once.
+		$gap = '(?:[\s(]++|#(?:[^\nu]++|u(?!(?<=\bu)nion(?:[\s(]++(?:all|distinct))?[\s(]*+#))*+\n)++';
 		return array(
 			'sqli'      => array(
 				// UNION SELECT followed by a column list an attacker would use.
-				'sqli-001' => '\bunion(?:[\s(]+(?:all|distinct))?(?:[\s(]|#[^\n]*\n)+select[\s(]+(?:null|\d+\s*(?:,|--|#|$|\)|from\b)|@@\w+|0x[0-9a-f]+|char\s*\(|concat(?:_ws)?\s*\(|group_concat\s*\(|(?:version|user|database|schema)\s*\(\s*\))',
+				'sqli-001' => '\bunion(?:[\s(]++(?:all|distinct))?' . $gap . 'select[\s(]++(?:null|\d++\s*+(?:,|--|#|$|\)|from\b)|@@\w|0x[0-9a-f]|char\s*+\(|concat(?:_ws)?\s*+\(|group_concat\s*+\(|(?:version|user|database|schema)\s*+\(\s*+\))',
 				// UNION SELECT ... FROM anything within 300 characters.
-				'sqli-002' => '\bunion(?:[\s(]+(?:all|distinct))?(?:[\s(]|#[^\n]*\n)+select[\s(].{0,300}?\bfrom\b\s*[\w`"(]',
+				'sqli-002' => '\bunion(?:[\s(]++(?:all|distinct))?' . $gap . 'select[\s(].{0,300}?\bfrom\b\s*+[\w`"(]',
 				// Time-based blind injection: a delay with a number, a nested
 				// paren, a variable, or a function call as its argument.
-				'sqli-003' => '\b(?:sleep|pg_sleep|benchmark)\s*\(\s*(?:[\d(@]|[a-z_]\w*\s*\()|\bwaitfor\s+delay\s*(?:[\'"(@]|[a-z_]\w*\s*\()|\bdbms_pipe\.receive_message\s*\(',
+				'sqli-003' => '\b(?:sleep|pg_sleep|benchmark)\s*+\(\s*+(?:[\d(@]|[a-z_]\w*+\s*+\()|\bwaitfor\s++delay\s*+(?:[\'"(@]|[a-z_]\w*+\s*+\()|\bdbms_pipe\.receive_message\s*+\(',
 				// Schema and file access.
-				'sqli-004' => '\binformation_schema\b|\bmysql\.(?:user|db)\b|\bload_file\s*\(|\binto\s+(?:out|dump)file\b|\bsys\.(?:objects|tables|columns|user_summary)\b|\bpg_(?:catalog|shadow)\b|\bsqlite_master\b',
+				'sqli-004' => '\binformation_schema\b|\bmysql\.(?:user|db)\b|\bload_file\s*+\(|\binto\s++(?:out|dump)file\b|\bsys\.(?:objects|tables|columns|user_summary)\b|\bpg_(?:catalog|shadow)\b|\bsqlite_master\b',
 				// A quote or a number, then a tautology such as or 1=1 or 'x'='x'.
-				'sqli-005' => $q . '\s*(?:or|and|xor|\|\||&&)\s*' . $q . '?(\w+)' . $q . '?\s*(?:=|<=>|\blike\b)\s*' . $q . '?\g{-1}\b|(?:^\s*-?\d+|[\'"`)])\s*(?:or|and|xor)\s+(\d+)\s*(?:=|<=>)\s*\g{-1}\b|' . $q . '\s*(?:or|\|\|)\s+(?:true|1)\s*(?:--|#|$)',
+				'sqli-005' => $q . '\s*+(?:or|and|xor|\|\||&&)\s*+' . $q . '?(\w++)' . $q . '?\s*+(?:=|<=>|\blike\b)\s*+' . $q . '?\g{-1}\b|(?:^\s*+-?\d++|[\'"`)])\s*+(?:or|and|xor)\s++(\d++)\s*+(?:=|<=>)\s*+\g{-1}\b|' . $q . '\s*+(?:or|\|\|)\s++(?:true|1)\s*+(?:--|#|$)',
 				// A quote that closes the string, then a comment that drops the rest.
-				'sqli-006' => $q . '\s*\)*\s*(?:--[\s-]?[\w-]{0,3}|#|/\*)\s*$',
+				'sqli-006' => $q . '\s*+(?:\)++\s*+)?(?:--[\s-]?[\w-]{0,3}|#|/\*)\s*+$',
 				// Stacked query after a closing quote, paren, or number.
-				'sqli-007' => '[\'"`)\d]\s*;\s*(?:drop\s+(?:table|database)|delete\s+from|insert\s+into|update\s+[\w`]+\s+set|truncate\s+table|alter\s+table|create\s+(?:table|user)|exec(?:ute)?\s+\w|declare\s+@|shutdown\b|select\s.+?\bfrom\b)',
+				'sqli-007' => '[\'"`)\d]\s*+;\s*+(?:drop\s++(?:table|database)|delete\s++from|insert\s++into|update\s++[\w`]++\s++set|truncate\s++table|alter\s++table|create\s++(?:table|user)|exec(?:ute)?\s++\w|declare\s++@|shutdown\b|select\s.(?:[^f\'"`)\d]++|(?!\bfrom\b|[\'"`)\d]\s*+;\s*+select\s(?!from\b)).)*+\bfrom\b)',
 				// Error-based extraction and encoded strings.
-				'sqli-008' => '\b(?:extractvalue|updatexml)\s*\(\s*[^,]{0,40},\s*(?:concat|0x|char|\(\s*select)|\bexp\s*\(\s*\~\s*\(|\b(?:concat(?:_ws)?|group_concat)\s*\(\s*(?:0x[0-9a-f]+|char\s*\(|@@|\(?\s*select\b)|\bchar\s*\(\s*\d+(?:\s*,\s*\d+){3,}\s*\)|@@(?:version|datadir|hostname|basedir)\b',
+				'sqli-008' => '\b(?:extractvalue|updatexml)\s*+\(\s*+[^,]{0,40},\s*+(?:concat|0x|char|\(\s*+select)|\bexp\s*+\(\s*+\~\s*+\(|\b(?:concat(?:_ws)?|group_concat)\s*+\(\s*+(?:0x[0-9a-f]|char\s*+\(|@@|(?:\(\s*+)?select\b)|\bchar\s*+\(\s*+\d++(?:\s*+,\s*+\d++){3,}+\s*+\)|@@(?:version|datadir|hostname|basedir)\b',
 				// Boolean and nested subqueries.
-				'sqli-009' => '\(\s*select\s+(?:count\s*\(|\*\s+from|\d+\s*(?:from\b|\*|,)|@@|sleep\s*\(|concat|char\s*\(|substr(?:ing)?\s*\(|ascii\s*\(|if\s*\(|case\s+when)|\b(?:ascii|ord|substr|substring|mid|length)\s*\(\s*\(\s*select\b',
+				'sqli-009' => '\(\s*+select\s++(?:count\s*+\(|\*\s++from|\d++\s*+(?:from\b|\*|,)|@@|sleep\s*+\(|concat|char\s*+\(|substr(?:ing)?\s*+\(|ascii\s*+\(|if\s*+\(|case\s++when)|\b(?:ascii|ord|substr|substring|mid|length)\s*+\(\s*+\(\s*+select\b',
 				// Column counting and procedure probes.
-				'sqli-010' => $q . '\s*\)*\s*(?:order|group)\s+by\s+\d+\s*(?:--|#|$)|\bprocedure\s+analyse\s*\(',
+				'sqli-010' => $q . '\s*+(?:\)++\s*+)?(?:order|group)\s++by\s++\d++\s*+(?:--|#|$)|\bprocedure\s++analyse\s*+\(',
 			),
 			'xss'       => array(
-				'xss-001' => '<\s*/?\s*script\b',
+				'xss-001' => '<\s*+(?:/\s*+)?script\b',
 				// An event handler inside a tag.
-				'xss-002' => '<[a-z!/][^>]{0,500}?[\s/"\'`]on[a-z]{3,}\s*=',
+				'xss-002' => '<[a-z!/][^>]{0,500}?[\s/"\'`]on[a-z]{3,}+\s*+=',
 				// A script URL in an attribute, or a script URL that calls something.
-				'xss-003' => '(?:href|src|action|formaction|xlink:href|data|background|lowsrc|poster|srcset)\s*=\s*[\'"`]?\s*(?:j\s*a\s*v\s*a|v\s*b|l\s*i\s*v\s*e)\s*s\s*c\s*r\s*i\s*p\s*t\s*:|(?:java|vb)script\s*:\s*[\w$.\[\]\'"]+\s*[(`]|\bdata\s*:\s*text/html\s*[;,]',
+				'xss-003' => '(?:href|src|action|formaction|xlink:href|data|background|lowsrc|poster|srcset)\s*+=\s*+(?:[\'"`]\s*+)?(?:j\s*+a\s*+v\s*+a|v\s*+b|l\s*+i\s*+v\s*+e)\s*+s\s*+c\s*+r\s*+i\s*+p\s*+t\s*+:|(?:java|vb)script\s*+:\s*+[\w$.\[\]\'"]++\s*+[(`]|\bdata\s*+:\s*+text/html\s*+[;,]',
 				// Tags that load other documents or code.
-				'xss-004' => '<\s*(?:iframe|frame|frameset|object|embed|applet|base|portal)\b|<\s*meta\b[^>]{0,200}http-equiv|<\s*link\b[^>]{0,200}rel\s*=\s*[\'"]?\s*import',
+				'xss-004' => '<\s*+(?:iframe|frame|frameset|object|embed|applet|base|portal)\b|<\s*+meta\b[^>]{0,200}http-equiv|<\s*+link\b[^>]{0,200}rel\s*+=\s*+(?:[\'"]\s*+)?import',
 				// Style and srcdoc tricks.
-				'xss-005' => '\bsrcdoc\s*=|\bstyle\s*=[^>]{0,300}(?:expression\s*\(|url\s*\(\s*[\'"]?\s*javascript:|behavior\s*:)|-moz-binding\s*:',
+				'xss-005' => '\bsrcdoc\s*+=|\bstyle\s*+=[^>]{0,300}(?:expression\s*+\(|url\s*+\(\s*+(?:[\'"]\s*+)?javascript:|behavior\s*+:)|-moz-binding\s*+:',
 				// The usual proof-of-concept calls.
-				'xss-006' => '\b(?:alert|prompt|confirm)\s*(?:\(|`)\s*(?:[\'"`]?\s*(?:xss|document\.|window\.)|\d|document\.|string\.fromcharcode)|\beval\s*\(\s*(?:atob|unescape|string\.fromcharcode|location|name)\b',
+				'xss-006' => '\b(?:alert|prompt|confirm)\s*+(?:\(|`)\s*+(?:(?:[\'"`]\s*+)?(?:xss|document\.|window\.)|\d|document\.|string\.fromcharcode)|\beval\s*+\(\s*+(?:atob|unescape|string\.fromcharcode|location|name)\b',
 			),
 			'traversal' => array(
-				'trav-001' => '(?:\.\.[/\\\\]){2,}|(?:^|[/\\\\=])\.\.[/\\\\].{0,200}?(?:wp-config|etc[/\\\\]passwd|\.env\b|\.htaccess|\.git\b|win\.ini|boot\.ini|proc[/\\\\]self)',
+				'trav-001' => '(?:\.\.[/\\\\]){2}|(?:^|[/\\\\=])\.\.[/\\\\].{0,200}?(?:wp-config|etc[/\\\\]passwd|\.env\b|\.htaccess|\.git\b|win\.ini|boot\.ini|proc[/\\\\]self)',
 				'trav-002' => '(?<![a-z0-9])(?:php|phar|zip|compress\.zlib|compress\.bzip2|expect|glob|ogg|rar|ssh2(?:\.\w+)?)://|(?<![a-z0-9])(?:file:///|data://)',
 				// trav-003 is the null byte, checked outside the regex.
 				'trav-004' => '(?:^|[^\w.])/?(?:etc/(?:passwd|shadow|group|issue)\b|proc/(?:self|\d+)/(?:environ|cmdline|fd)\b|windows[/\\\\]win\.ini\b|boot\.ini\b)',
@@ -384,11 +397,7 @@ class Perdita_Firewall {
 			return null;
 		}
 		$server  = $_SERVER;
-		$body_fn = function () use ( $server ) {
-			$type = isset( $server['CONTENT_TYPE'] ) ? strtolower( (string) $server['CONTENT_TYPE'] ) : '';
-			if ( false === strpos( $type, 'json' ) ) {
-				return '';
-			}
+		$body_fn = function () {
 			$raw = @file_get_contents( 'php://input' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- runs before WordPress.
 			return is_string( $raw ) ? $raw : '';
 		};
@@ -454,16 +463,20 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * Where a deferred verdict settles: 'rest', 'xmlrpc', or 'init'.
+	 * Where a deferred verdict settles for good: 'rest' or 'init'. Only
+	 * WordPress's front controller answers a REST request, so any other
+	 * script, admin-ajax.php and admin-post.php included, settles on init
+	 * whatever its query string says. 'rest' is a guess from the URL, and
+	 * settle_early() still checks the user on init.
 	 *
 	 * @param array $config Config.
 	 * @param array $server $_SERVER.
 	 * @return string
 	 */
 	public static function settle_point( array $config, array $server ) {
-		$script = isset( $server['SCRIPT_FILENAME'] ) ? str_replace( '\\', '/', (string) $server['SCRIPT_FILENAME'] ) : '';
-		if ( '/xmlrpc.php' === substr( $script, -11 ) || defined( 'XMLRPC_REQUEST' ) ) {
-			return 'xmlrpc';
+		$script = isset( $server['SCRIPT_FILENAME'] ) ? strtolower( str_replace( '\\', '/', (string) $server['SCRIPT_FILENAME'] ) ) : '';
+		if ( ( '' !== $script && 'index.php' !== basename( $script ) ) || false !== strpos( $script, '/wp-admin/' ) || defined( 'XMLRPC_REQUEST' ) || ( defined( 'WP_ADMIN' ) && WP_ADMIN ) ) {
+			return 'init';
 		}
 		$uri = isset( $server['REQUEST_URI'] ) ? (string) $server['REQUEST_URI'] : '';
 		$q   = isset( $server['QUERY_STRING'] ) ? (string) $server['QUERY_STRING'] : '';
@@ -525,15 +538,12 @@ class Perdita_Firewall {
 		);
 		$point = self::settle_point( $config, $server );
 		if ( 'rest' === $point ) {
-			// The REST API resolves application passwords during dispatch,
-			// after init. 'wp' catches a request that turned out not to be REST.
+			// A user WordPress can't confirm on init gets the 403 there. The
+			// REST API then has the last word. 'wp' catches a request that
+			// turned out not to be REST.
+			self::hook( 'init', array( __CLASS__, 'settle_early' ), self::SETTLE_PRIORITY, 0 );
 			self::hook( 'rest_authentication_errors', array( __CLASS__, 'settle_rest' ), self::REST_SETTLE_PRIORITY, 1 );
 			self::hook( 'wp', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
-		} elseif ( 'xmlrpc' === $point ) {
-			// XML-RPC logs the user in inside each method, then fires
-			// xmlrpc_call. A user already known at init passes there.
-			self::hook( 'init', array( __CLASS__, 'settle_if_trusted' ), self::SETTLE_PRIORITY, 0 );
-			self::hook( 'xmlrpc_call', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
 		} else {
 			self::hook( 'init', array( __CLASS__, 'settle' ), self::SETTLE_PRIORITY, 0 );
 		}
@@ -587,13 +597,58 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * XML-RPC init callback: let a user WordPress already knows through, and
-	 * leave anyone else for xmlrpc_call.
+	 * init callback for a REST request: send the 403 now unless WordPress
+	 * confirms a user with the trust capability, so a made-up header or cookie
+	 * never reaches another plugin's code. A confirmed user keeps waiting for
+	 * rest_authentication_errors.
 	 */
-	public static function settle_if_trusted() {
-		if ( null !== self::$pending && self::can_trust( self::$pending['config'] ) ) {
-			self::resolve_pending( true );
+	public static function settle_early() {
+		if ( null === self::$pending ) {
+			return;
 		}
+		$config = self::$pending['config'];
+		if ( ( defined( 'WP_ADMIN' ) && WP_ADMIN ) || ( ! self::can_trust( $config ) && ! self::app_password_trusted( $config ) ) ) {
+			self::settle();
+		}
+	}
+
+	/**
+	 * Whether the request carries an application password WordPress accepts,
+	 * for a user with the trust capability. WordPress checks one only once it
+	 * knows the request is REST, which comes after init, so a filter answers
+	 * yes for the length of this one check.
+	 *
+	 * @param array $config Config.
+	 * @return bool
+	 */
+	private static function app_password_trusted( array $config ) {
+		if ( ! function_exists( 'wp_validate_application_password' ) || ! function_exists( 'user_can' ) || ! function_exists( 'add_filter' ) ) {
+			return false;
+		}
+		$yes = array( __CLASS__, 'answer_yes' );
+		add_filter( 'application_password_is_api_request', $yes, PHP_INT_MAX );
+		$user = wp_validate_application_password( false );
+		remove_filter( 'application_password_is_api_request', $yes, PHP_INT_MAX );
+		return $user && user_can( (int) $user, self::trust_cap( $config ) );
+	}
+
+	/**
+	 * application_password_is_api_request callback for app_password_trusted().
+	 *
+	 * @return bool
+	 */
+	public static function answer_yes() {
+		return true;
+	}
+
+	/**
+	 * The trust capability in the config.
+	 *
+	 * @param array $config Config.
+	 * @return string
+	 */
+	private static function trust_cap( array $config ) {
+		return isset( $config['trust_cap'] ) && is_string( $config['trust_cap'] ) && '' !== $config['trust_cap'] ? $config['trust_cap'] : 'edit_posts';
 	}
 
 	/**
@@ -603,7 +658,7 @@ class Perdita_Firewall {
 	 * @return bool
 	 */
 	private static function can_trust( array $config ) {
-		$cap = isset( $config['trust_cap'] ) && is_string( $config['trust_cap'] ) && '' !== $config['trust_cap'] ? $config['trust_cap'] : 'edit_posts';
+		$cap = self::trust_cap( $config );
 		return function_exists( 'current_user_can' ) && current_user_can( $cap );
 	}
 
@@ -681,7 +736,7 @@ class Perdita_Firewall {
 	 * @param array                $post   $_POST.
 	 * @param array                $cookie $_COOKIE.
 	 * @param array                $files  $_FILES.
-	 * @param string|callable|null $body   Raw body, or a callable that returns it (read only for JSON from an untrusted visitor).
+	 * @param string|callable|null $body   Raw body, or a callable that returns it (read only for JSON or a form PHP didn't parse, from an untrusted visitor).
 	 * @return array Verdict, see the file docblock.
 	 */
 	public static function run( array $config, array $server, array $get, array $post, array $cookie, array $files, $body = null ) {
@@ -854,11 +909,11 @@ class Perdita_Firewall {
 				}
 			}
 			if ( null !== $body && empty( $post ) ) {
-				$type = isset( $server['CONTENT_TYPE'] ) ? strtolower( (string) $server['CONTENT_TYPE'] ) : '';
-				if ( false !== strpos( $type, 'json' ) ) {
+				$kind = self::body_kind( $server );
+				if ( '' !== $kind ) {
 					$raw = is_callable( $body ) ? call_user_func( $body ) : (string) $body;
 					if ( is_string( $raw ) && '' !== $raw ) {
-						$r = self::scan_json( $ctx, $raw );
+						$r = 'json' === $kind ? self::scan_json( $ctx, $raw ) : self::scan_form( $ctx, $raw );
 						if ( $r ) {
 							return self::hit( $verdict, $block_action, $r[0], $r[1], $r[3], $r[2], 403 );
 						}
@@ -933,6 +988,44 @@ class Perdita_Firewall {
 	}
 
 	/* ---------- content scanning ---------- */
+
+	/**
+	 * How WordPress would read a raw body PHP didn't parse into $_POST:
+	 * 'json', 'form', or '' for a type nobody parses into fields. PHP fills
+	 * $_POST for a POST only. The REST API parses a form body itself for PUT,
+	 * PATCH, and DELETE, and reads a missing type, or one with no slash, as a
+	 * form. The method doesn't count here, since a header can override it.
+	 *
+	 * @param array $server $_SERVER.
+	 * @return string
+	 */
+	public static function body_kind( array $server ) {
+		$type = '';
+		foreach ( array( 'CONTENT_TYPE', 'HTTP_CONTENT_TYPE' ) as $key ) {
+			if ( isset( $server[ $key ] ) && '' !== (string) $server[ $key ] ) {
+				$type = strtolower( (string) $server[ $key ] );
+				break;
+			}
+		}
+		$name = trim( explode( ';', $type, 2 )[0] );
+		if ( false === strpos( $name, '/' ) || 'application/x-www-form-urlencoded' === $name ) {
+			return 'form';
+		}
+		return false !== strpos( $type, 'json' ) ? 'json' : '';
+	}
+
+	/**
+	 * Scan a form body the way a POST is scanned.
+	 *
+	 * @param array  $ctx Scan context.
+	 * @param string $raw Raw body.
+	 * @return array|null array( rule, category, match, field ) or null.
+	 */
+	private static function scan_form( array $ctx, $raw ) {
+		$values = array();
+		@parse_str( $raw, $values ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP warns past max_input_vars, and WordPress stops at the same field.
+		return self::scan_array( $ctx, 'post', $values );
+	}
 
 	/**
 	 * Scan a JSON body: decoded whole to WordPress's depth (WordPress decodes
@@ -1267,9 +1360,32 @@ class Perdita_Firewall {
 			$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		}
 		if ( false !== strpos( $value, '/*' ) ) {
-			$value = preg_replace( array( '~/\*!\d*~', '~/\*.*?\*/~s', '~\*/~' ), ' ', $value );
+			$value = self::strip_comments( $value );
 		}
 		return strtolower( $value );
+	}
+
+	/**
+	 * Put a space in place of each SQL comment, in one pass over the value.
+	 * MySQL's version comments keep their content, and an open comment with no
+	 * end stays as it is.
+	 *
+	 * @param string $value Value.
+	 * @return string
+	 */
+	private static function strip_comments( $value ) {
+		$value = (string) preg_replace( '~/\*!\d*+~', ' ', $value );
+		$out   = '';
+		$at    = 0;
+		while ( false !== ( $open = strpos( $value, '/*', $at ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- a plain scan.
+			$close = strpos( $value, '*/', $open + 2 );
+			if ( false === $close ) {
+				break;
+			}
+			$out .= substr( $value, $at, $open - $at ) . ' ';
+			$at   = $close + 2;
+		}
+		return str_replace( '*/', ' ', $out . substr( $value, $at ) );
 	}
 
 	/**
