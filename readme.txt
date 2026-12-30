@@ -4,7 +4,7 @@ Tags: forms, seo, caching, security, newsletter
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.19.44-beta
+Stable tag: 0.19.45-beta
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,6 +110,16 @@ With the MCP module, you open an authenticated API on your own site to an AI cli
 Perdita Core encrypts the keys, secrets, and passwords you enter with a key derived from your WordPress salts.
 
 == Changelog ==
+
+= 0.19.45-beta =
+* Security: Perdita Core checks your account before letting a flagged request past the firewall. Before this release, an attacker could skip blocking with a made-up sign-in header.
+* Security: Perdita Core scans a field with a long run of spaces in milliseconds. An attacker could tie up your server for seconds with one such request.
+* Security: Perdita Core also scans form data sent with PUT, PATCH, and DELETE requests.
+* Security: when you sign in, Perdita Core clears your own failed sign-ins and keeps the count for every other username.
+* Security: on a multisite network, only a network admin can run, download, restore, or delete backups, since each backup covers the whole network.
+* Security: Perdita Core refuses more private files as a product's download: editor backup copies (`wp-config.php~`), rotated logs (`debug.log.1`), SQLite databases, PEM files, and `.key` files that aren't Keynote decks.
+* Change: a visitor can have 10 unpaid checkouts open at a time (filter `perdita_sales_open_checkout_limit`), and Perdita Core holds stock for an unpaid checkout for 35 minutes, down from an hour.
+* Change: if you use a plugin that signs people in with a token only inside the REST API, Perdita Core may refuse a save with a script in the content. Add that route under Exclusions on the Security screen. You can keep using cookies and application passwords with no change.
 
 = 0.19.44-beta =
 * Fix: with Trust my proxy already on and no X-Forwarded-For on your request, the Security screen tells you to ask your host for the header, not to turn the box on.
