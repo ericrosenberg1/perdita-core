@@ -84,10 +84,6 @@ Perdita, Switch to Perdita (`admin.php?page=perdita-switch`, manage_options) and
 
 Fixes merged to main since the last release go here, one `readme.txt` line each. At the next lock-step bump, move them into that version's changelog entry and empty this list.
 
-- Sales: Perdita now refuses more private files as a product's download: editor backup copies (`wp-config.php~`), rotated logs (`debug.log.1`), SQLite databases, PEM files, and `.key` files that aren't Keynote decks.
-- Backups: on a multisite network, only a network admin can run, download, restore, or delete backups, since each one covers the whole network.
-- Sales: Perdita limits a visitor to 10 unpaid checkouts at a time (filter `perdita_sales_open_checkout_limit`), and an unpaid checkout now holds stock for 35 minutes, down from an hour.
-
 ## Tests
 
 - `bash tests/run.sh /path/to/wordpress` (see `tests/README.md`). The node tests (`*.test.mjs`) run from `smoke.php` when node is on PATH.

@@ -1,0 +1,5 @@
+* Security: Perdita Core checks your account before letting a flagged request past the firewall, scans long fields in milliseconds, and scans PUT, PATCH, and DELETE form data.
+* Security: only a network admin can use backups on a multisite network.
+* Security: your sign-in clears your own failed sign-ins only.
+* Security: Perdita Core refuses more private files as a product's download.
+* Change: a visitor can have 10 unpaid checkouts open, each holding stock for 35 minutes.
