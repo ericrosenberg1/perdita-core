@@ -959,6 +959,12 @@ class Perdita_Sales {
 			$this->checkout_error( __( 'There is nothing to pay for. Please check your cart.', 'perdita-core' ) );
 		}
 
+		// One visitor can't hold the shop's stock behind a pile of checkouts
+		// nobody pays for.
+		if ( ! self::claim_checkout_slot() ) {
+			$this->checkout_error( self::checkout_limit_message() );
+		}
+
 		// Shipping address is required only when a physical item is present.
 		$shipping_address = array();
 		$reserved_stock   = array(); // product_id => qty, for release on a later failure.
@@ -999,8 +1005,11 @@ class Perdita_Sales {
 			$this->checkout_error( __( 'We could not start your order. Please try again.', 'perdita-core' ) );
 		}
 
+		self::assign_checkout_slot( $order_id );
+
 		$session = $this->create_stripe_session( $order_id, $totals, $email );
 		if ( is_wp_error( $session ) ) {
+			self::free_checkout_slot( $order_id );
 			foreach ( $reserved_stock as $reserved_id => $reserved_qty ) {
 				$this->release_stock( $reserved_id, $reserved_qty );
 			}
@@ -1018,6 +1027,143 @@ class Perdita_Sales {
 		// the destination is an external Stripe URL by design.
 		wp_redirect( esc_url_raw( $session['url'] ) ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- external gateway URL from Stripe API.
 		exit;
+	}
+
+	/**
+	 * Order meta: a keyed hash of the visitor who started this checkout,
+	 * never the address itself.
+	 */
+	const META_CLIENT = '_perdita_sales_client';
+
+	/**
+	 * How long an unpaid checkout holds its stock, in seconds. Stripe refuses
+	 * a session shorter than 30 minutes, and the extra 5 cover a slow request
+	 * or a server clock that runs behind.
+	 */
+	const CHECKOUT_TTL = 35 * MINUTE_IN_SECONDS;
+
+	/**
+	 * The named database lock this request holds while it claims a checkout
+	 * slot, or ''.
+	 *
+	 * @var string
+	 */
+	private static $slot_lock = '';
+
+	/**
+	 * This visitor's key for the open checkout limit, or '' with no address.
+	 *
+	 * @return string
+	 */
+	private static function checkout_client() {
+		$ip = Perdita_Client_IP::bucket( Perdita_Client_IP::get() );
+		return '' === $ip ? '' : wp_hash( 'perdita-sales-checkout|' . $ip );
+	}
+
+	/**
+	 * Whether this visitor may start one more checkout. Counts the visitor's
+	 * unpaid checkouts that a buyer could still pay, under a named lock, so a
+	 * burst of requests can't all read the same count. Follow a true answer
+	 * with assign_checkout_slot(), which frees the lock. When the request
+	 * stops first, the lock goes with its database connection.
+	 *
+	 * Public for Perdita Pro's checkout, which writes the same orders.
+	 *
+	 * @return bool
+	 */
+	public static function claim_checkout_slot() {
+		global $wpdb;
+		$client = self::checkout_client();
+		if ( '' === $client ) {
+			return true;
+		}
+		// Behind a proxy Perdita can't identify, every shopper shares one
+		// address, so that address gets a much higher limit.
+		$shared = Perdita_Client_IP::behind_unknown_proxy();
+		/**
+		 * Most unpaid checkouts one visitor can have open. 0 turns the limit off.
+		 *
+		 * @param int  $max    Limit.
+		 * @param bool $shared Whether shoppers share this address behind a proxy.
+		 */
+		$max = (int) apply_filters( 'perdita_sales_open_checkout_limit', $shared ? 200 : 10, $shared );
+		if ( $max <= 0 ) {
+			return true;
+		}
+
+		$lock = 'perdita_checkout_' . md5( DB_NAME . '|' . $wpdb->prefix . '|' . $client );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a named lock has no API.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 5 )', $lock ) );
+		if ( '0' === (string) $got ) {
+			return false;
+		}
+		self::$slot_lock = $lock;
+
+		$ttl    = max( self::CHECKOUT_TTL, (int) apply_filters( 'perdita_sales_checkout_ttl', self::CHECKOUT_TTL ) );
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - min( DAY_IN_SECONDS, $ttl ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the count has to be fresh, and every value is prepared.
+		$open = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT( DISTINCT p.ID ) FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} mc ON mc.post_id = p.ID AND mc.meta_key = %s AND mc.meta_value = %s
+				INNER JOIN {$wpdb->postmeta} ms ON ms.post_id = p.ID AND ms.meta_key = '_perdita_sales_status' AND ms.meta_value = 'pending'
+				WHERE p.post_type = %s AND p.post_date_gmt > %s",
+				self::META_CLIENT,
+				$client,
+				self::CPT_ORDER,
+				$cutoff
+			)
+		);
+		if ( $open >= $max ) {
+			self::release_slot_lock();
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Count an order against the visitor who started it, and let the
+	 * visitor's next checkout through the lock.
+	 *
+	 * @param int $order_id Order id.
+	 */
+	public static function assign_checkout_slot( $order_id ) {
+		$client = self::checkout_client();
+		if ( '' !== $client ) {
+			update_post_meta( (int) $order_id, self::META_CLIENT, $client );
+		}
+		self::release_slot_lock();
+	}
+
+	/**
+	 * Stop counting an order whose checkout never reached Stripe.
+	 *
+	 * @param int $order_id Order id.
+	 */
+	public static function free_checkout_slot( $order_id ) {
+		delete_post_meta( (int) $order_id, self::META_CLIENT );
+	}
+
+	/**
+	 * What a visitor at the limit sees.
+	 *
+	 * @return string
+	 */
+	public static function checkout_limit_message() {
+		return __( 'You have too many unfinished checkouts open. Please finish one, or wait a few minutes and try again.', 'perdita-core' );
+	}
+
+	/**
+	 * Free the named lock from claim_checkout_slot().
+	 */
+	private static function release_slot_lock() {
+		global $wpdb;
+		if ( '' === self::$slot_lock ) {
+			return;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a named lock has no API.
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', self::$slot_lock ) );
+		self::$slot_lock = '';
 	}
 
 	/**
@@ -1126,11 +1272,11 @@ class Perdita_Sales {
 			),
 			'client_reference_id' => (string) $order_id,
 			'customer_email'      => $email,
-			// Stock is reserved before the buyer reaches Stripe. An hour is
-			// plenty to pay, and when it runs out Stripe sends
+			// Stock is reserved before the buyer reaches Stripe. CHECKOUT_TTL
+			// is time to pay, and when it runs out Stripe sends
 			// checkout.session.expired and the stock comes back. Stripe's
 			// own default is 24 hours.
-			'expires_at'          => (string) ( time() + max( 30 * MINUTE_IN_SECONDS, min( DAY_IN_SECONDS - MINUTE_IN_SECONDS, (int) apply_filters( 'perdita_sales_checkout_ttl', HOUR_IN_SECONDS ) ) ) ), // Stripe accepts 30 minutes to 24 hours.
+			'expires_at'          => (string) ( time() + max( 30 * MINUTE_IN_SECONDS, min( DAY_IN_SECONDS - MINUTE_IN_SECONDS, (int) apply_filters( 'perdita_sales_checkout_ttl', self::CHECKOUT_TTL ) ) ) ), // Stripe accepts 30 minutes to 24 hours.
 		);
 		$body['metadata']['order_id'] = (string) $order_id;
 
@@ -1316,6 +1462,7 @@ class Perdita_Sales {
 	 * @param string $message Message to show.
 	 */
 	private function checkout_error( $message ) {
+		self::release_slot_lock();
 		wp_die(
 			esc_html( $message ),
 			esc_html__( 'Checkout', 'perdita-core' ),

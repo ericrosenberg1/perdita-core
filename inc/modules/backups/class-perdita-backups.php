@@ -1023,10 +1023,26 @@ class Perdita_Backups {
 	 * ------------------------------------------------------------------- */
 
 	/**
+	 * The capability every backup action and the Backups screen need.
+	 *
+	 * On multisite, a backup covers the whole network: every site's tables,
+	 * the shared users table, and all of wp-content. Every sub-site admin has
+	 * manage_options, so only a network admin may run, download, restore, or
+	 * delete one there.
+	 *
+	 * @param bool|null $multisite Whether this is a network. Null asks WordPress.
+	 * @return string
+	 */
+	public static function capability( $multisite = null ) {
+		$multisite = null === $multisite ? is_multisite() : (bool) $multisite;
+		return $multisite ? 'manage_network' : 'manage_options';
+	}
+
+	/**
 	 * Back up now.
 	 */
 	public function handle_run_now() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_backups_run' );
@@ -1045,7 +1061,7 @@ class Perdita_Backups {
 	 * Delete a set.
 	 */
 	public function handle_delete() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_backups_delete' );
@@ -1059,7 +1075,7 @@ class Perdita_Backups {
 	 * Restore a set (auto snapshot first).
 	 */
 	public function handle_restore() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_backups_restore' );
@@ -1076,7 +1092,7 @@ class Perdita_Backups {
 	 * Save settings, then sync the cron schedule.
 	 */
 	public function handle_save_settings() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_backups_settings' );
@@ -1096,7 +1112,7 @@ class Perdita_Backups {
 	 * the backups directory with realpath() before a single byte is sent.
 	 */
 	public function handle_download() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( self::capability() ) ) {
 			wp_die( esc_html__( 'Not allowed.', 'perdita-core' ) );
 		}
 		check_admin_referer( 'perdita_backups_download' );
