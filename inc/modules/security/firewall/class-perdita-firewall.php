@@ -130,9 +130,26 @@ class Perdita_Firewall {
 	// wporg-strip:end
 
 	/**
-	 * Log cap per day, in bytes.
+	 * Log cap per day, in bytes. Past it, only blocks and throttles still log.
 	 */
 	const LOG_CAP = 5242880;
+
+	/**
+	 * Bytes a day kept past LOG_CAP for blocks and throttles, so a flood of
+	 * monitored requests can't hide a later block.
+	 */
+	const LOG_RESERVE = 2097152;
+
+	/**
+	 * Inside LOG_RESERVE, one address and rule pair logs at most this many of
+	 * the lines in the last LOG_TAIL bytes.
+	 */
+	const LOG_REPEAT = 20;
+
+	/**
+	 * Bytes read back to count LOG_REPEAT.
+	 */
+	const LOG_TAIL = 65536;
 
 	/**
 	 * Days of log files kept.
@@ -775,6 +792,7 @@ class Perdita_Firewall {
 		$qpos  = strpos( $uri, '?' );
 		$path  = false === $qpos ? $uri : substr( $uri, 0, $qpos );
 		$npath = self::normalize( $path );
+		$rpath = self::request_path( $npath );
 		$rules = isset( $config['rules'] ) && is_array( $config['rules'] ) ? $config['rules'] : array();
 
 		// wporg-strip:start
@@ -799,7 +817,7 @@ class Perdita_Firewall {
 		// wporg-strip:start
 		// 3. Country rules.
 		if ( $legacy && ! empty( $config['country'] ) && is_array( $config['country'] ) ) {
-			$c = self::check_country( $config, $server, $ip, $npath );
+			$c = self::check_country( $config, $server, $ip, $rpath );
 			if ( '' !== $c ) {
 				return self::hit( $verdict, $block_action, 'country-001', 'country', 'ip', $c, 403 );
 			}
@@ -807,7 +825,7 @@ class Perdita_Firewall {
 
 		// 4. Rate limits, skipped for a trusted visitor.
 		if ( $legacy && ! $trusted && ! empty( $config['rate_limits'] ) && is_array( $config['rate_limits'] ) ) {
-			$r = self::check_rate_limits( $config, $server, $get, $ip, $npath, $verdict );
+			$r = self::check_rate_limits( $config, $server, $get, $ip, $rpath, $verdict );
 			if ( null !== $r ) {
 				return $r;
 			}
@@ -842,16 +860,17 @@ class Perdita_Firewall {
 			}
 		}
 
-		// 6. WordPress's own cron loopback is never inspected.
-		if ( '/wp-cron.php' === substr( $npath, -12 ) && self::is_loopback( $ip, $server ) ) {
+		// 6. WordPress's own cron loopback is never inspected. The running
+		// script decides, since a visitor picks the path.
+		if ( 'wp-cron.php' === self::running_script( $server ) && self::is_loopback( $ip, $server ) ) {
 			$verdict['reason'] = 'cron_loopback';
 			return $verdict;
 		}
 
-		$exclusions = self::exclusions_for( $config, $npath );
+		$exclusions = self::exclusions_for( $config, $npath, $server );
 
 		// 7. XML-RPC, when the owner turned it off.
-		if ( ! empty( $rules['xmlrpc'] ) && ! empty( $config['disable_xmlrpc'] ) && '/xmlrpc.php' === substr( $npath, -11 ) && ! self::excluded( $exclusions, 'xmlrpc-001', 'xmlrpc', '' ) ) {
+		if ( ! empty( $rules['xmlrpc'] ) && ! empty( $config['disable_xmlrpc'] ) && self::is_script( 'xmlrpc.php', $rpath, $server ) && ! self::excluded( $exclusions, 'xmlrpc-001', 'xmlrpc', '' ) ) {
 			return self::hit( $verdict, $block_action, 'xmlrpc-001', 'xmlrpc', 'uri', $path, 403 );
 		}
 
@@ -859,7 +878,7 @@ class Perdita_Firewall {
 		// 8. Probes for secrets routed to PHP.
 		if ( ! empty( $rules['probes'] ) && '' !== $npath && '/' !== $npath ) {
 			foreach ( array( 'probe-001', 'probe-002', 'probe-003' ) as $id ) {
-				if ( preg_match( '~' . $req[ $id ] . '~', $npath, $m ) && ! self::excluded( $exclusions, $id, 'probes', '' ) ) {
+				if ( ( preg_match( '~' . $req[ $id ] . '~', $npath, $m ) || preg_match( '~' . $req[ $id ] . '~', $rpath, $m ) ) && ! self::excluded( $exclusions, $id, 'probes', '' ) ) {
 					return self::hit( $verdict, $block_action, $id, 'probes', 'uri', $m[0], 403 );
 				}
 			}
@@ -1196,8 +1215,9 @@ class Perdita_Firewall {
 			return array( 'trav-003', 'traversal', 'null byte' );
 		}
 		// A value of plain words, digits, and simple punctuation can only be
-		// an attack when it names UNION or INFORMATION_SCHEMA.
-		if ( strspn( $value, self::SAFE_CHARS ) === $len && false === stripos( $value, 'union' ) && false === stripos( $value, 'information_schema' ) ) {
+		// an attack when it names UNION, INFORMATION_SCHEMA, or wp-config.php
+		// (trav-005).
+		if ( strspn( $value, self::SAFE_CHARS ) === $len && false === stripos( $value, 'union' ) && false === stripos( $value, 'information_schema' ) && false === stripos( $value, 'wp-config.php' ) ) {
 			return null;
 		}
 		$norm = self::normalize( $value );
@@ -1426,14 +1446,72 @@ class Perdita_Firewall {
 	/* ---------- exclusions ---------- */
 
 	/**
-	 * The exclusions whose path covers this path, plus the built-in ones.
+	 * A normalized path the way a web server resolves it: backslashes as
+	 * slashes, no repeated slashes, no . segments, and each .. segment
+	 * resolved. The rules that name a script or a path compare this form.
+	 *
+	 * @param string $npath Normalized path.
+	 * @return string
+	 */
+	public static function request_path( $npath ) {
+		$npath = str_replace( '\\', '/', (string) $npath );
+		if ( false === strpos( $npath, '//' ) && false === strpos( $npath, '/.' ) ) {
+			return '' === $npath ? '/' : $npath;
+		}
+		$keep = array();
+		$last = '';
+		foreach ( explode( '/', $npath ) as $seg ) {
+			$last = $seg;
+			if ( '..' === $seg ) {
+				array_pop( $keep );
+			} elseif ( '' !== $seg && '.' !== $seg ) {
+				$keep[] = $seg;
+			}
+		}
+		$path = '/' . implode( '/', $keep );
+		return $keep && in_array( $last, array( '', '.', '..' ), true ) ? $path . '/' : $path;
+	}
+
+	/**
+	 * File name of the script PHP runs, in lower case, or '' when the server
+	 * doesn't say.
+	 *
+	 * @param array $server $_SERVER.
+	 * @return string
+	 */
+	public static function running_script( array $server ) {
+		$script = isset( $server['SCRIPT_FILENAME'] ) ? strtolower( str_replace( '\\', '/', (string) $server['SCRIPT_FILENAME'] ) ) : '';
+		return '' === $script ? '' : basename( $script );
+	}
+
+	/**
+	 * Whether a request is for one of WordPress's scripts: PHP runs it, the
+	 * path ends in it, or the path carries extra segments after it
+	 * (/wp-login.php/x). For rules that restrict, never for one that skips.
+	 *
+	 * @param string $name   File name, such as xmlrpc.php.
+	 * @param string $path   Path from request_path().
+	 * @param array  $server $_SERVER.
+	 * @return bool
+	 */
+	public static function is_script( $name, $path, array $server = array() ) {
+		return self::running_script( $server ) === $name || false !== strpos( rtrim( (string) $path, '/' ) . '/', '/' . $name . '/' );
+	}
+
+	/**
+	 * The exclusions whose path covers this path, plus the built-in ones. An
+	 * exclusion turns a rule off, so a path with a .. segment, which a server
+	 * can route somewhere else, matches only the exclusions with no path.
 	 *
 	 * @param array  $config Config.
 	 * @param string $npath  Normalized path.
+	 * @param array  $server $_SERVER.
 	 * @return array
 	 */
-	private static function exclusions_for( array $config, $npath ) {
-		$out = self::builtin_exclusions( $npath );
+	private static function exclusions_for( array $config, $npath, array $server = array() ) {
+		$dots  = (bool) preg_match( '~(?:^|/)\.\.(?:/|$)~', str_replace( '\\', '/', (string) $npath ) );
+		$npath = $dots ? '' : self::request_path( $npath );
+		$out   = self::builtin_exclusions( $npath, $server );
 		if ( empty( $config['exclusions'] ) || ! is_array( $config['exclusions'] ) ) {
 			return $out;
 		}
@@ -1494,10 +1572,12 @@ class Perdita_Firewall {
 	 * they skip the traversal and rfi categories and the sqli-005 tautology
 	 * rule. UNION, stacked-query, and time-delay rules still apply.
 	 *
-	 * @param string $npath Normalized request path.
+	 * @param string $npath  Normalized request path.
+	 * @param array  $server $_SERVER, to check that the script behind the path
+	 *                       is the one the path names.
 	 * @return array
 	 */
-	public static function builtin_exclusions( $npath ) {
+	public static function builtin_exclusions( $npath, array $server = array() ) {
 		$out = array();
 		foreach ( array( 'traversal', 'rfi', 'sqli-005' ) as $rule ) {
 			$out[] = array(
@@ -1506,7 +1586,8 @@ class Perdita_Firewall {
 				'param' => 's',
 			);
 		}
-		if ( '/wp-comments-post.php' === substr( (string) $npath, -21 ) ) {
+		$script = self::running_script( $server );
+		if ( '/wp-comments-post.php' === substr( (string) $npath, -21 ) && ( '' === $script || 'wp-comments-post.php' === $script ) ) {
 			foreach ( array( 'traversal', 'rfi', 'sqli-005' ) as $rule ) {
 				$out[] = array(
 					'rule'  => $rule,
@@ -2016,10 +2097,12 @@ class Perdita_Firewall {
 	 *
 	 * @param array  $config Config.
 	 * @param string $npath  Normalized path.
+	 * @param array  $server $_SERVER.
 	 * @return bool
 	 */
-	public static function is_login_path( array $config, $npath ) {
-		if ( '/wp-login.php' === substr( (string) $npath, -13 ) ) {
+	public static function is_login_path( array $config, $npath, array $server = array() ) {
+		$npath = self::request_path( $npath );
+		if ( self::is_script( 'wp-login.php', $npath, $server ) ) {
 			return true;
 		}
 		if ( empty( $config['login_paths'] ) || ! is_array( $config['login_paths'] ) ) {
@@ -2075,7 +2158,7 @@ class Perdita_Firewall {
 		if ( 'block' !== $mode && 'allow' !== $mode ) {
 			return '';
 		}
-		if ( isset( $c['scope'] ) && 'login' === $c['scope'] && ! self::is_login_path( $config, $npath ) && '/xmlrpc.php' !== substr( $npath, -11 ) ) {
+		if ( isset( $c['scope'] ) && 'login' === $c['scope'] && ! self::is_login_path( $config, $npath, $server ) && ! self::is_script( 'xmlrpc.php', $npath, $server ) ) {
 			return '';
 		}
 		$list = isset( $c['countries'] ) ? array_map( 'strtoupper', (array) $c['countries'] ) : array();
@@ -2122,9 +2205,9 @@ class Perdita_Firewall {
 			if ( 'any' === $route ) {
 				$applies = true;
 			} elseif ( 'login' === $route ) {
-				$applies = 'POST' === $method && self::is_login_path( $config, $npath );
+				$applies = 'POST' === $method && self::is_login_path( $config, $npath, $server );
 			} elseif ( 'xmlrpc' === $route ) {
-				$applies = '/xmlrpc.php' === substr( $npath, -11 );
+				$applies = self::is_script( 'xmlrpc.php', $npath, $server );
 			} elseif ( 'rest' === $route ) {
 				$applies = false !== strpos( $npath, '/wp-json/' ) || isset( $get['rest_route'] );
 			} elseif ( 'wc-ajax' === $route ) {
@@ -2374,8 +2457,8 @@ class Perdita_Firewall {
 	}
 
 	/**
-	 * Append one JSON line to today's log. One file per day (UTC), 5 MB cap
-	 * per day, 14 days kept. Each file starts with an exit line so a web
+	 * Append one JSON line to today's log. One file per day (UTC), LOG_CAP
+	 * bytes a day plus LOG_RESERVE for blocks and throttles, 14 days kept. Each file starts with an exit line so a web
 	 * server that runs it as PHP prints nothing.
 	 *
 	 * @param array $config  Config.
@@ -2396,7 +2479,8 @@ class Perdita_Firewall {
 		if ( $new && ! is_dir( $dir ) && ! @mkdir( $dir, 0755, true ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- runs before WordPress.
 			return '';
 		}
-		if ( ! $new && @filesize( $file ) > self::LOG_CAP ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a race with pruning.
+		$size = $new ? 0 : (int) @filesize( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a race with pruning.
+		if ( $size > self::LOG_CAP && ! self::log_reserved( $file, $size, $verdict ) ) {
 			return '';
 		}
 		$entry = array(
@@ -2433,6 +2517,35 @@ class Perdita_Firewall {
 			}
 		}
 		return $ref;
+	}
+
+	/**
+	 * Whether an entry may use the space kept past LOG_CAP: a block or a
+	 * throttle, while the reserve lasts, and not one more copy of the lines
+	 * the same address and rule filled the end of the log with.
+	 *
+	 * @param string $file    Log file.
+	 * @param int    $size    Its size in bytes.
+	 * @param array  $verdict Verdict.
+	 * @return bool
+	 */
+	private static function log_reserved( $file, $size, array $verdict ) {
+		if ( ! in_array( $verdict['action'], array( 'block', 'throttle' ), true ) || $size > self::LOG_CAP + self::LOG_RESERVE ) {
+			return false;
+		}
+		$tail = @file_get_contents( $file, false, null, max( 0, $size - self::LOG_TAIL ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- runs before WordPress.
+		if ( ! is_string( $tail ) ) {
+			return true;
+		}
+		$rule = '"rule":"' . self::log_text( $verdict['rule'], 64 ) . '"';
+		$ip   = '"ip":"' . self::log_text( $verdict['ip'], 45 ) . '"';
+		$same = 0;
+		foreach ( explode( "\n", $tail ) as $line ) {
+			if ( false !== strpos( $line, $rule ) && false !== strpos( $line, $ip ) ) {
+				++$same;
+			}
+		}
+		return $same < self::LOG_REPEAT;
 	}
 
 	/**
