@@ -84,13 +84,6 @@ Perdita, Switch to Perdita (`admin.php?page=perdita-switch`, manage_options) and
 
 Fixes merged to main since the last release go here, one `readme.txt` line each. At the next lock-step bump, move them into that version's changelog entry and empty this list.
 
-* Security: Perdita Core recognizes the login page, wp-cron.php, and your firewall exclusions by the file WordPress runs, so an odd spelling of an address no longer gets around a rule.
-* Security: Perdita Core blocks more requests for `wp-config.php`.
-* Security: Perdita Core keeps room in the firewall log for new kinds of attack when one attacker floods the log.
-* New: use "Most units per order" on the Store settings screen to limit how many of one physical product a shopper can put in one order (filter `perdita_sales_max_per_order`). The default is no limit.
-* New: Perdita Core keeps backups in a folder outside your site when you add `define( 'PERDITA_PRIVATE_DIR', '/home/you/perdita-private' );` to wp-config.php with your own folder. Move your perdita-backups folder into the new folder when you add the line.
-* For developers: return false from `perdita_sales_download_allowed` to refuse a paid order's downloads.
-
 ## Tests
 
 - `bash tests/run.sh /path/to/wordpress` (see `tests/README.md`). The node tests (`*.test.mjs`) run from `smoke.php` when node is on PATH.
