@@ -456,12 +456,23 @@ class Perdita_Security {
 	/**
 	 * The transient key for an IP. The raw IP is hashed so the address never
 	 * appears in the options table verbatim and the key length stays bounded.
+	 * Perdita Pro reads lockouts through this key, so keep it public.
+	 *
+	 * @param string $ip Client IP.
+	 * @return string
+	 */
+	public static function record_key( $ip ) {
+		return self::TRANSIENT_PREFIX . md5( self::lock_id( (string) $ip ) );
+	}
+
+	/**
+	 * The transient key for an IP.
 	 *
 	 * @param string $ip Client IP.
 	 * @return string
 	 */
 	private function transient_key( $ip ) {
-		return self::TRANSIENT_PREFIX . md5( self::lock_id( $ip ) );
+		return self::record_key( $ip );
 	}
 
 	/**

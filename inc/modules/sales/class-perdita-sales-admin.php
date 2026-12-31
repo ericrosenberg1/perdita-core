@@ -559,6 +559,12 @@ class Perdita_Sales_Admin {
 		echo '<p class="description">' . esc_html__( 'A single flat rate applied to the order subtotal plus shipping. Leave at 0 for none.', 'perdita-core' ) . '</p>';
 		echo '</td></tr>';
 
+		// Units of one physical product per order.
+		echo '<tr><th scope="row"><label for="perdita-sales-max-per-order">' . esc_html__( 'Most units per order', 'perdita-core' ) . '</label></th><td>';
+		echo '<input type="number" step="1" min="0" id="perdita-sales-max-per-order" name="max_per_order" value="' . esc_attr( (string) (int) $s['max_per_order'] ) . '" class="small-text" />';
+		echo '<p class="description">' . esc_html__( 'The most units of one physical product a shopper can put in one order. We hold stock for an unpaid checkout for about 35 minutes, so with a limit nobody can hold all of it in one order. Leave at 0 for no limit.', 'perdita-core' ) . '</p>';
+		echo '</td></tr>';
+
 		// Publishable key (plain).
 		echo '<tr><th scope="row"><label for="perdita-sales-pub">' . esc_html__( 'Stripe publishable key', 'perdita-core' ) . '</label></th><td>';
 		echo '<input type="text" id="perdita-sales-pub" name="publishable_key" value="' . esc_attr( $s['publishable_key'] ) . '" class="regular-text" placeholder="pk_live_..." autocomplete="off" />';
@@ -671,6 +677,7 @@ class Perdita_Sales_Admin {
 			'tax_rate'        => round( $tax, 2 ),
 			'download_secret' => $current['download_secret'], // Never editable from the form.
 			'max_downloads'   => $max_dl,
+			'max_per_order'   => isset( $_POST['max_per_order'] ) ? absint( wp_unslash( $_POST['max_per_order'] ) ) : (int) $current['max_per_order'],
 			'success_page'    => isset( $_POST['success_page'] ) ? absint( wp_unslash( $_POST['success_page'] ) ) : 0,
 		);
 

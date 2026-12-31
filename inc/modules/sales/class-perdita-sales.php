@@ -153,7 +153,26 @@ class Perdita_Sales {
 			'download_secret'  => '',      // Per-site HMAC key for download links.
 			'max_downloads'    => 5,       // Per (order,product,file); 0 means unlimited.
 			'success_page'     => 0,       // Optional page id for the success screen.
+			'max_per_order'    => 0,       // Most units of one physical product per order. 0 means no limit.
 		);
+	}
+
+	/**
+	 * Most units of one physical product a single order can hold, so one
+	 * unpaid checkout can't reserve a product's whole stock. Perdita Pro's
+	 * cart reads it too.
+	 *
+	 * @param int $product_id Product id.
+	 * @return int 0 for no limit.
+	 */
+	public static function max_per_order( $product_id = 0 ) {
+		/**
+		 * Most units of one physical product per order. 0 means no limit.
+		 *
+		 * @param int $max        The Store setting.
+		 * @param int $product_id Product id.
+		 */
+		return max( 0, (int) apply_filters( 'perdita_sales_max_per_order', (int) self::settings()['max_per_order'], (int) $product_id ) );
 	}
 
 	/**
@@ -823,7 +842,11 @@ class Perdita_Sales {
 			if ( null === $product ) {
 				continue; // Skip products that vanished or unpublished.
 			}
-			$qty        = max( 1, (int) $qty );
+			$qty = max( 1, (int) $qty );
+			$cap = 'physical' === $product['type'] ? self::max_per_order( $product['id'] ) : 0;
+			if ( $cap > 0 ) {
+				$qty = min( $qty, $cap );
+			}
 			$unit       = $product['price'];
 			$line_total = round( $unit * $qty, 2 );
 			$subtotal  += $line_total;
@@ -1902,6 +1925,7 @@ class Perdita_Sales {
 	 *   - expiry is in the future,
 	 *   - the HMAC recomputes and matches in constant time (hash_equals),
 	 *   - the order exists, is an order, and is marked paid,
+	 *   - nothing on perdita_sales_download_allowed refuses the order,
 	 *   - the order actually contains that product (no IDOR to another buyer's file),
 	 *   - the product is digital and its file resolves INSIDE uploads (realpath),
 	 *   - the per-file download count is under the cap.
@@ -1940,6 +1964,17 @@ class Perdita_Sales {
 		}
 		if ( 'paid' !== get_post_meta( $order_id, '_perdita_sales_status', true ) ) {
 			return $deny;
+		}
+		/**
+		 * Whether a paid order can still download its files. Return false to
+		 * refuse, for example after a refund.
+		 *
+		 * @param bool $allowed    True.
+		 * @param int  $order_id   Order id.
+		 * @param int  $product_id Product id.
+		 */
+		if ( ! apply_filters( 'perdita_sales_download_allowed', true, $order_id, $product_id ) ) {
+			return new WP_Error( 'refused', __( 'This order no longer includes downloads. Please contact the site owner.', 'perdita-core' ) );
 		}
 
 		// 4. The order must actually contain this product. This is the anti-IDOR

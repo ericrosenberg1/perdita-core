@@ -257,6 +257,10 @@ class Perdita_Backups_Admin {
     deny all;
     return 403;
 }</code></pre>
+			<p class="description" style="max-width:760px;">
+				<?php esc_html_e( 'Or keep backups off the web. Add this line to wp-config.php with a folder outside your site, then move your perdita-backups folder into the new folder:', 'perdita-core' ); ?>
+				<code>define( 'PERDITA_PRIVATE_DIR', '/home/you/perdita-private' );</code>
+			</p>
 		</div>
 		<?php
 	}

@@ -177,11 +177,33 @@ class Perdita_Backups {
 	 * @return string
 	 */
 	public static function dir() {
+		$private = self::private_base();
+		if ( '' !== $private ) {
+			return $private . self::DIR_NAME . '/';
+		}
 		$up = wp_upload_dir();
 		if ( empty( $up['basedir'] ) ) {
 			return '';
 		}
 		return trailingslashit( $up['basedir'] ) . self::DIR_NAME . '/';
+	}
+
+	/**
+	 * The owner's folder above the web root, where no server rule is needed,
+	 * or '' when they set none. They define PERDITA_PRIVATE_DIR in
+	 * wp-config.php. Each site of a network gets its own subfolder.
+	 *
+	 * @param string|null $base Folder, or null to read the constant.
+	 * @return string Absolute path with a trailing slash, or ''.
+	 */
+	public static function private_base( $base = null ) {
+		if ( null === $base ) {
+			$base = defined( 'PERDITA_PRIVATE_DIR' ) ? PERDITA_PRIVATE_DIR : '';
+		}
+		if ( ! is_string( $base ) || '' === $base || ! path_is_absolute( $base ) ) {
+			return '';
+		}
+		return trailingslashit( $base ) . ( is_multisite() ? 'site-' . get_current_blog_id() . '/' : '' );
 	}
 
 	/**

@@ -342,7 +342,7 @@ $pfw_benign = array(
 	),
 	'wp-cron loopback from 127.0.0.1' => array(
 		'uri'    => '/wp-cron.php?doing_wp_cron=1731900000.1234567890',
-		'server' => array( 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_USER_AGENT' => 'WordPress/7.1.5; https://example.org' ),
+		'server' => array( 'SCRIPT_FILENAME' => ABSPATH . 'wp-cron.php', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_USER_AGENT' => 'WordPress/7.1.5; https://example.org' ),
 		'get'    => array( 'doing_wp_cron' => '1731900000.1234567890' ),
 	),
 	'site health loopback with a WordPress user agent' => array(
