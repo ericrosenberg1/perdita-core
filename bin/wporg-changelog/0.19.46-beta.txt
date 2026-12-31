@@ -1,0 +1,4 @@
+* Security: Perdita Core matches the login page, wp-cron.php, and your firewall exclusions by the file WordPress runs.
+* Security: Perdita Core blocks more requests for `wp-config.php` and keeps log space for new kinds of attack.
+* New: "Most units per order" on the Store settings screen. The default is no limit.
+* New: Perdita Core keeps backups outside your site when you set `PERDITA_PRIVATE_DIR` in wp-config.php.
