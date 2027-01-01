@@ -116,6 +116,7 @@ $spt_write = static function ( $action, $ip ) use ( $spt_dir, $spt_cfg ) {
 		'ip'       => $ip,
 		'status'   => 403,
 		'reason'   => '',
+		'logged'   => array(),
 	);
 	return '' !== Perdita_Firewall::log( $cfg, $verdict, array( 'REQUEST_URI' => '/', 'REQUEST_METHOD' => 'GET' ) );
 };

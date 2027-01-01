@@ -2457,7 +2457,7 @@ class Perdita_Sales {
 		$params     = array( self::CPT_ORDER, $meta_status, $meta_total );
 
 		if ( $days > 0 ) {
-			$cutoff       = gmdate( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) );
+			$cutoff       = wp_date( 'Y-m-d H:i:s', time() - ( (int) $days * DAY_IN_SECONDS ) ); // _perdita_sales_paid_at is in the site's time zone.
 			$where_time   = ' AND mp.meta_value >= %s ';
 			$params[]     = $meta_paid;
 			$params[]     = $cutoff;
