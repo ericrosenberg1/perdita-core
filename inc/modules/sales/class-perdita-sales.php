@@ -1632,7 +1632,7 @@ class Perdita_Sales {
 			// the order paid on 'completed' alone handed out the receipt and
 			// the download links for a payment that could still fail.
 			if ( isset( $obj['payment_status'] ) && 'paid' === $obj['payment_status'] ) {
-				$this->mark_order_paid( $order_id, $session_id );
+				$this->mark_order_paid( $order_id, $session_id, $event['created'] ?? 0 );
 			}
 		} elseif ( 'checkout.session.expired' === $type || 'checkout.session.async_payment_failed' === $type ) {
 			// The buyer never paid: give the reserved stock back.
@@ -1644,14 +1644,33 @@ class Perdita_Sales {
 	}
 
 	/**
+	 * When a payment or refund happened, in the site's time zone. Stripe
+	 * retries a failed delivery for days, so the arrival time can fall on
+	 * another day, or in another year.
+	 *
+	 * @param mixed ...$times Unix times from Stripe, best first. We skip one that is missing, not a number, zero, or ahead of this server's clock.
+	 * @return string 'Y-m-d H:i:s', the current time when no candidate is usable.
+	 */
+	private static function stripe_time( ...$times ) {
+		foreach ( $times as $time ) {
+			$time = is_numeric( $time ) ? (int) $time : 0;
+			if ( $time > 0 && $time <= time() ) {
+				return (string) wp_date( 'Y-m-d H:i:s', $time );
+			}
+		}
+		return current_time( 'mysql' );
+	}
+
+	/**
 	 * Mark an order paid: idempotent, decrements stock once, sends the receipt.
 	 * Cross-checks the session id on the order so a webhook can't flip an
 	 * unrelated order to paid.
 	 *
 	 * @param int    $order_id   Order id.
 	 * @param string $session_id Stripe session id from the event.
+	 * @param mixed  $paid_at    The event's own Unix time, or 0 for now.
 	 */
-	private function mark_order_paid( $order_id, $session_id ) {
+	private function mark_order_paid( $order_id, $session_id, $paid_at = 0 ) {
 		$order_id = (int) $order_id;
 		$order    = $order_id ? get_post( $order_id ) : null;
 		if ( ! $order || self::CPT_ORDER !== $order->post_type ) {
@@ -1682,7 +1701,7 @@ class Perdita_Sales {
 		} elseif ( ! update_post_meta( $order_id, '_perdita_sales_status', 'paid', $status ) ) {
 			return;
 		}
-		update_post_meta( $order_id, '_perdita_sales_paid_at', current_time( 'mysql' ) );
+		update_post_meta( $order_id, '_perdita_sales_paid_at', self::stripe_time( $paid_at ) );
 		if ( '' !== $session_id ) {
 			update_post_meta( $order_id, '_perdita_sales_gateway_ref', $session_id );
 		}

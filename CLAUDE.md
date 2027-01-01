@@ -86,6 +86,7 @@ Fixes merged to main since the last release go here, one `readme.txt` line each.
 
 * Fix: the breadcrumb on a month archive names the right month on a site west of UTC. Before this release, a January archive read "December."
 * Fix: the 30-day revenue on the Store screen counts from your site's time zone.
+* Fix: an order counts on the day the customer paid, even when Stripe delivers the payment notice days later.
 
 ## Tests
 
