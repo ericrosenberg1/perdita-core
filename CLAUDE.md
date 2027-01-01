@@ -84,6 +84,10 @@ Perdita, Switch to Perdita (`admin.php?page=perdita-switch`, manage_options) and
 
 Fixes merged to main since the last release go here, one `readme.txt` line each. At the next lock-step bump, move them into that version's changelog entry and empty this list.
 
+* Fix: the breadcrumb on a month archive names the right month on a site west of UTC. Before this release, a January archive read "December."
+* Fix: the 30-day revenue on the Store screen counts from your site's time zone.
+* Fix: an order counts on the day the customer paid, even when Stripe delivers the payment notice days later.
+
 ## Tests
 
 - `bash tests/run.sh /path/to/wordpress` (see `tests/README.md`). The node tests (`*.test.mjs`) run from `smoke.php` when node is on PATH.

@@ -152,6 +152,19 @@ if ( $__bc_child_term ) {
 	$ok( true, 'breadcrumbs: term archive links SKIPPED (fixture terms could not be created)' );
 }
 
+// Regression (2027-01-01): a January archive read "December" on any site west of UTC.
+foreach ( array( 'America/Los_Angeles', 'UTC', 'Pacific/Kiritimati' ) as $__bc_zone ) {
+	$__bc_zone_filter = static function () use ( $__bc_zone ) {
+		return $__bc_zone;
+	};
+	add_filter( 'pre_option_timezone_string', $__bc_zone_filter );
+	$GLOBALS['wp_query'] = new WP_Query( array( 'year' => 2027, 'monthnum' => 1 ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- same pattern, restored immediately below.
+	$__bc_month_trail    = Perdita_Breadcrumbs::trail();
+	$GLOBALS['wp_query'] = $__bc_orig_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- putting the real query straight back.
+	remove_filter( 'pre_option_timezone_string', $__bc_zone_filter );
+	$ok( array( 'Home', '2027', $GLOBALS['wp_locale']->get_month( 1 ) ) === $__bc_titles( $__bc_month_trail ), 'breadcrumbs: the January 2027 archive reads January with the site in ' . $__bc_zone );
+}
+
 $GLOBALS['wp_query'] = new WP_Query( array( 's' => 'perdita breadcrumb probe' ) ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- same pattern, restored immediately below.
 $__bc_search_trail   = Perdita_Breadcrumbs::trail();
 $GLOBALS['wp_query'] = $__bc_orig_query; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- putting the real query straight back.

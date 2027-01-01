@@ -473,7 +473,8 @@ class Perdita_Breadcrumbs {
 		}
 		if ( $year && $month ) {
 			$items[] = array(
-				'title' => wp_strip_all_tags( (string) wp_date( 'F', mktime( 0, 0, 0, $month, 1, $year ) ) ),
+				// Midnight UTC on the 1st is still last month west of UTC, so format it in UTC.
+				'title' => wp_strip_all_tags( (string) wp_date( 'F', gmmktime( 0, 0, 0, $month, 1, $year ), new DateTimeZone( 'UTC' ) ) ),
 				'url'   => (string) get_month_link( $year, $month ),
 			);
 		}
